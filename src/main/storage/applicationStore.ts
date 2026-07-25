@@ -1,0 +1,85 @@
+import Store from "electron-store";
+import type { Camera } from "@shared/camera.types";
+import type { CameraLayout } from "@shared/layout.types";
+import { decryptCredentials, encryptCredentials } from "./encryptionService";
+
+export interface WindowBounds {
+	x?: number;
+	y?: number;
+	width: number;
+	height: number;
+	maximized: boolean;
+}
+
+interface StoredCamera {
+	id: string;
+	name: string;
+	sourceType: Camera["sourceType"];
+	xaddrs: string;
+	credentialsEncrypted: string;
+	lowQualitySource: string | null;
+	highQualitySource: string | null;
+	enabled: boolean;
+	createdAt: string;
+	updatedAt: string;
+}
+
+interface StoredSchema {
+	cameras: StoredCamera[];
+	layouts: CameraLayout[];
+	selectedLayoutId: string | null;
+	windowBounds?: WindowBounds;
+}
+
+const store = new Store<StoredSchema>({
+	name: "mylocalcam",
+	defaults: {
+		cameras: [],
+		layouts: [],
+		selectedLayoutId: null,
+	},
+});
+
+function toStoredCamera(camera: Camera): StoredCamera {
+	const { username, password, ...rest } = camera;
+	return {
+		...rest,
+		credentialsEncrypted: encryptCredentials(username, password),
+	};
+}
+
+function fromStoredCamera(stored: StoredCamera): Camera {
+	const { credentialsEncrypted, ...rest } = stored;
+	const { username, password } = decryptCredentials(credentialsEncrypted);
+	return { ...rest, username, password };
+}
+
+export const applicationStore = {
+	getCameras(): Camera[] {
+		return store.get("cameras").map(fromStoredCamera);
+	},
+	setCameras(cameras: Camera[]): void {
+		store.set(
+			"cameras",
+			cameras.map(toStoredCamera),
+		);
+	},
+	getLayouts(): CameraLayout[] {
+		return store.get("layouts");
+	},
+	setLayouts(layouts: CameraLayout[]): void {
+		store.set("layouts", layouts);
+	},
+	getSelectedLayoutId(): string | null {
+		return store.get("selectedLayoutId");
+	},
+	setSelectedLayoutId(id: string | null): void {
+		store.set("selectedLayoutId", id);
+	},
+	getWindowBounds(): WindowBounds | undefined {
+		return store.get("windowBounds");
+	},
+	setWindowBounds(bounds: WindowBounds): void {
+		store.set("windowBounds", bounds);
+	},
+};
