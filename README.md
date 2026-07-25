@@ -4,7 +4,7 @@ Visualizador local de câmeras para Windows 11. Sem gravação, sem nuvem, sem c
 
 ## Stack
 
-Electron + electron-vite + React + TypeScript + TailwindCSS + `react-grid-layout` + Zod + `electron-store` + [go2rtc](https://github.com/AlexxIT/go2rtc) embutido, empacotado com `electron-builder` (NSIS).
+Electron + electron-vite + React + TypeScript + TailwindCSS + `react-grid-layout` + Zod + `electron-store` + [go2rtc](https://github.com/AlexxIT/go2rtc) embutido, empacotado com `electron-builder` (NSIS). A reprodução de vídeo usa o cliente do próprio go2rtc (`VideoRTC`, vendorizado em `src/renderer/src/lib/video-rtc.js`) conectado direto por WebSocket — sem iframe e sem controles nativos do `<video>`.
 
 ## Desenvolvimento
 
@@ -25,33 +25,58 @@ npm run dist             # typecheck + build + instalador NSIS (dist/MyLocalCam-
 npm run dist:portable    # typecheck + build + versão portátil
 ```
 
-## Importando câmeras
+## Interface
 
-Em **Câmeras → Importar JSON**, cole um array no formato:
+- Janela sem bordas nativas do Windows — barra de título própria (arrastar, minimizar, maximizar, fechar).
+- Grade abre sempre na melhor qualidade (HD); cada câmera tem um botão **HD/SD** próprio pra trocar de qualidade individualmente.
+- Duplo clique numa câmera amplia num modal; `Esc` fecha, `F11` alterna tela cheia.
+- Editor de layout: criar, renomear, duplicar, excluir, arrastar e redimensionar câmeras livremente (sem grades fixas 2×2/3×3).
+
+## Câmeras
+
+### Importação em massa
+
+Em **Câmeras → Importar JSON de câmeras**, cole um array no formato:
 
 ```json
 [
 	{
 		"name": "Garagem",
 		"xaddrs": "http://192.168.127.6:5000/onvif/device_service",
-		"username": "username",
-		"password": "password",
+		"username": "usuario",
+		"password": "senha",
 		"low_quality_url": "",
 		"high_quality_url": ""
+	},
+	{
+		"name": "Fora 1",
+		"xaddrs": "xm://192.168.127.19:34567/:0",
+		"username": "usuario",
+		"password": "senha",
+		"low_quality_url": "Channel title: CAM01\nSerial number: 20081125",
+		"high_quality_url": "Channel title: CAM01\nSerial number: 20081125"
 	}
 ]
 ```
 
 Regras de resolução de fonte (ver `src/main/cameras/cameraResolver.ts`):
 
-- `xaddrs` iniciando com `xm://host:port/:canal` → convertido para `dvrip://` (XMEye/DVR-IP).
+- `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são ignorados nesse caso (o DVR só devolve metadados ali, nunca URL).
 - `low_quality_url`/`high_quality_url` com `rtsp://` → usado diretamente, com credenciais injetadas se ausentes.
 - `xaddrs` iniciando com `http(s)://` sem URLs RTSP → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta.
+
+### Cadastro individual, edição e teste
+
+Também dá pra adicionar/editar uma câmera por vez no formulário da página Câmeras — ao editar, a senha some do formulário (fica em branco = mantém a atual). Botão **Testar conexão** valida o acesso antes de salvar; pra XMEye, testa baixa e alta qualidade separadamente e avisa se só uma das duas está disponível.
+
+## Backup
+
+**Exportar configurações** / **Importar configurações** salvam ou restauram câmeras e layouts num arquivo `.json` via diálogo nativo do Windows. As credenciais permanecem criptografadas (`safeStorage`) dentro do arquivo — por isso um backup só restaura as câmeras corretamente na mesma conta do Windows que o gerou; em outra máquina/conta, essas câmeras específicas somem da lista em vez de quebrar o app.
 
 ## Segurança
 
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
-- Usuário e senha das câmeras são criptografados em disco via `safeStorage` do Electron.
+- Usuário e senha das câmeras são criptografados em disco via `safeStorage` do Electron, inclusive nos arquivos de backup exportados.
 - O renderer nunca recebe URLs de stream ou credenciais — apenas nomes de stream (`lowStreamName`/`highStreamName`).
 - `contextIsolation`, `sandbox` e `nodeIntegration: false` estão habilitados na janela principal.
 
