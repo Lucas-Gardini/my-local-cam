@@ -8,9 +8,11 @@ interface CameraCardProps {
 	camera: CameraViewModel;
 	baseUrl: string;
 	onExpand?: () => void;
+	/** True when filling the whole screen (expanded view) — drops the tile's rounded corners/border. */
+	fullscreen?: boolean;
 }
 
-export function CameraCard({ camera, baseUrl, onExpand }: CameraCardProps) {
+export function CameraCard({ camera, baseUrl, onExpand, fullscreen }: CameraCardProps) {
 	const [status, setStatus] = useState<CameraStatusType>("connecting");
 	const [reloadKey, setReloadKey] = useState(0);
 	// Best quality by default; the HD/SD button lets a tile be dropped to the
@@ -21,7 +23,9 @@ export function CameraCard({ camera, baseUrl, onExpand }: CameraCardProps) {
 
 	return (
 		<div
-			className="relative h-full w-full overflow-hidden rounded-xl border border-zinc-800 bg-black"
+			className={`relative h-full w-full overflow-hidden bg-black ${
+				fullscreen ? "" : "rounded-xl border border-zinc-800"
+			}`}
 			onDoubleClick={onExpand}
 		>
 			<CameraPlayer

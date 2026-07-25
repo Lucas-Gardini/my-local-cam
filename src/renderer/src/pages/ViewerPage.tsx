@@ -35,16 +35,13 @@ export function ViewerPage({ layout, cameras, baseUrl }: ViewerPageProps) {
 			/>
 
 			{expandedCamera && (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-8"
-					onClick={() => setExpandedId(null)}
-				>
-					<div
-						className="h-full w-full max-w-6xl overflow-hidden rounded-xl border border-zinc-700"
-						onClick={(event) => event.stopPropagation()}
-					>
-						<CameraCard camera={expandedCamera} baseUrl={baseUrl} />
-					</div>
+				<div className="fixed inset-0 z-50 bg-black">
+					<CameraCard
+						camera={expandedCamera}
+						baseUrl={baseUrl}
+						onExpand={() => setExpandedId(null)}
+						fullscreen
+					/>
 				</div>
 			)}
 		</div>
