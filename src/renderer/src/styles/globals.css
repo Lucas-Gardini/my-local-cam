@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+	height: 100%;
+	margin: 0;
+}
+
+.react-grid-item.react-grid-placeholder {
+	background: rgb(63 63 70 / 0.6);
+	border-radius: 0.75rem;
+}

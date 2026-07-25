@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useState } from "react";
+import type { CameraLayout } from "@shared/layout.types";
+
+export function useLayouts() {
+	const [layouts, setLayouts] = useState<CameraLayout[]>([]);
+	const [selected, setSelected] = useState<CameraLayout | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	const refresh = useCallback(async () => {
+		setLoading(true);
+		try {
+			const [list, current] = await Promise.all([
+				window.myLocalCam.layouts.list(),
+				window.myLocalCam.layouts.getSelected(),
+			]);
+			setLayouts(list);
+			setSelected(current);
+		} finally {
+			setLoading(false);
+		}
+	}, []);
+
+	useEffect(() => {
+		void refresh();
+	}, [refresh]);
+
+	const selectLayout = useCallback(
+		async (id: string) => {
+			await window.myLocalCam.layouts.select(id);
+			await refresh();
+		},
+		[refresh],
+	);
+
+	const saveLayout = useCallback(async (layout: CameraLayout) => {
+		await window.myLocalCam.layouts.update(layout);
+		setLayouts((prev) => prev.map((item) => (item.id === layout.id ? layout : item)));
+		setSelected((prev) => (prev?.id === layout.id ? layout : prev));
+	}, []);
+
+	const createLayout = useCallback(
+		async (name: string) => {
+			const layout = await window.myLocalCam.layouts.create({ name });
+			await refresh();
+			return layout;
+		},
+		[refresh],
+	);
+
+	const duplicateLayout = useCallback(
+		async (id: string) => {
+			await window.myLocalCam.layouts.duplicate(id);
+			await refresh();
+		},
+		[refresh],
+	);
+
+	const removeLayout = useCallback(
+		async (id: string) => {
+			await window.myLocalCam.layouts.remove(id);
+			await refresh();
+		},
+		[refresh],
+	);
+
+	return {
+		layouts,
+		selected,
+		loading,
+		refresh,
+		selectLayout,
+		saveLayout,
+		createLayout,
+		duplicateLayout,
+		removeLayout,
+	};
+}

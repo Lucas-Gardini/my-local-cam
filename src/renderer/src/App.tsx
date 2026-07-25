@@ -1,0 +1,74 @@
+import { useEffect, useState } from "react";
+import { TopBar } from "./components/TopBar";
+import { CamerasPage } from "./pages/CamerasPage";
+import { LayoutEditorPage } from "./pages/LayoutEditorPage";
+import { ViewerPage } from "./pages/ViewerPage";
+import { useCameras } from "./stores/cameraStore";
+import { useLayouts } from "./stores/layoutStore";
+
+type Page = "viewer" | "cameras" | "editor";
+
+function toggleFullscreen() {
+	if (document.fullscreenElement) {
+		void document.exitFullscreen();
+	} else {
+		void document.documentElement.requestFullscreen();
+	}
+}
+
+export default function App() {
+	const [page, setPage] = useState<Page>("viewer");
+	const [baseUrl, setBaseUrl] = useState<string | null>(null);
+	const camerasState = useCameras();
+	const layoutsState = useLayouts();
+
+	useEffect(() => {
+		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
+	}, []);
+
+	useEffect(() => {
+		function handleKeydown(event: KeyboardEvent) {
+			if (event.key === "F11") {
+				event.preventDefault();
+				toggleFullscreen();
+			}
+			if (event.key === "Escape") {
+				setPage((current) => (current === "viewer" ? current : "viewer"));
+			}
+		}
+		window.addEventListener("keydown", handleKeydown);
+		return () => window.removeEventListener("keydown", handleKeydown);
+	}, []);
+
+	if (!baseUrl || layoutsState.loading) {
+		return (
+			<div className="flex h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-500">
+				Preparando câmeras…
+			</div>
+		);
+	}
+
+	return (
+		<div className="flex h-screen flex-col bg-zinc-950">
+			<TopBar
+				layouts={layoutsState.layouts}
+				selectedLayoutId={layoutsState.selected?.id ?? null}
+				onSelectLayout={(id) => void layoutsState.selectLayout(id)}
+				editing={page === "editor"}
+				onToggleEditing={() => setPage((current) => (current === "editor" ? "viewer" : "editor"))}
+				onOpenCameras={() => setPage((current) => (current === "cameras" ? "viewer" : "cameras"))}
+				onToggleFullscreen={toggleFullscreen}
+			/>
+
+			<main className="flex-1 overflow-auto p-3">
+				{page === "viewer" && layoutsState.selected && (
+					<ViewerPage layout={layoutsState.selected} cameras={camerasState.cameras} baseUrl={baseUrl} />
+				)}
+				{page === "editor" && layoutsState.selected && (
+					<LayoutEditorPage layoutsState={layoutsState} cameras={camerasState.cameras} baseUrl={baseUrl} />
+				)}
+				{page === "cameras" && <CamerasPage camerasState={camerasState} />}
+			</main>
+		</div>
+	);
+}
