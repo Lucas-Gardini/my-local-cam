@@ -69,12 +69,7 @@ export function LayoutGrid({
 				return (
 					<div key={tile.id}>
 						{camera ? (
-							<CameraCard
-								camera={camera}
-								baseUrl={baseUrl}
-								quality="low"
-								onExpand={() => onExpand(camera.id)}
-							/>
+							<CameraCard camera={camera} baseUrl={baseUrl} onExpand={() => onExpand(camera.id)} />
 						) : (
 							<div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-zinc-800 text-xs text-zinc-600">
 								Câmera removida

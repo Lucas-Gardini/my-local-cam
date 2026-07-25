@@ -43,7 +43,7 @@ export function ViewerPage({ layout, cameras, baseUrl }: ViewerPageProps) {
 						className="h-full w-full max-w-6xl overflow-hidden rounded-xl border border-zinc-700"
 						onClick={(event) => event.stopPropagation()}
 					>
-						<CameraCard camera={expandedCamera} baseUrl={baseUrl} quality="high" />
+						<CameraCard camera={expandedCamera} baseUrl={baseUrl} />
 					</div>
 				</div>
 			)}
