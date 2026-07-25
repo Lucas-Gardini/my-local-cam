@@ -1,3 +1,7 @@
+import { useEffect, useRef } from "react";
+import { CLEAN_VIDEO_STREAM_TAG } from "../lib/cleanVideoStream";
+import type { VideoRTC } from "../lib/video-rtc.js";
+
 interface CameraPlayerProps {
 	baseUrl: string;
 	streamName: string;
@@ -5,17 +9,40 @@ interface CameraPlayerProps {
 	onLoad?: () => void;
 }
 
-export function CameraPlayer({ baseUrl, streamName, reloadKey, onLoad }: CameraPlayerProps) {
-	const src = `${baseUrl}/stream.html?src=${encodeURIComponent(streamName)}&mode=webrtc`;
+function toWsUrl(baseUrl: string, streamName: string): string {
+	const wsBase = baseUrl.replace(/^http/, "ws");
+	return `${wsBase}/api/ws?src=${encodeURIComponent(streamName)}`;
+}
 
-	return (
-		<iframe
-			key={reloadKey}
-			src={src}
-			title={streamName}
-			allow="autoplay; fullscreen"
-			className="h-full w-full border-0"
-			onLoad={onLoad}
-		/>
-	);
+export function CameraPlayer({ baseUrl, streamName, reloadKey, onLoad }: CameraPlayerProps) {
+	const containerRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		const container = containerRef.current;
+		if (!container) return;
+
+		const element = document.createElement(CLEAN_VIDEO_STREAM_TAG) as VideoRTC;
+		element.mode = "webrtc,mse,hls,mjpeg";
+		element.style.width = "100%";
+		element.style.height = "100%";
+		element.style.display = "block";
+
+		// Must be in the DOM before setting `src` — VideoRTC only creates the
+		// underlying <video> (and starts connecting) once `isConnected` is true.
+		container.appendChild(element);
+		element.src = toWsUrl(baseUrl, streamName);
+
+		if (onLoad) {
+			element.video.addEventListener("loadeddata", onLoad, { once: true });
+		}
+
+		return () => {
+			container.removeChild(element);
+		};
+		// `onLoad` is intentionally excluded: CameraCard passes a fresh closure
+		// each render, and re-running this effect on every render would tear
+		// down and reconnect the stream constantly.
+	}, [baseUrl, streamName, reloadKey]);
+
+	return <div ref={containerRef} className="h-full w-full" />;
 }
