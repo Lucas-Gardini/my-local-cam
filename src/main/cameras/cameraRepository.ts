@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type {
 	Camera,
+	CameraEditableFields,
 	CameraInput,
 	CameraViewModel,
 	ImportedCamera,
@@ -134,6 +135,38 @@ export async function createCamera(input: CameraInput): Promise<Camera> {
 	return camera;
 }
 
+/** Strips embedded userinfo (e.g. `rtsp://user:pass@host/...`) before a source URL is ever sent to the renderer. */
+function withoutCredentials(source: string | null): string {
+	if (!source) return "";
+	try {
+		const url = new URL(source);
+		url.username = "";
+		url.password = "";
+		return url.toString();
+	} catch {
+		return source;
+	}
+}
+
+export function getEditableFields(id: string): CameraEditableFields {
+	const camera = applicationStore.getCameras().find((item) => item.id === id);
+	if (!camera) {
+		throw new Error(`Câmera "${id}" não encontrada.`);
+	}
+	// XMEye/DVR-IP sources are re-derived from `xaddrs` alone on every resolve
+	// (see resolveXmCamera) — showing the generated dvrip:// URL here would
+	// just confuse editing, since typing into it has no effect.
+	const isXmEye = camera.sourceType === "dvrip";
+	return {
+		name: camera.name,
+		xaddrs: camera.xaddrs,
+		username: camera.username,
+		lowQualityUrl: isXmEye ? "" : withoutCredentials(camera.lowQualitySource),
+		highQualityUrl: isXmEye ? "" : withoutCredentials(camera.highQualitySource),
+		enabled: camera.enabled,
+	};
+}
+
 export async function updateCamera(id: string, input: CameraInput): Promise<Camera> {
 	const cameras = applicationStore.getCameras();
 	const index = cameras.findIndex((camera) => camera.id === id);
@@ -142,9 +175,12 @@ export async function updateCamera(id: string, input: CameraInput): Promise<Came
 	}
 
 	const current = cameras[index];
+	// Empty password from the edit form means "keep the current one" — the
+	// renderer never receives the stored password to prefill it with.
+	const effectiveInput: CameraInput = input.password ? input : { ...input, password: current.password };
 	const updated = await buildCamera(
 		{ id: current.id, createdAt: current.createdAt, enabled: input.enabled ?? current.enabled },
-		input,
+		effectiveInput,
 	);
 	cameras[index] = updated;
 	applicationStore.setCameras(cameras);

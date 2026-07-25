@@ -1,4 +1,5 @@
 import type {
+	CameraEditableFields,
 	CameraInput,
 	CameraTestResult,
 	CameraViewModel,
@@ -19,6 +20,7 @@ export interface MyLocalCamApi {
 		list(): Promise<CameraViewModel[]>;
 		importJson(json: string): Promise<ImportResult>;
 		create(input: CameraInput): Promise<CameraViewModel>;
+		getEditable(id: string): Promise<CameraEditableFields>;
 		update(id: string, input: CameraInput): Promise<void>;
 		remove(id: string): Promise<void>;
 		test(input: CameraInput): Promise<CameraTestResult>;
@@ -46,6 +48,7 @@ export const IPC_CHANNELS = {
 	camerasList: "cameras:list",
 	camerasImportJson: "cameras:importJson",
 	camerasCreate: "cameras:create",
+	camerasGetEditable: "cameras:getEditable",
 	camerasUpdate: "cameras:update",
 	camerasRemove: "cameras:remove",
 	camerasTest: "cameras:test",

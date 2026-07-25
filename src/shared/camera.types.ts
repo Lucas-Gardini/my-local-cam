@@ -60,10 +60,21 @@ export interface CameraInput {
 	name: string;
 	xaddrs: string;
 	username: string;
+	/** Empty string on an update means "keep the currently stored password". */
 	password: string;
 	lowQualityUrl: string;
 	highQualityUrl: string;
 	enabled?: boolean;
+}
+
+/** Prefill for the edit form — deliberately omits the password. */
+export interface CameraEditableFields {
+	name: string;
+	xaddrs: string;
+	username: string;
+	lowQualityUrl: string;
+	highQualityUrl: string;
+	enabled: boolean;
 }
 
 export interface CameraTestResult {

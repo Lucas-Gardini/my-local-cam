@@ -6,6 +6,7 @@ const api: MyLocalCamApi = {
 		list: () => ipcRenderer.invoke(IPC_CHANNELS.camerasList),
 		importJson: (json) => ipcRenderer.invoke(IPC_CHANNELS.camerasImportJson, json),
 		create: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasCreate, input),
+		getEditable: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasGetEditable, id),
 		update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.camerasUpdate, id, input),
 		remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRemove, id),
 		test: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasTest, input),
