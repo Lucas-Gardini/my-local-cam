@@ -19,7 +19,16 @@ export function buildGo2rtcConfig(cameras: ResolvedCamera[]): string {
 	}
 
 	return stringify({
-		api: { listen: `${GO2RTC_HOST}:${GO2RTC_PORT}` },
+		api: {
+			listen: `${GO2RTC_HOST}:${GO2RTC_PORT}`,
+			// The renderer is a `file://` page, so Chromium always sends
+			// `Origin: null` on the WebSocket handshake. go2rtc's default
+			// CheckOrigin compares that against the request host and rejects
+			// it, silently failing every stream connection. The API is only
+			// ever reachable from this app on loopback (never the LAN), so
+			// disabling the browser-CSRF-style origin check here is safe.
+			origin: "*",
+		},
 		log: { level: "warn" },
 		streams,
 	});
