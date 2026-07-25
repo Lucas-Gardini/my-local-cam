@@ -8,8 +8,10 @@ import type {
 	ImportResult,
 	ResolvedCamera,
 } from "@shared/camera.types";
+import { parseXmAddress } from "@shared/xmeye";
+import { go2rtcService } from "../bridge/go2rtcService";
 import { applicationStore } from "../storage/applicationStore";
-import { resolveCameraSources } from "./cameraResolver";
+import { resolveCameraSources, type ResolvedSources } from "./cameraResolver";
 import { slugify } from "./sourceUtils";
 
 function makeCameraId(name: string): string {
@@ -208,13 +210,82 @@ export async function reconnectCamera(id: string): Promise<Camera> {
 	return updated;
 }
 
+/** Real dual-subtype probe for XMEye/DVR-IP — tries low (subtype=1) then high (subtype=0) separately via go2rtc's own API. */
+async function testXmEyeConnection(
+	xaddrs: string,
+	resolved: ResolvedSources,
+): Promise<{ ok: boolean; message: string }> {
+	const address = parseXmAddress(xaddrs);
+	const dvr = `${address.host}:${address.port}`;
+
+	const low = await go2rtcService.probe(resolved.lowSource);
+	const high = await go2rtcService.probe(resolved.highSource);
+
+	if (low.ok && high.ok) {
+		return {
+			ok: true,
+			message: [
+				"Conexão realizada.",
+				"",
+				"Protocolo: XMEye / DVR-IP",
+				`DVR: ${dvr}`,
+				`Canal: ${address.channel}`,
+				"Baixa qualidade: disponível",
+				"Alta qualidade: disponível",
+			].join("\n"),
+		};
+	}
+
+	if (low.ok !== high.ok) {
+		const failed = low.ok ? high : low;
+		const lines = low.ok
+			? ["Baixa qualidade: disponível", "Alta qualidade: indisponível"]
+			: ["Baixa qualidade: indisponível", "Alta qualidade: disponível"];
+		return {
+			ok: true,
+			message: [
+				"Conexão parcial.",
+				"",
+				...lines,
+				"",
+				"A câmera continuará funcionando com a qualidade secundária.",
+				failed.message,
+			].join("\n"),
+		};
+	}
+
+	return {
+		ok: false,
+		message: [
+			`Não foi possível abrir o canal ${address.channel} do DVR.`,
+			`DVR: ${dvr}`,
+			"Confira o endereço, a porta, o usuário e a senha.",
+			"",
+			low.message,
+		].join("\n"),
+	};
+}
+
 export async function testCameraInput(
 	input: CameraInput,
 ): Promise<{ ok: boolean; message: string }> {
+	let resolved: ResolvedSources;
 	try {
-		await resolveCameraSources(toImportedShape(input));
-		return { ok: true, message: "Fonte resolvida com sucesso." };
+		resolved = await resolveCameraSources(toImportedShape(input));
 	} catch (error) {
 		return { ok: false, message: error instanceof Error ? error.message : String(error) };
 	}
+
+	if (resolved.sourceType === "dvrip") {
+		try {
+			return await testXmEyeConnection(input.xaddrs, resolved);
+		} catch (error) {
+			return { ok: false, message: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
+	// RTSP/ONVIF: unchanged from before — resolving without throwing already
+	// proves the format/credentials are usable (ONVIF's resolver performs a
+	// real device handshake; RTSP is a direct URL with no discovery step).
+	return { ok: true, message: "Fonte resolvida com sucesso." };
 }

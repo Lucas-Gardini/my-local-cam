@@ -1,25 +1,27 @@
 import type { ImportedCamera } from "@shared/camera.types";
-
-const XM_PATTERN = /^xm:\/\/([^:/]+):(\d+)\/:(\d+)$/i;
+import { buildDvripUrl, parseXmAddress } from "@shared/xmeye";
 
 export interface ResolvedPair {
 	lowSource: string;
 	highSource: string;
 }
 
+/** Applies plan §7 Regra 3: xm:// addresses are XMEye/DVR-IP — low_quality_url/high_quality_url are ignored (they only ever carry DVR metadata, never a real URL). */
 export function resolveXmCamera(camera: ImportedCamera): ResolvedPair {
-	const match = XM_PATTERN.exec(camera.xaddrs.trim());
-	if (!match) {
-		throw new Error(`xaddrs XMEye inválido para a câmera "${camera.name}": ${camera.xaddrs}`);
-	}
-
-	const [, host, port, channel] = match;
-	const user = encodeURIComponent(camera.username);
-	const pass = encodeURIComponent(camera.password);
-	const base = `dvrip://${user}:${pass}@${host}:${port}?channel=${channel}`;
+	const address = parseXmAddress(camera.xaddrs);
 
 	return {
-		lowSource: `${base}&subtype=1`,
-		highSource: `${base}&subtype=0`,
+		lowSource: buildDvripUrl({
+			...address,
+			username: camera.username,
+			password: camera.password,
+			subtype: 1,
+		}),
+		highSource: buildDvripUrl({
+			...address,
+			username: camera.username,
+			password: camera.password,
+			subtype: 0,
+		}),
 	};
 }

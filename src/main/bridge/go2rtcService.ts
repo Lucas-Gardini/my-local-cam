@@ -1,14 +1,27 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { app } from "electron";
 import type { ResolvedCamera } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
+import { sanitizeSourceUrl } from "@shared/xmeye";
 import { deleteGo2rtcConfig, GO2RTC_HOST, GO2RTC_PORT, writeGo2rtcConfig } from "./go2rtcConfig";
 import { forceKillWindows } from "./processUtils";
 
 const READY_POLL_INTERVAL_MS = 300;
 const READY_TIMEOUT_MS = 15000;
 const STOP_GRACE_PERIOD_MS = 3000;
+const PROBE_TIMEOUT_MS = 6000;
+
+export interface ProbeResult {
+	ok: boolean;
+	message: string;
+}
+
+/** Replaces any raw occurrence of `rawSource` (which may embed credentials) in a go2rtc error string with its sanitized form. */
+function sanitizeProbeMessage(message: string, rawSource: string): string {
+	return message.split(rawSource).join(sanitizeSourceUrl(rawSource));
+}
 
 function go2rtcExecutablePath(): string {
 	return app.isPackaged
@@ -79,6 +92,53 @@ class Go2rtcService {
 
 	async restart(cameras: ResolvedCamera[]): Promise<void> {
 		await this.start(cameras);
+	}
+
+	/**
+	 * Attempts a real connection to `source` using the already-running go2rtc
+	 * instance — registers a throwaway stream, forces a connect via
+	 * `/api/preload` (which unlike a plain stream registration blocks until
+	 * the producer actually connects or fails), then always removes the
+	 * temporary stream again. Never spawns a second go2rtc process.
+	 */
+	async probe(source: string): Promise<ProbeResult> {
+		if (this.state !== "ready") {
+			return { ok: false, message: "O bridge go2rtc ainda não está pronto para testar conexões." };
+		}
+
+		const base = go2rtcBaseUrl();
+		const name = `probe_${randomBytes(4).toString("hex")}`;
+
+		try {
+			// go2rtc's PUT /api/streams reliably registers the stream even when
+			// it answers with an unrelated 400 (observed: it also tries to persist
+			// the change back to the loaded config file and that step can fail
+			// noisily on its own) — so registration success/failure isn't judged
+			// from this response. /api/preload is what actually connects, and its
+			// response is what's authoritative below.
+			await fetch(
+				`${base}/api/streams?name=${encodeURIComponent(name)}&src=${encodeURIComponent(source)}`,
+				{ method: "PUT", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) },
+			);
+
+			const connected = await fetch(`${base}/api/preload?src=${encodeURIComponent(name)}`, {
+				method: "PUT",
+				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+			});
+			if (!connected.ok) {
+				return { ok: false, message: sanitizeProbeMessage(await connected.text(), source) };
+			}
+
+			return { ok: true, message: "Conexão estabelecida." };
+		} catch (error) {
+			const text = error instanceof Error ? error.message : String(error);
+			return { ok: false, message: sanitizeProbeMessage(text, source) };
+		} finally {
+			await fetch(`${base}/api/streams?src=${encodeURIComponent(name)}`, {
+				method: "DELETE",
+				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+			}).catch(() => {});
+		}
 	}
 
 	async stop(): Promise<void> {
