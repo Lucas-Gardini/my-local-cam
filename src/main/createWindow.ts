@@ -16,6 +16,7 @@ export function createMainWindow(bounds?: WindowBounds): BrowserWindow {
 		backgroundColor: "#09090b",
 		show: false,
 		autoHideMenuBar: true,
+		frame: false,
 		webPreferences: {
 			preload: join(currentDir, "../preload/index.cjs"),
 			contextIsolation: true,

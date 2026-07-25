@@ -1,4 +1,5 @@
-import { Camera, Maximize, Pencil } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Camera, Copy, Maximize, Minus, Pencil, Square, X } from "lucide-react";
 import type { CameraLayout } from "@shared/layout.types";
 import { LayoutSelector } from "./LayoutSelector";
 
@@ -12,6 +13,44 @@ interface TopBarProps {
 	onToggleFullscreen: () => void;
 }
 
+function WindowControls() {
+	const [maximized, setMaximized] = useState(false);
+
+	useEffect(() => {
+		void window.myLocalCam.window.isMaximized().then(setMaximized);
+		return window.myLocalCam.window.onMaximizedChange(setMaximized);
+	}, []);
+
+	return (
+		<div className="no-drag flex items-center">
+			<button
+				type="button"
+				onClick={() => void window.myLocalCam.window.minimize()}
+				title="Minimizar"
+				className="rounded-md p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+			>
+				<Minus className="h-3.5 w-3.5" />
+			</button>
+			<button
+				type="button"
+				onClick={() => void window.myLocalCam.window.toggleMaximize()}
+				title={maximized ? "Restaurar" : "Maximizar"}
+				className="rounded-md p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+			>
+				{maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
+			</button>
+			<button
+				type="button"
+				onClick={() => void window.myLocalCam.window.close()}
+				title="Fechar"
+				className="rounded-md p-2 text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
+			>
+				<X className="h-3.5 w-3.5" />
+			</button>
+		</div>
+	);
+}
+
 export function TopBar({
 	layouts,
 	selectedLayoutId,
@@ -22,13 +61,16 @@ export function TopBar({
 	onToggleFullscreen,
 }: TopBarProps) {
 	return (
-		<header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950 px-3">
-			<div className="flex items-center gap-3">
+		<header
+			className="drag-region flex h-11 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950 pl-3"
+			onDoubleClick={() => void window.myLocalCam.window.toggleMaximize()}
+		>
+			<div className="no-drag flex items-center gap-3">
 				<span className="text-sm font-semibold tracking-tight text-zinc-100">MyLocalCam</span>
 				<LayoutSelector layouts={layouts} selectedId={selectedLayoutId} onSelect={onSelectLayout} />
 			</div>
 
-			<div className="flex items-center gap-1.5">
+			<div className="no-drag flex items-center gap-1.5 pr-1.5">
 				<button
 					type="button"
 					onClick={onToggleEditing}
@@ -61,6 +103,10 @@ export function TopBar({
 				>
 					<Maximize className="h-3.5 w-3.5" />
 				</button>
+
+				<div className="mx-1 h-5 w-px bg-zinc-800" />
+
+				<WindowControls />
 			</div>
 		</header>
 	);

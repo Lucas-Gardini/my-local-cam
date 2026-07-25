@@ -42,6 +42,15 @@ export interface MyLocalCamApi {
 		restart(): Promise<void>;
 		getStatus(): Promise<BridgeStatus>;
 	};
+
+	window: {
+		minimize(): Promise<void>;
+		toggleMaximize(): Promise<void>;
+		close(): Promise<void>;
+		isMaximized(): Promise<boolean>;
+		/** Returns an unsubscribe function. */
+		onMaximizedChange(callback: (maximized: boolean) => void): () => void;
+	};
 }
 
 export const IPC_CHANNELS = {
@@ -65,4 +74,10 @@ export const IPC_CHANNELS = {
 	bridgeGetBaseUrl: "bridge:getBaseUrl",
 	bridgeRestart: "bridge:restart",
 	bridgeGetStatus: "bridge:getStatus",
+
+	windowMinimize: "window:minimize",
+	windowToggleMaximize: "window:toggleMaximize",
+	windowClose: "window:close",
+	windowIsMaximized: "window:isMaximized",
+	windowMaximizedChanged: "window:maximizedChanged",
 } as const;

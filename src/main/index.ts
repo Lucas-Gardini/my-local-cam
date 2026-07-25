@@ -4,6 +4,7 @@ import { listResolvedCameras } from "./cameras/cameraRepository";
 import { createMainWindow } from "./createWindow";
 import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
+import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 
 let mainWindow: BrowserWindow | null = null;
@@ -24,6 +25,7 @@ async function bootstrap(): Promise<void> {
 
 	const bounds = applicationStore.getWindowBounds();
 	mainWindow = createMainWindow(bounds);
+	registerWindowHandlers(mainWindow);
 
 	mainWindow.on("close", () => {
 		if (!mainWindow) return;

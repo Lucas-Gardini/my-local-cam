@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { IPC_CHANNELS, type MyLocalCamApi } from "@shared/ipc.types";
 
 const api: MyLocalCamApi = {
@@ -27,6 +27,18 @@ const api: MyLocalCamApi = {
 		getBaseUrl: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeGetBaseUrl),
 		restart: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeRestart),
 		getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeGetStatus),
+	},
+
+	window: {
+		minimize: () => ipcRenderer.invoke(IPC_CHANNELS.windowMinimize),
+		toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.windowToggleMaximize),
+		close: () => ipcRenderer.invoke(IPC_CHANNELS.windowClose),
+		isMaximized: () => ipcRenderer.invoke(IPC_CHANNELS.windowIsMaximized),
+		onMaximizedChange: (callback) => {
+			const listener = (_event: IpcRendererEvent, maximized: boolean) => callback(maximized);
+			ipcRenderer.on(IPC_CHANNELS.windowMaximizedChanged, listener);
+			return () => ipcRenderer.removeListener(IPC_CHANNELS.windowMaximizedChanged, listener);
+		},
 	},
 };
 
