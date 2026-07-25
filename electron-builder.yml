@@ -12,6 +12,10 @@ files:
 extraResources:
     - from: resources/go2rtc/go2rtc.exe
       to: go2rtc/go2rtc.exe
+    - from: resources/go2rtc/LICENSE
+      to: go2rtc/LICENSE
+    - from: resources/go2rtc/NOTICE.md
+      to: go2rtc/NOTICE.md
 
 asar: true
 
