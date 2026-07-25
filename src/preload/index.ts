@@ -1,0 +1,32 @@
+import { contextBridge, ipcRenderer } from "electron";
+import { IPC_CHANNELS, type MyLocalCamApi } from "@shared/ipc.types";
+
+const api: MyLocalCamApi = {
+	cameras: {
+		list: () => ipcRenderer.invoke(IPC_CHANNELS.camerasList),
+		importJson: (json) => ipcRenderer.invoke(IPC_CHANNELS.camerasImportJson, json),
+		create: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasCreate, input),
+		update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.camerasUpdate, id, input),
+		remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRemove, id),
+		test: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasTest, input),
+		reconnect: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasReconnect, id),
+	},
+
+	layouts: {
+		list: () => ipcRenderer.invoke(IPC_CHANNELS.layoutsList),
+		getSelected: () => ipcRenderer.invoke(IPC_CHANNELS.layoutsGetSelected),
+		create: (input) => ipcRenderer.invoke(IPC_CHANNELS.layoutsCreate, input),
+		update: (layout) => ipcRenderer.invoke(IPC_CHANNELS.layoutsUpdate, layout),
+		remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.layoutsRemove, id),
+		select: (id) => ipcRenderer.invoke(IPC_CHANNELS.layoutsSelect, id),
+		duplicate: (id) => ipcRenderer.invoke(IPC_CHANNELS.layoutsDuplicate, id),
+	},
+
+	bridge: {
+		getBaseUrl: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeGetBaseUrl),
+		restart: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeRestart),
+		getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeGetStatus),
+	},
+};
+
+contextBridge.exposeInMainWorld("myLocalCam", api);
