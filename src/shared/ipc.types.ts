@@ -15,6 +15,19 @@ export interface BridgeStatus {
 	message?: string;
 }
 
+export interface SettingsExportResult {
+	ok: boolean;
+	path?: string;
+	message?: string;
+}
+
+export interface SettingsImportResult {
+	ok: boolean;
+	cameraCount?: number;
+	layoutCount?: number;
+	message?: string;
+}
+
 export interface MyLocalCamApi {
 	cameras: {
 		list(): Promise<CameraViewModel[]>;
@@ -41,6 +54,11 @@ export interface MyLocalCamApi {
 		getBaseUrl(): Promise<string>;
 		restart(): Promise<void>;
 		getStatus(): Promise<BridgeStatus>;
+	};
+
+	settings: {
+		export(): Promise<SettingsExportResult>;
+		import(): Promise<SettingsImportResult>;
 	};
 
 	window: {
@@ -74,6 +92,9 @@ export const IPC_CHANNELS = {
 	bridgeGetBaseUrl: "bridge:getBaseUrl",
 	bridgeRestart: "bridge:restart",
 	bridgeGetStatus: "bridge:getStatus",
+
+	settingsExport: "settings:export",
+	settingsImport: "settings:import",
 
 	windowMinimize: "window:minimize",
 	windowToggleMaximize: "window:toggleMaximize",

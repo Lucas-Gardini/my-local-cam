@@ -11,7 +11,7 @@ export interface WindowBounds {
 	maximized: boolean;
 }
 
-interface StoredCamera {
+export interface StoredCamera {
 	id: string;
 	name: string;
 	sourceType: Camera["sourceType"];
@@ -29,6 +29,13 @@ interface StoredSchema {
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
 	windowBounds?: WindowBounds;
+}
+
+export interface StoredSettingsExport {
+	cameras: StoredCamera[];
+	layouts: CameraLayout[];
+	selectedLayoutId: string | null;
+	exportedAt: string;
 }
 
 const store = new Store<StoredSchema>({
@@ -56,7 +63,17 @@ function fromStoredCamera(stored: StoredCamera): Camera {
 
 export const applicationStore = {
 	getCameras(): Camera[] {
-		return store.get("cameras").map(fromStoredCamera);
+		const cameras: Camera[] = [];
+		for (const stored of store.get("cameras")) {
+			try {
+				cameras.push(fromStoredCamera(stored));
+			} catch {
+				// Credentials that can't be decrypted (e.g. a settings backup
+				// imported from a different Windows account/machine — safeStorage
+				// keys are tied to the OS user) shouldn't break every other camera.
+			}
+		}
+		return cameras;
 	},
 	setCameras(cameras: Camera[]): void {
 		store.set(
@@ -81,5 +98,20 @@ export const applicationStore = {
 	},
 	setWindowBounds(bounds: WindowBounds): void {
 		store.set("windowBounds", bounds);
+	},
+
+	/** Raw dump for backup/restore — camera credentials stay safeStorage-encrypted, never decrypted here. */
+	exportRaw(): StoredSettingsExport {
+		return {
+			cameras: store.get("cameras"),
+			layouts: store.get("layouts"),
+			selectedLayoutId: store.get("selectedLayoutId"),
+			exportedAt: new Date().toISOString(),
+		};
+	},
+	importRaw(data: { cameras: StoredCamera[]; layouts: CameraLayout[]; selectedLayoutId: string | null }): void {
+		store.set("cameras", data.cameras);
+		store.set("layouts", data.layouts);
+		store.set("selectedLayoutId", data.selectedLayoutId);
 	},
 };

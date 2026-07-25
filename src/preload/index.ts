@@ -29,6 +29,11 @@ const api: MyLocalCamApi = {
 		getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.bridgeGetStatus),
 	},
 
+	settings: {
+		export: () => ipcRenderer.invoke(IPC_CHANNELS.settingsExport),
+		import: () => ipcRenderer.invoke(IPC_CHANNELS.settingsImport),
+	},
+
 	window: {
 		minimize: () => ipcRenderer.invoke(IPC_CHANNELS.windowMinimize),
 		toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.windowToggleMaximize),

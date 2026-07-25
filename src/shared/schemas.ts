@@ -45,3 +45,23 @@ export const createLayoutInputSchema = z.object({
 	columns: z.number().int().min(1).optional(),
 	rowHeight: z.number().int().min(1).optional(),
 });
+
+export const storedCameraExportSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	sourceType: z.enum(["rtsp", "onvif", "dvrip"]),
+	xaddrs: z.string(),
+	credentialsEncrypted: z.string(),
+	lowQualitySource: z.string().nullable(),
+	highQualitySource: z.string().nullable(),
+	enabled: z.boolean(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+});
+
+export const settingsExportSchema = z.object({
+	cameras: z.array(storedCameraExportSchema),
+	layouts: z.array(cameraLayoutSchema),
+	selectedLayoutId: z.string().nullable(),
+	exportedAt: z.string().optional(),
+});
