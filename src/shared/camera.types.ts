@@ -1,0 +1,79 @@
+export interface ImportedCamera {
+	name: string;
+	xaddrs: string;
+	username: string;
+	password: string;
+	low_quality_url: string;
+	high_quality_url: string;
+}
+
+export type CameraSourceType = "rtsp" | "onvif" | "dvrip";
+
+export interface Camera {
+	id: string;
+	name: string;
+
+	sourceType: CameraSourceType;
+	xaddrs: string;
+
+	username: string;
+	password: string;
+
+	lowQualitySource: string | null;
+	highQualitySource: string | null;
+
+	enabled: boolean;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface ResolvedCamera {
+	id: string;
+	name: string;
+	lowStreamName: string;
+	highStreamName: string;
+	lowSource: string;
+	highSource: string;
+}
+
+export type CameraStatus =
+	| "idle"
+	| "resolving"
+	| "connecting"
+	| "online"
+	| "reconnecting"
+	| "offline"
+	| "authentication-error"
+	| "unsupported-codec"
+	| "invalid-source";
+
+/** View model sent to the renderer — never carries source URLs or credentials. */
+export interface CameraViewModel {
+	id: string;
+	name: string;
+	enabled: boolean;
+	lowStreamName: string;
+	highStreamName: string;
+}
+
+export interface CameraInput {
+	name: string;
+	xaddrs: string;
+	username: string;
+	password: string;
+	lowQualityUrl: string;
+	highQualityUrl: string;
+	enabled?: boolean;
+}
+
+export interface CameraTestResult {
+	ok: boolean;
+	status: CameraStatus;
+	message: string;
+}
+
+export interface ImportResult {
+	imported: number;
+	skipped: number;
+	errors: Array<{ name: string; message: string }>;
+}

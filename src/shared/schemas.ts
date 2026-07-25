@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+export const importedCameraSchema = z.object({
+	name: z.string().min(1),
+	xaddrs: z.string().min(1),
+	username: z.string(),
+	password: z.string(),
+	low_quality_url: z.string(),
+	high_quality_url: z.string(),
+});
+
+export const importedCameraListSchema = z.array(importedCameraSchema);
+
+export const cameraInputSchema = z.object({
+	name: z.string().min(1),
+	xaddrs: z.string().min(1),
+	username: z.string(),
+	password: z.string(),
+	lowQualityUrl: z.string(),
+	highQualityUrl: z.string(),
+	enabled: z.boolean().optional(),
+});
+
+export const cameraLayoutTileSchema = z.object({
+	id: z.string(),
+	cameraId: z.string(),
+	x: z.number().int().min(0),
+	y: z.number().int().min(0),
+	width: z.number().int().min(1),
+	height: z.number().int().min(1),
+});
+
+export const cameraLayoutSchema = z.object({
+	id: z.string(),
+	name: z.string().min(1),
+	columns: z.number().int().min(1),
+	rowHeight: z.number().int().min(1),
+	tiles: z.array(cameraLayoutTileSchema),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+});
+
+export const createLayoutInputSchema = z.object({
+	name: z.string().min(1),
+	columns: z.number().int().min(1).optional(),
+	rowHeight: z.number().int().min(1).optional(),
+});

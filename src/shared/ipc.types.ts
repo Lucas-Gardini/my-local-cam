@@ -1,0 +1,65 @@
+import type {
+	CameraInput,
+	CameraTestResult,
+	CameraViewModel,
+	ImportResult,
+} from "./camera.types";
+import type { CameraLayout, CreateLayoutInput } from "./layout.types";
+
+export type BridgeState = "stopped" | "starting" | "ready" | "error";
+
+export interface BridgeStatus {
+	state: BridgeState;
+	baseUrl: string;
+	message?: string;
+}
+
+export interface MyLocalCamApi {
+	cameras: {
+		list(): Promise<CameraViewModel[]>;
+		importJson(json: string): Promise<ImportResult>;
+		create(input: CameraInput): Promise<CameraViewModel>;
+		update(id: string, input: CameraInput): Promise<void>;
+		remove(id: string): Promise<void>;
+		test(input: CameraInput): Promise<CameraTestResult>;
+		reconnect(id: string): Promise<void>;
+	};
+
+	layouts: {
+		list(): Promise<CameraLayout[]>;
+		getSelected(): Promise<CameraLayout | null>;
+		create(input: CreateLayoutInput): Promise<CameraLayout>;
+		update(layout: CameraLayout): Promise<void>;
+		remove(id: string): Promise<void>;
+		select(id: string): Promise<void>;
+		duplicate(id: string): Promise<CameraLayout>;
+	};
+
+	bridge: {
+		getBaseUrl(): Promise<string>;
+		restart(): Promise<void>;
+		getStatus(): Promise<BridgeStatus>;
+	};
+}
+
+export const IPC_CHANNELS = {
+	camerasList: "cameras:list",
+	camerasImportJson: "cameras:importJson",
+	camerasCreate: "cameras:create",
+	camerasUpdate: "cameras:update",
+	camerasRemove: "cameras:remove",
+	camerasTest: "cameras:test",
+	camerasReconnect: "cameras:reconnect",
+
+	layoutsList: "layouts:list",
+	layoutsGetSelected: "layouts:getSelected",
+	layoutsCreate: "layouts:create",
+	layoutsUpdate: "layouts:update",
+	layoutsRemove: "layouts:remove",
+	layoutsSelect: "layouts:select",
+	layoutsDuplicate: "layouts:duplicate",
+
+	bridgeGetBaseUrl: "bridge:getBaseUrl",
+	bridgeRestart: "bridge:restart",
+	bridgeGetStatus: "bridge:getStatus",
+} as const;
