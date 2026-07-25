@@ -41,6 +41,8 @@ jobs:
 
       - name: Build installer
         if: steps.guard.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run dist
 
       - name: Create GitHub release

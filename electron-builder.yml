@@ -19,8 +19,6 @@ extraResources:
 
 asar: true
 
-publish: never
-
 win:
     target:
         - target: nsis
