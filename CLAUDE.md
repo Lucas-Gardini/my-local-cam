@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-This repository currently contains only `plan.md` — the full MVP specification for **MyLocalCam**. No code has been scaffolded yet. `plan.md` is the source of truth for architecture, contracts, and file layout; read it before implementing anything. This CLAUDE.md summarizes the parts of that spec future work needs to stay consistent with.
+The MVP described in `plan.md` §3–21 is implemented: scaffold, resolvers (RTSP/ONVIF/XMEye), go2rtc bridge, encrypted storage, IPC, preload, renderer (viewer/cameras/layout editor), and the NSIS installer all build and a packaged run was smoke-tested (go2rtc came up on `127.0.0.1:1984`, window loaded, process tree tore down cleanly). `plan.md` remains the source of truth for architecture, contracts, and file layout when extending the app. Not yet verified: end-to-end playback against the real ONVIF/XMEye devices from the example JSON (no hardware access in the environment that built this) — the resolver logic was checked line-by-line against the plan's algorithm and the sample payload, but only a live camera can confirm the RTSP/WebRTC stream itself plays.
 
 ## What MyLocalCam is
 
