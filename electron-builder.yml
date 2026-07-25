@@ -1,0 +1,36 @@
+appId: com.mylocalcam.desktop
+productName: MyLocalCam
+
+directories:
+    output: dist
+    buildResources: build
+
+files:
+    - out/**/*
+    - package.json
+
+extraResources:
+    - from: resources/go2rtc/go2rtc.exe
+      to: go2rtc/go2rtc.exe
+
+asar: true
+
+win:
+    target:
+        - target: nsis
+          arch:
+              - x64
+    icon: build/icon.ico
+    artifactName: MyLocalCam-Setup-${version}.${ext}
+
+portable:
+    artifactName: MyLocalCam-Portable-${version}.${ext}
+
+nsis:
+    oneClick: false
+    allowToChangeInstallationDirectory: true
+    createDesktopShortcut: true
+    createStartMenuShortcut: true
+    shortcutName: MyLocalCam
+    runAfterFinish: true
+    deleteAppDataOnUninstall: false
