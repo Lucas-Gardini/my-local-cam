@@ -1,5 +1,7 @@
 # MyLocalCam
 
+<img width="1448" height="1086" alt="image" src="https://github.com/user-attachments/assets/a93d6b90-bab7-47e8-8913-c2e86f996301" />
+
 Visualizador local de câmeras para Windows 11. Sem gravação, sem nuvem, sem conta, sem telemetria. Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 
 ## Stack
