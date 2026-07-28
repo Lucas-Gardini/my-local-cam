@@ -24,11 +24,18 @@ export interface StoredCamera {
 	updatedAt: string;
 }
 
+export interface StoredSettings {
+	autostart: boolean;
+	defaultQuality: "high" | "low";
+	unlockPasswordHash: string | null;
+}
+
 interface StoredSchema {
 	cameras: StoredCamera[];
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
 	windowBounds?: WindowBounds;
+	settings: StoredSettings;
 }
 
 export interface StoredSettingsExport {
@@ -44,6 +51,11 @@ const store = new Store<StoredSchema>({
 		cameras: [],
 		layouts: [],
 		selectedLayoutId: null,
+		settings: {
+			autostart: false,
+			defaultQuality: "high",
+			unlockPasswordHash: null,
+		},
 	},
 });
 
@@ -98,6 +110,12 @@ export const applicationStore = {
 	},
 	setWindowBounds(bounds: WindowBounds): void {
 		store.set("windowBounds", bounds);
+	},
+	getSettings(): StoredSettings {
+		return store.get("settings");
+	},
+	setSettings(settings: StoredSettings): void {
+		store.set("settings", settings);
 	},
 
 	/** Raw dump for backup/restore — camera credentials stay safeStorage-encrypted, never decrypted here. */
