@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
+import type { CameraQuality } from "@shared/settings.types";
 import type { CameraStatus as CameraStatusType, CameraViewModel } from "@shared/camera.types";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraStatus } from "./CameraStatus";
@@ -10,14 +11,16 @@ interface CameraCardProps {
 	onExpand?: () => void;
 	/** True when filling the whole screen (expanded view) — drops the tile's rounded corners/border. */
 	fullscreen?: boolean;
+	/** Initial HD/SD state, driven by the "default quality" app setting. */
+	defaultQuality?: CameraQuality;
 }
 
-export function CameraCard({ camera, baseUrl, onExpand, fullscreen }: CameraCardProps) {
+export function CameraCard({ camera, baseUrl, onExpand, fullscreen, defaultQuality = "high" }: CameraCardProps) {
 	const [status, setStatus] = useState<CameraStatusType>("connecting");
 	const [reloadKey, setReloadKey] = useState(0);
-	// Best quality by default; the HD/SD button lets a tile be dropped to the
-	// lighter stream independently of the others (e.g. on a slow link).
-	const [quality, setQuality] = useState<"low" | "high">("high");
+	// Starts at the app's configured default quality; the HD/SD button lets a
+	// tile be dropped to the lighter stream independently of the others.
+	const [quality, setQuality] = useState<CameraQuality>(defaultQuality);
 
 	const streamName = quality === "high" ? camera.highStreamName : camera.lowStreamName;
 

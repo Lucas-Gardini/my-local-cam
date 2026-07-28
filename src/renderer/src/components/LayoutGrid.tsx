@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
+import type { CameraQuality } from "@shared/settings.types";
 import { CameraCard } from "./CameraCard";
 
 const ResponsiveGridLayout = WidthProvider(GridLayout);
@@ -11,6 +12,7 @@ interface LayoutGridProps {
 	cameras: CameraViewModel[];
 	baseUrl: string;
 	editable: boolean;
+	defaultQuality: CameraQuality;
 	onExpand: (cameraId: string) => void;
 	onTilesChange: (tiles: CameraLayoutTile[]) => void;
 }
@@ -20,6 +22,7 @@ export function LayoutGrid({
 	cameras,
 	baseUrl,
 	editable,
+	defaultQuality,
 	onExpand,
 	onTilesChange,
 }: LayoutGridProps) {
@@ -69,7 +72,12 @@ export function LayoutGrid({
 				return (
 					<div key={tile.id}>
 						{camera ? (
-							<CameraCard camera={camera} baseUrl={baseUrl} onExpand={() => onExpand(camera.id)} />
+							<CameraCard
+								camera={camera}
+								baseUrl={baseUrl}
+								onExpand={() => onExpand(camera.id)}
+								defaultQuality={defaultQuality}
+							/>
 						) : (
 							<div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-zinc-800 text-xs text-zinc-600">
 								Câmera removida

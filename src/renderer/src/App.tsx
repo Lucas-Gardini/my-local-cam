@@ -5,6 +5,7 @@ import { LayoutEditorPage } from "./pages/LayoutEditorPage";
 import { ViewerPage } from "./pages/ViewerPage";
 import { useCameras } from "./stores/cameraStore";
 import { useLayouts } from "./stores/layoutStore";
+import { useSettings } from "./stores/settingsStore";
 
 type Page = "viewer" | "cameras" | "editor";
 
@@ -21,6 +22,7 @@ export default function App() {
 	const [baseUrl, setBaseUrl] = useState<string | null>(null);
 	const camerasState = useCameras();
 	const layoutsState = useLayouts();
+	const settingsState = useSettings();
 
 	useEffect(() => {
 		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
@@ -40,7 +42,7 @@ export default function App() {
 		return () => window.removeEventListener("keydown", handleKeydown);
 	}, []);
 
-	if (!baseUrl || layoutsState.loading) {
+	if (!baseUrl || layoutsState.loading || settingsState.loading) {
 		return (
 			<div className="flex h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-500">
 				Preparando câmeras…
@@ -62,10 +64,20 @@ export default function App() {
 
 			<main className="flex-1 overflow-auto p-3">
 				{page === "viewer" && layoutsState.selected && (
-					<ViewerPage layout={layoutsState.selected} cameras={camerasState.cameras} baseUrl={baseUrl} />
+					<ViewerPage
+						layout={layoutsState.selected}
+						cameras={camerasState.cameras}
+						baseUrl={baseUrl}
+						defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
+					/>
 				)}
 				{page === "editor" && layoutsState.selected && (
-					<LayoutEditorPage layoutsState={layoutsState} cameras={camerasState.cameras} baseUrl={baseUrl} />
+					<LayoutEditorPage
+						layoutsState={layoutsState}
+						cameras={camerasState.cameras}
+						baseUrl={baseUrl}
+						defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
+					/>
 				)}
 				{page === "cameras" && <CamerasPage camerasState={camerasState} />}
 			</main>
