@@ -1,19 +1,19 @@
 import { safeStorage } from "electron";
+import type { ConnectionCipher } from "./connectionStorage";
 
-export interface DecryptedCredentials {
-	username: string;
-	password: string;
-}
-
-export function encryptCredentials(username: string, password: string): string {
+function ensureEncryptionAvailable(): void {
 	if (!safeStorage.isEncryptionAvailable()) {
-		throw new Error("Criptografia de credenciais indisponível neste sistema.");
+		throw new Error("A proteção de dados do Windows não está disponível.");
 	}
-	return safeStorage.encryptString(JSON.stringify({ username, password })).toString("base64");
 }
 
-export function decryptCredentials(encrypted: string): DecryptedCredentials {
-	const buffer = Buffer.from(encrypted, "base64");
-	const json = safeStorage.decryptString(buffer);
-	return JSON.parse(json) as DecryptedCredentials;
-}
+export const safeStorageCipher: ConnectionCipher = {
+	encrypt(plaintext: string): string {
+		ensureEncryptionAvailable();
+		return safeStorage.encryptString(plaintext).toString("base64");
+	},
+	decrypt(encrypted: string): string {
+		ensureEncryptionAvailable();
+		return safeStorage.decryptString(Buffer.from(encrypted, "base64"));
+	},
+};

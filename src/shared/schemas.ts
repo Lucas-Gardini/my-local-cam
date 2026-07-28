@@ -54,10 +54,23 @@ export const createLayoutInputSchema = z.object({
 	rowHeight: z.number().int().min(1).optional(),
 });
 
-export const storedCameraExportSchema = z.object({
+const cameraSourceTypeSchema = z.enum(["rtsp", "onvif", "dvrip"]);
+
+export const storedCameraSchema = z.object({
 	id: z.string(),
 	name: z.string(),
-	sourceType: z.enum(["rtsp", "onvif", "dvrip"]),
+	sourceType: cameraSourceTypeSchema,
+	connectionEncrypted: z.string().min(1),
+	enabled: z.boolean(),
+	fitMode: cameraFitModeSchema.optional().default("cover"),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+}).passthrough();
+
+export const legacyStoredCameraSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	sourceType: cameraSourceTypeSchema,
 	xaddrs: z.string(),
 	credentialsEncrypted: z.string(),
 	lowQualitySource: z.string().nullable(),
@@ -68,8 +81,45 @@ export const storedCameraExportSchema = z.object({
 	updatedAt: z.string(),
 });
 
-export const settingsExportSchema = z.object({
-	cameras: z.array(storedCameraExportSchema),
+export const persistedCameraSchema = z.union([storedCameraSchema, legacyStoredCameraSchema]);
+
+export const plaintextBackupCameraSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	sourceType: cameraSourceTypeSchema,
+	xaddrs: z.string(),
+	username: z.string(),
+	password: z.string(),
+	lowQualitySource: z.string().nullable(),
+	highQualitySource: z.string().nullable(),
+	enabled: z.boolean(),
+	fitMode: cameraFitModeSchema.optional().default("cover"),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+});
+
+const settingsBackupContentsSchema = z.object({
+	cameras: z.array(plaintextBackupCameraSchema),
+	layouts: z.array(cameraLayoutSchema),
+	selectedLayoutId: z.string().nullable(),
+	exportedAt: z.string().optional(),
+});
+
+export const settingsBackupSchema = settingsBackupContentsSchema.extend({
+	format: z.literal("mylocalcam-backup"),
+	version: z.literal(1),
+});
+
+/** Accepts the exact plaintext shape without a version header. */
+export const equivalentSettingsBackupSchema = settingsBackupContentsSchema.and(
+	z.object({
+		format: z.never().optional(),
+		version: z.never().optional(),
+	}),
+);
+
+export const legacySettingsBackupSchema = z.object({
+	cameras: z.array(legacyStoredCameraSchema),
 	layouts: z.array(cameraLayoutSchema),
 	selectedLayoutId: z.string().nullable(),
 	exportedAt: z.string().optional(),

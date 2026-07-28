@@ -1,0 +1,147 @@
+import type { Camera } from "@shared/camera.types";
+import type { SettingsExportResult, SettingsImportResult } from "@shared/ipc.types";
+import type { CameraLayout } from "@shared/layout.types";
+import {
+	equivalentSettingsBackupSchema,
+	legacySettingsBackupSchema,
+	settingsBackupSchema,
+} from "@shared/schemas";
+import type { LegacyStoredCamera } from "../storage/connectionStorage";
+
+export interface SettingsBackupContents {
+	cameras: Camera[];
+	layouts: CameraLayout[];
+	selectedLayoutId: string | null;
+	exportedAt?: string;
+}
+
+export interface VersionedSettingsBackup extends SettingsBackupContents {
+	format: "mylocalcam-backup";
+	version: 1;
+}
+
+export interface BackupStore {
+	exportPlaintext(): SettingsBackupContents;
+	importPlaintext(data: SettingsBackupContents): void;
+	decryptLegacyBackup(cameras: LegacyStoredCamera[]): Camera[];
+}
+
+export interface BackupDialogs {
+	confirmPlaintextExport(): Promise<boolean>;
+	chooseExportPath(defaultFilename: string): Promise<string | null>;
+	chooseImportPath(): Promise<string | null>;
+}
+
+export interface BackupFiles {
+	read(path: string): Promise<string>;
+	write(path: string, contents: string): Promise<void>;
+}
+
+function defaultExportFilename(now: Date): string {
+	return `mylocalcam-backup-${now.toISOString().slice(0, 10)}.json`;
+}
+
+export function createVersionedBackup(contents: SettingsBackupContents): VersionedSettingsBackup {
+	return {
+		...contents,
+		format: "mylocalcam-backup",
+		version: 1,
+	};
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseSettingsBackup(
+	value: unknown,
+	decryptLegacy: (cameras: LegacyStoredCamera[]) => Camera[],
+): SettingsBackupContents {
+	if (isRecord(value) && ("format" in value || "version" in value)) {
+		const parsed = settingsBackupSchema.safeParse(value);
+		if (!parsed.success) {
+			throw new Error("Arquivo inválido: versão de backup não suportada ou conteúdo incompatível.");
+		}
+		return parsed.data;
+	}
+
+	const plaintext = equivalentSettingsBackupSchema.safeParse(value);
+	if (plaintext.success) {
+		return plaintext.data;
+	}
+
+	const legacy = legacySettingsBackupSchema.safeParse(value);
+	if (legacy.success) {
+		let cameras: Camera[];
+		try {
+			cameras = decryptLegacy(legacy.data.cameras);
+		} catch {
+			throw new Error(
+				"Não foi possível descriptografar este backup legado. Importe-o na mesma conta do Windows em que foi exportado.",
+			);
+		}
+		return {
+			cameras,
+			layouts: legacy.data.layouts,
+			selectedLayoutId: legacy.data.selectedLayoutId,
+			exportedAt: legacy.data.exportedAt,
+		};
+	}
+
+	throw new Error("Arquivo inválido: não é um backup compatível do MyLocalCam.");
+}
+
+export async function exportSettingsBackup(
+	store: BackupStore,
+	dialogs: BackupDialogs,
+	files: BackupFiles,
+	now = new Date(),
+): Promise<SettingsExportResult> {
+	try {
+		if (!(await dialogs.confirmPlaintextExport())) {
+			return { ok: false, message: "Exportação cancelada." };
+		}
+
+		const path = await dialogs.chooseExportPath(defaultExportFilename(now));
+		if (!path) {
+			return { ok: false, message: "Exportação cancelada." };
+		}
+
+		const backup = createVersionedBackup(store.exportPlaintext());
+		await files.write(path, JSON.stringify(backup, null, 2));
+		return { ok: true, path };
+	} catch (error) {
+		return { ok: false, message: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+export async function importSettingsBackup(
+	store: BackupStore,
+	dialogs: BackupDialogs,
+	files: BackupFiles,
+): Promise<SettingsImportResult> {
+	try {
+		const path = await dialogs.chooseImportPath();
+		if (!path) {
+			return { ok: false, message: "Importação cancelada." };
+		}
+
+		const raw = await files.read(path);
+		let value: unknown;
+		try {
+			value = JSON.parse(raw);
+		} catch {
+			return { ok: false, message: "Arquivo inválido: o conteúdo não é um JSON válido." };
+		}
+
+		const parsed = parseSettingsBackup(value, (cameras) => store.decryptLegacyBackup(cameras));
+		store.importPlaintext(parsed);
+		return {
+			ok: true,
+			cameraCount: parsed.cameras.length,
+			layoutCount: parsed.layouts.length,
+		};
+	} catch (error) {
+		return { ok: false, message: error instanceof Error ? error.message : String(error) };
+	}
+}

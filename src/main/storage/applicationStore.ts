@@ -1,7 +1,16 @@
 import Store from "electron-store";
-import type { Camera, CameraFitMode } from "@shared/camera.types";
+import type { Camera } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
-import { decryptCredentials, encryptCredentials } from "./encryptionService";
+import { persistedCameraSchema } from "@shared/schemas";
+import {
+	decryptLegacyCamera,
+	encryptCamera,
+	type LegacyStoredCamera,
+	type PersistedCamera,
+	prepareCameraMigration,
+	type StoredCamera,
+} from "./connectionStorage";
+import { safeStorageCipher } from "./encryptionService";
 
 export interface WindowBounds {
 	x?: number;
@@ -11,21 +20,6 @@ export interface WindowBounds {
 	maximized: boolean;
 }
 
-export interface StoredCamera {
-	id: string;
-	name: string;
-	sourceType: Camera["sourceType"];
-	xaddrs: string;
-	credentialsEncrypted: string;
-	lowQualitySource: string | null;
-	highQualitySource: string | null;
-	enabled: boolean;
-	/** Optional while reading stores/backups created before per-camera fit modes existed. */
-	fitMode?: CameraFitMode;
-	createdAt: string;
-	updatedAt: string;
-}
-
 export interface StoredSettings {
 	autostart: boolean;
 	defaultQuality: "high" | "low";
@@ -33,19 +27,21 @@ export interface StoredSettings {
 }
 
 interface StoredSchema {
-	cameras: StoredCamera[];
+	cameras: PersistedCamera[];
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
 	windowBounds?: WindowBounds;
 	settings: StoredSettings;
 }
 
-export interface StoredSettingsExport {
-	cameras: StoredCamera[];
+export interface PlaintextSettingsExport {
+	cameras: Camera[];
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
 	exportedAt: string;
 }
+
+let cameraCache: Camera[] | null = null;
 
 const store = new Store<StoredSchema>({
 	name: "mylocalcam",
@@ -61,40 +57,52 @@ const store = new Store<StoredSchema>({
 	},
 });
 
-function toStoredCamera(camera: Camera): StoredCamera {
-	const { username, password, ...rest } = camera;
-	return {
-		...rest,
-		credentialsEncrypted: encryptCredentials(username, password),
-	};
+function cloneCamera(camera: Camera): Camera {
+	return { ...camera };
 }
 
-function fromStoredCamera(stored: StoredCamera): Camera {
-	const { credentialsEncrypted, fitMode = "cover", ...rest } = stored;
-	const { username, password } = decryptCredentials(credentialsEncrypted);
-	return { ...rest, username, password, fitMode };
+function cloneCameras(cameras: Camera[]): Camera[] {
+	return cameras.map(cloneCamera);
+}
+
+function protectCameras(cameras: Camera[]): StoredCamera[] {
+	return cameras.map((camera) => encryptCamera(camera, safeStorageCipher));
+}
+
+function ensureInitialized(): void {
+	if (cameraCache === null) {
+		applicationStore.initialize();
+	}
 }
 
 export const applicationStore = {
-	getCameras(): Camera[] {
-		const cameras: Camera[] = [];
-		for (const stored of store.get("cameras")) {
-			try {
-				cameras.push(fromStoredCamera(stored));
-			} catch {
-				// Credentials that can't be decrypted (e.g. a settings backup
-				// imported from a different Windows account/machine — safeStorage
-				// keys are tied to the OS user) shouldn't break every other camera.
-			}
+	/**
+	 * Decrypts the complete camera list and atomically migrates legacy entries.
+	 * A single failure leaves the original file untouched and is fatal at boot.
+	 */
+	initialize(): void {
+		if (cameraCache !== null) return;
+
+		const persisted = persistedCameraSchema.array().parse(store.get("cameras"));
+		const prepared = prepareCameraMigration(persisted, safeStorageCipher);
+		if (prepared.needsCommit) {
+			store.set("cameras", prepared.storedCameras);
 		}
-		return cameras;
+		cameraCache = cloneCameras(prepared.cameras);
 	},
+
+	getCameras(): Camera[] {
+		ensureInitialized();
+		return cloneCameras(cameraCache ?? []);
+	},
+
 	setCameras(cameras: Camera[]): void {
-		store.set(
-			"cameras",
-			cameras.map(toStoredCamera),
-		);
+		ensureInitialized();
+		const protectedCameras = protectCameras(cameras);
+		store.set("cameras", protectedCameras);
+		cameraCache = cloneCameras(cameras);
 	},
+
 	getLayouts(): CameraLayout[] {
 		return store.get("layouts");
 	},
@@ -120,18 +128,36 @@ export const applicationStore = {
 		store.set("settings", settings);
 	},
 
-	/** Raw dump for backup/restore — camera credentials stay safeStorage-encrypted, never decrypted here. */
-	exportRaw(): StoredSettingsExport {
+	exportPlaintext(): PlaintextSettingsExport {
 		return {
-			cameras: store.get("cameras"),
-			layouts: store.get("layouts"),
-			selectedLayoutId: store.get("selectedLayoutId"),
+			cameras: this.getCameras(),
+			layouts: this.getLayouts(),
+			selectedLayoutId: this.getSelectedLayoutId(),
 			exportedAt: new Date().toISOString(),
 		};
 	},
-	importRaw(data: { cameras: StoredCamera[]; layouts: CameraLayout[]; selectedLayoutId: string | null }): void {
-		store.set("cameras", data.cameras);
-		store.set("layouts", data.layouts);
-		store.set("selectedLayoutId", data.selectedLayoutId);
+
+	/**
+	 * Protects every camera before replacing the three backup-owned keys in a
+	 * single electron-store write. Encryption/write failures keep current data.
+	 */
+	importPlaintext(data: {
+		cameras: Camera[];
+		layouts: CameraLayout[];
+		selectedLayoutId: string | null;
+	}): void {
+		ensureInitialized();
+		const protectedCameras = protectCameras(data.cameras);
+		store.store = {
+			...store.store,
+			cameras: protectedCameras,
+			layouts: data.layouts,
+			selectedLayoutId: data.selectedLayoutId,
+		};
+		cameraCache = cloneCameras(data.cameras);
+	},
+
+	decryptLegacyBackup(cameras: LegacyStoredCamera[]): Camera[] {
+		return cameras.map((camera) => decryptLegacyCamera(camera, safeStorageCipher));
 	},
 };
