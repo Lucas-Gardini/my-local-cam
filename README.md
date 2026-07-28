@@ -104,7 +104,11 @@ Também dá pra adicionar/editar uma câmera por vez no formulário da página C
 
 ## Backup
 
-**Exportar configurações** / **Importar configurações** salvam ou restauram câmeras e layouts num arquivo `.json` via diálogo nativo do Windows. As credenciais permanecem criptografadas (`safeStorage`) dentro do arquivo — por isso um backup só restaura as câmeras corretamente na mesma conta do Windows que o gerou; em outra máquina/conta, essas câmeras específicas somem da lista em vez de quebrar o app.
+**Exportar configurações** / **Importar configurações** salvam ou restauram câmeras, conexões, layouts e a seleção atual num arquivo `.json` versionado (`format: "mylocalcam-backup"`, `version: 1`) via diálogo nativo do Windows.
+
+O backup é portátil e, por isso, contém endereços, usuários, senhas e URLs das câmeras em texto legível. Antes de abrir o diálogo de salvamento, o app exige uma confirmação explícita sobre esse risco. Guarde o arquivo como uma credencial: qualquer pessoa que conseguir lê-lo poderá acessar esses dados.
+
+O importador valida o arquivo inteiro antes de alterar os dados atuais. Ele aceita o formato versionado, a mesma estrutura plaintext sem cabeçalho e backups legados do MyLocalCam 0.5; estes últimos só podem ser descriptografados pela mesma conta do Windows que os criou.
 
 ## Configurações
 
@@ -117,9 +121,12 @@ Na aba **Config** dá pra ajustar:
 ## Segurança
 
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
-- Usuário e senha das câmeras são criptografados em disco via `safeStorage` do Electron, inclusive nos arquivos de backup exportados.
+- Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.
+- Na primeira abertura da versão 0.6, câmeras do formato anterior são migradas de forma atômica. Se qualquer entrada não puder ser descriptografada, o arquivo original não é parcialmente sobrescrito e o bridge não inicia.
+- O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.
 - O renderer nunca recebe URLs de stream ou credenciais — apenas nomes de stream (`lowStreamName`/`highStreamName`).
 - `contextIsolation`, `sandbox` e `nodeIntegration: false` estão habilitados na janela principal.
+- Backups exportados são a exceção consciente à proteção em disco: são plaintext para permitir restauração em outra máquina e exigem confirmação antes de serem salvos.
 
 ## Empacotamento
 
