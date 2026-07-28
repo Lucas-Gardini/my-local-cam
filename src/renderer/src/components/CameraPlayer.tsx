@@ -30,11 +30,11 @@ export function CameraPlayer({ baseUrl, streamName, reloadKey, fitMode, onLoad }
 		element.style.width = "100%";
 		element.style.height = "100%";
 		element.style.display = "block";
-		element.video.style.objectFit = fitMode;
 
 		// Must be in the DOM before setting `src` — VideoRTC only creates the
 		// underlying <video> (and starts connecting) once `isConnected` is true.
 		container.appendChild(element);
+		element.video.style.objectFit = fitMode;
 		element.src = toWsUrl(baseUrl, streamName);
 
 		if (onLoad) {
@@ -51,7 +51,7 @@ export function CameraPlayer({ baseUrl, streamName, reloadKey, fitMode, onLoad }
 	}, [baseUrl, streamName, reloadKey]);
 
 	useEffect(() => {
-		if (playerRef.current) {
+		if (playerRef.current?.video) {
 			playerRef.current.video.style.objectFit = fitMode;
 		}
 	}, [fitMode]);
