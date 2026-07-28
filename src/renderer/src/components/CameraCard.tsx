@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Maximize, Minimize, RefreshCw } from "lucide-react";
 import type { CameraQuality } from "@shared/settings.types";
-import type { CameraStatus as CameraStatusType, CameraViewModel } from "@shared/camera.types";
+import type {
+	CameraFitMode,
+	CameraStatus as CameraStatusType,
+	CameraViewModel,
+} from "@shared/camera.types";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraStatus } from "./CameraStatus";
 
@@ -13,11 +17,21 @@ interface CameraCardProps {
 	fullscreen?: boolean;
 	/** Initial HD/SD state, driven by the "default quality" app setting. */
 	defaultQuality?: CameraQuality;
+	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 }
 
-export function CameraCard({ camera, baseUrl, onExpand, fullscreen, defaultQuality = "high" }: CameraCardProps) {
+export function CameraCard({
+	camera,
+	baseUrl,
+	onExpand,
+	fullscreen,
+	defaultQuality = "high",
+	onFitModeChange,
+}: CameraCardProps) {
 	const [status, setStatus] = useState<CameraStatusType>("connecting");
 	const [reloadKey, setReloadKey] = useState(0);
+	const [fitBusy, setFitBusy] = useState(false);
+	const [fitError, setFitError] = useState<string | null>(null);
 	// Starts at the app's configured default quality; the HD/SD button lets a
 	// tile be dropped to the lighter stream independently of the others.
 	const [quality, setQuality] = useState<CameraQuality>(defaultQuality);
@@ -35,6 +49,7 @@ export function CameraCard({ camera, baseUrl, onExpand, fullscreen, defaultQuali
 				baseUrl={baseUrl}
 				streamName={streamName}
 				reloadKey={reloadKey}
+				fitMode={camera.fitMode}
 				onLoad={() => setStatus("online")}
 			/>
 
@@ -45,7 +60,7 @@ export function CameraCard({ camera, baseUrl, onExpand, fullscreen, defaultQuali
 				<CameraStatus status={status} />
 			</div>
 
-			<div className="absolute inset-x-2 bottom-2 z-10 flex items-center justify-between">
+			<div className="absolute inset-x-2 bottom-2 z-10 flex items-end justify-between">
 				<button
 					type="button"
 					title={quality === "high" ? "Trocar para qualidade baixa (SD)" : "Trocar para qualidade alta (HD)"}
@@ -59,18 +74,55 @@ export function CameraCard({ camera, baseUrl, onExpand, fullscreen, defaultQuali
 					{quality === "high" ? "HD" : "SD"}
 				</button>
 
-				<button
-					type="button"
-					title="Recarregar"
-					onClick={() => {
-						setStatus("connecting");
-						setReloadKey((key) => key + 1);
-					}}
-					onDoubleClick={(event) => event.stopPropagation()}
-					className="rounded-full bg-black/50 p-1.5 text-zinc-200 backdrop-blur transition-colors hover:bg-black/70"
-				>
-					<RefreshCw className="h-3.5 w-3.5" />
-				</button>
+				<div className="flex flex-col items-end gap-1">
+					{fitError && (
+						<span className="rounded bg-red-950/80 px-2 py-1 text-[10px] text-red-200">{fitError}</span>
+					)}
+					<div className="flex items-center gap-1">
+						<button
+							type="button"
+							title={
+								camera.fitMode === "cover"
+									? "Exibir imagem inteira"
+									: "Preencher área (pode cortar as bordas)"
+							}
+							aria-label={
+								camera.fitMode === "cover"
+									? "Exibir imagem inteira"
+									: "Preencher área"
+							}
+							disabled={fitBusy}
+							onClick={() => {
+								const nextMode: CameraFitMode = camera.fitMode === "cover" ? "contain" : "cover";
+								setFitBusy(true);
+								setFitError(null);
+								void onFitModeChange(camera.id, nextMode)
+									.catch(() => setFitError("Não foi possível salvar o enquadramento."))
+									.finally(() => setFitBusy(false));
+							}}
+							onDoubleClick={(event) => event.stopPropagation()}
+							className="rounded-full bg-black/50 p-1.5 text-zinc-200 backdrop-blur transition-colors hover:bg-black/70 disabled:opacity-40"
+						>
+							{camera.fitMode === "cover" ? (
+								<Minimize className="h-3.5 w-3.5" />
+							) : (
+								<Maximize className="h-3.5 w-3.5" />
+							)}
+						</button>
+						<button
+							type="button"
+							title="Recarregar"
+							onClick={() => {
+								setStatus("connecting");
+								setReloadKey((key) => key + 1);
+							}}
+							onDoubleClick={(event) => event.stopPropagation()}
+							className="rounded-full bg-black/50 p-1.5 text-zinc-200 backdrop-blur transition-colors hover:bg-black/70"
+						>
+							<RefreshCw className="h-3.5 w-3.5" />
+						</button>
+					</div>
+				</div>
 			</div>
 		</div>
 	);

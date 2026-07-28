@@ -8,6 +8,7 @@ export interface ImportedCamera {
 }
 
 export type CameraSourceType = "rtsp" | "onvif" | "dvrip";
+export type CameraFitMode = "cover" | "contain";
 
 export interface Camera {
 	id: string;
@@ -23,6 +24,7 @@ export interface Camera {
 	highQualitySource: string | null;
 
 	enabled: boolean;
+	fitMode: CameraFitMode;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -52,6 +54,7 @@ export interface CameraViewModel {
 	id: string;
 	name: string;
 	enabled: boolean;
+	fitMode: CameraFitMode;
 	lowStreamName: string;
 	highStreamName: string;
 }

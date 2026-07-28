@@ -87,6 +87,7 @@ export default function App() {
 						cameras={camerasState.cameras}
 						baseUrl={baseUrl}
 						defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
+						onFitModeChange={camerasState.setFitMode}
 					/>
 				)}
 				{page === "editor" && layoutsState.selected && (
@@ -95,6 +96,7 @@ export default function App() {
 						cameras={camerasState.cameras}
 						baseUrl={baseUrl}
 						defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
+						onFitModeChange={camerasState.setFitMode}
 					/>
 				)}
 				{page === "cameras" && <CamerasPage camerasState={camerasState} />}

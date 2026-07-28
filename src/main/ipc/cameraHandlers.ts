@@ -1,18 +1,20 @@
 import { ipcMain } from "electron";
 import type {
 	CameraEditableFields,
+	CameraFitMode,
 	CameraInput,
 	CameraTestResult,
 	CameraViewModel,
 } from "@shared/camera.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { cameraInputSchema } from "@shared/schemas";
+import { cameraFitModeSchema, cameraInputSchema } from "@shared/schemas";
 import {
 	createCamera,
 	getEditableFields,
 	listCameras,
 	reconnectCamera,
 	removeCamera,
+	setCameraFitMode,
 	testCameraInput,
 	toViewModel,
 	updateCamera,
@@ -40,6 +42,14 @@ export function registerCameraHandlers(): void {
 		await updateCamera(id, parseInput(rawInput));
 		await restartBridge();
 	});
+
+	ipcMain.handle(
+		IPC_CHANNELS.camerasSetFitMode,
+		(_event, id: string, rawFitMode: unknown): CameraViewModel => {
+			const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
+			return toViewModel(setCameraFitMode(id, fitMode));
+		},
+	);
 
 	ipcMain.handle(IPC_CHANNELS.camerasRemove, async (_event, id: string) => {
 		removeCamera(id);

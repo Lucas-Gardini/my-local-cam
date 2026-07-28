@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
-import type { CameraViewModel } from "@shared/camera.types";
+import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { CameraCard } from "./CameraCard";
@@ -14,6 +14,7 @@ interface LayoutGridProps {
 	editable: boolean;
 	defaultQuality: CameraQuality;
 	onExpand: (cameraId: string) => void;
+	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onTilesChange: (tiles: CameraLayoutTile[]) => void;
 }
 
@@ -24,6 +25,7 @@ export function LayoutGrid({
 	editable,
 	defaultQuality,
 	onExpand,
+	onFitModeChange,
 	onTilesChange,
 }: LayoutGridProps) {
 	const camerasById = useMemo(() => new Map(cameras.map((camera) => [camera.id, camera])), [cameras]);
@@ -77,6 +79,7 @@ export function LayoutGrid({
 								baseUrl={baseUrl}
 								onExpand={() => onExpand(camera.id)}
 								defaultQuality={defaultQuality}
+								onFitModeChange={onFitModeChange}
 							/>
 						) : (
 							<div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-zinc-800 text-xs text-zinc-600">

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type {
 	Camera,
 	CameraEditableFields,
+	CameraFitMode,
 	CameraInput,
 	CameraViewModel,
 	ImportedCamera,
@@ -59,6 +60,7 @@ export function toViewModel(camera: Camera): CameraViewModel {
 		id: camera.id,
 		name: camera.name,
 		enabled: camera.enabled,
+		fitMode: camera.fitMode,
 		lowStreamName: `camera_${camera.id}_low`,
 		highStreamName: `camera_${camera.id}_high`,
 	};
@@ -74,7 +76,7 @@ export function listResolvedCameras(): ResolvedCamera[] {
 }
 
 async function buildCamera(
-	base: { id: string; createdAt: string; enabled: boolean },
+	base: { id: string; createdAt: string; enabled: boolean; fitMode: CameraFitMode },
 	input: CameraInput | Camera,
 ): Promise<Camera> {
 	const resolved = await resolveCameraSources(toImportedShape(input));
@@ -88,6 +90,7 @@ async function buildCamera(
 		lowQualitySource: resolved.lowSource,
 		highQualitySource: resolved.highSource,
 		enabled: base.enabled,
+		fitMode: base.fitMode,
 		createdAt: base.createdAt,
 		updatedAt: nowIso(),
 	};
@@ -102,7 +105,7 @@ export async function importCameras(imported: ImportedCamera[]): Promise<ImportR
 		try {
 			const timestamp = nowIso();
 			const resolved = await buildCamera(
-				{ id: makeCameraId(camera.name), createdAt: timestamp, enabled: true },
+				{ id: makeCameraId(camera.name), createdAt: timestamp, enabled: true, fitMode: "cover" },
 				{
 					name: camera.name,
 					xaddrs: camera.xaddrs,
@@ -130,7 +133,7 @@ export async function importCameras(imported: ImportedCamera[]): Promise<ImportR
 export async function createCamera(input: CameraInput): Promise<Camera> {
 	const timestamp = nowIso();
 	const camera = await buildCamera(
-		{ id: makeCameraId(input.name), createdAt: timestamp, enabled: input.enabled ?? true },
+		{ id: makeCameraId(input.name), createdAt: timestamp, enabled: input.enabled ?? true, fitMode: "cover" },
 		input,
 	);
 	applicationStore.setCameras([...applicationStore.getCameras(), camera]);
@@ -181,9 +184,26 @@ export async function updateCamera(id: string, input: CameraInput): Promise<Came
 	// renderer never receives the stored password to prefill it with.
 	const effectiveInput: CameraInput = input.password ? input : { ...input, password: current.password };
 	const updated = await buildCamera(
-		{ id: current.id, createdAt: current.createdAt, enabled: input.enabled ?? current.enabled },
+		{
+			id: current.id,
+			createdAt: current.createdAt,
+			enabled: input.enabled ?? current.enabled,
+			fitMode: current.fitMode,
+		},
 		effectiveInput,
 	);
+	cameras[index] = updated;
+	applicationStore.setCameras(cameras);
+	return updated;
+}
+
+export function setCameraFitMode(id: string, fitMode: CameraFitMode): Camera {
+	const cameras = applicationStore.getCameras();
+	const index = cameras.findIndex((camera) => camera.id === id);
+	if (index === -1) {
+		throw new Error(`Câmera "${id}" não encontrada.`);
+	}
+	const updated = { ...cameras[index], fitMode, updatedAt: nowIso() };
 	cameras[index] = updated;
 	applicationStore.setCameras(cameras);
 	return updated;
@@ -202,7 +222,12 @@ export async function reconnectCamera(id: string): Promise<Camera> {
 
 	const current = cameras[index];
 	const updated = await buildCamera(
-		{ id: current.id, createdAt: current.createdAt, enabled: current.enabled },
+		{
+			id: current.id,
+			createdAt: current.createdAt,
+			enabled: current.enabled,
+			fitMode: current.fitMode,
+		},
 		current,
 	);
 	cameras[index] = updated;

@@ -1,5 +1,5 @@
 import Store from "electron-store";
-import type { Camera } from "@shared/camera.types";
+import type { Camera, CameraFitMode } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
 import { decryptCredentials, encryptCredentials } from "./encryptionService";
 
@@ -20,6 +20,8 @@ export interface StoredCamera {
 	lowQualitySource: string | null;
 	highQualitySource: string | null;
 	enabled: boolean;
+	/** Optional while reading stores/backups created before per-camera fit modes existed. */
+	fitMode?: CameraFitMode;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -68,9 +70,9 @@ function toStoredCamera(camera: Camera): StoredCamera {
 }
 
 function fromStoredCamera(stored: StoredCamera): Camera {
-	const { credentialsEncrypted, ...rest } = stored;
+	const { credentialsEncrypted, fitMode = "cover", ...rest } = stored;
 	const { username, password } = decryptCredentials(credentialsEncrypted);
-	return { ...rest, username, password };
+	return { ...rest, username, password, fitMode };
 }
 
 export const applicationStore = {

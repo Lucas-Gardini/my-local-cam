@@ -12,6 +12,7 @@ export const importedCameraSchema = z.object({
 export const importedCameraListSchema = z.array(importedCameraSchema);
 
 export const cameraQualitySchema = z.enum(["high", "low"]);
+export const cameraFitModeSchema = z.enum(["cover", "contain"]);
 
 export const updatePreferencesInputSchema = z.object({
 	autostart: z.boolean().optional(),
@@ -62,6 +63,7 @@ export const storedCameraExportSchema = z.object({
 	lowQualitySource: z.string().nullable(),
 	highQualitySource: z.string().nullable(),
 	enabled: z.boolean(),
+	fitMode: cameraFitModeSchema.optional().default("cover"),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 });

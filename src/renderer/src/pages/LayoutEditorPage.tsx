@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
-import type { CameraViewModel } from "@shared/camera.types";
+import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { LayoutGrid } from "../components/LayoutGrid";
@@ -11,9 +11,16 @@ interface LayoutEditorPageProps {
 	cameras: CameraViewModel[];
 	baseUrl: string;
 	defaultQuality: CameraQuality;
+	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 }
 
-export function LayoutEditorPage({ layoutsState, cameras, baseUrl, defaultQuality }: LayoutEditorPageProps) {
+export function LayoutEditorPage({
+	layoutsState,
+	cameras,
+	baseUrl,
+	defaultQuality,
+	onFitModeChange,
+}: LayoutEditorPageProps) {
 	const { layouts, selected, saveLayout, createLayout, duplicateLayout, removeLayout, selectLayout } =
 		layoutsState;
 	const [newLayoutName, setNewLayoutName] = useState("");
@@ -158,6 +165,7 @@ export function LayoutEditorPage({ layoutsState, cameras, baseUrl, defaultQualit
 					editable
 					defaultQuality={defaultQuality}
 					onExpand={() => {}}
+					onFitModeChange={onFitModeChange}
 					onTilesChange={handleTilesChange}
 				/>
 			</div>

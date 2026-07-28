@@ -61,6 +61,7 @@ npm run dev
 
 - Janela sem bordas nativas do Windows — barra de título própria (arrastar, minimizar, maximizar, fechar).
 - Grade abre sempre na melhor qualidade (HD); cada câmera tem um botão **HD/SD** próprio pra trocar de qualidade individualmente.
+- Cada câmera também pode alternar entre **Preencher** (padrão, ocupa toda a área e pode cortar as bordas) e **Exibir inteira** (preserva toda a imagem, com barras quando necessário). A escolha fica salva por câmera.
 - Duplo clique numa câmera amplia num modal; `Esc` fecha, `F11` alterna tela cheia.
 - Editor de layout: criar, renomear, duplicar, excluir, arrastar e redimensionar câmeras livremente (sem grades fixas 2×2/3×3).
 

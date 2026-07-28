@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CameraViewModel } from "@shared/camera.types";
+import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { CameraCard } from "../components/CameraCard";
@@ -10,9 +10,10 @@ interface ViewerPageProps {
 	cameras: CameraViewModel[];
 	baseUrl: string;
 	defaultQuality: CameraQuality;
+	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 }
 
-export function ViewerPage({ layout, cameras, baseUrl, defaultQuality }: ViewerPageProps) {
+export function ViewerPage({ layout, cameras, baseUrl, defaultQuality, onFitModeChange }: ViewerPageProps) {
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -34,6 +35,7 @@ export function ViewerPage({ layout, cameras, baseUrl, defaultQuality }: ViewerP
 				editable={false}
 				defaultQuality={defaultQuality}
 				onExpand={setExpandedId}
+				onFitModeChange={onFitModeChange}
 				onTilesChange={() => {}}
 			/>
 
@@ -44,6 +46,7 @@ export function ViewerPage({ layout, cameras, baseUrl, defaultQuality }: ViewerP
 						baseUrl={baseUrl}
 						onExpand={() => setExpandedId(null)}
 						defaultQuality={defaultQuality}
+						onFitModeChange={onFitModeChange}
 						fullscreen
 					/>
 				</div>

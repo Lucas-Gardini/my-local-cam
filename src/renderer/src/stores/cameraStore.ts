@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CameraViewModel } from "@shared/camera.types";
+import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 
 export function useCameras() {
 	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
@@ -19,5 +19,10 @@ export function useCameras() {
 		void refresh();
 	}, [refresh]);
 
-	return { cameras, loading, refresh };
+	const setFitMode = useCallback(async (id: string, fitMode: CameraFitMode) => {
+		const updated = await window.myLocalCam.cameras.setFitMode(id, fitMode);
+		setCameras((current) => current.map((camera) => (camera.id === id ? updated : camera)));
+	}, []);
+
+	return { cameras, loading, refresh, setFitMode };
 }
