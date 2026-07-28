@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
@@ -20,6 +21,7 @@ function toggleFullscreen() {
 export default function App() {
 	const [page, setPage] = useState<Page>("viewer");
 	const [baseUrl, setBaseUrl] = useState<string | null>(null);
+	const [unlocked, setUnlocked] = useState(false);
 	const camerasState = useCameras();
 	const layoutsState = useLayouts();
 	const settingsState = useSettings();
@@ -48,6 +50,10 @@ export default function App() {
 				Preparando câmeras…
 			</div>
 		);
+	}
+
+	if (settingsState.preferences?.hasUnlockPassword && !unlocked) {
+		return <LockScreen onUnlock={() => setUnlocked(true)} />;
 	}
 
 	return (

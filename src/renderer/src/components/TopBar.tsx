@@ -13,7 +13,7 @@ interface TopBarProps {
 	onToggleFullscreen: () => void;
 }
 
-function WindowControls() {
+export function WindowControls() {
 	const [maximized, setMaximized] = useState(false);
 
 	useEffect(() => {
