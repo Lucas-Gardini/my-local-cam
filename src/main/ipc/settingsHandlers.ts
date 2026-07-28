@@ -2,7 +2,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dialog, ipcMain } from "electron";
 import type { SettingsExportResult, SettingsImportResult } from "@shared/ipc.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { settingsExportSchema } from "@shared/schemas";
+import { settingsExportSchema, updatePreferencesInputSchema } from "@shared/schemas";
+import {
+	getPreferences,
+	setUnlockPassword,
+	updatePreferences,
+	verifyUnlockPassword,
+} from "../settings/settingsService";
 import { applicationStore } from "../storage/applicationStore";
 import { restartBridge } from "./bridgeHandlers";
 
@@ -77,4 +83,19 @@ export function registerSettingsHandlers(): void {
 			return { ok: false, message: error instanceof Error ? error.message : String(error) };
 		}
 	});
+
+	ipcMain.handle(IPC_CHANNELS.settingsGetPreferences, () => getPreferences());
+
+	ipcMain.handle(IPC_CHANNELS.settingsUpdatePreferences, (_event, rawInput: unknown) => {
+		const input = updatePreferencesInputSchema.parse(rawInput);
+		return updatePreferences(input);
+	});
+
+	ipcMain.handle(IPC_CHANNELS.settingsSetUnlockPassword, (_event, password: string | null) => {
+		setUnlockPassword(password);
+	});
+
+	ipcMain.handle(IPC_CHANNELS.settingsVerifyUnlockPassword, (_event, password: string): boolean =>
+		verifyUnlockPassword(password),
+	);
 }
