@@ -31,6 +31,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 - [Configurações](#configurações)
 - [Segurança](#segurança)
 - [Empacotamento](#empacotamento)
+- [Histórico de versões](#histórico-de-versões)
 - [Contribuindo](#contribuindo)
 - [Licença](#licença)
 
@@ -108,7 +109,7 @@ Também dá pra adicionar/editar uma câmera por vez no formulário da página C
 
 O backup é portátil e, por isso, contém endereços, usuários, senhas e URLs das câmeras em texto legível. Antes de abrir o diálogo de salvamento, o app exige uma confirmação explícita sobre esse risco. Guarde o arquivo como uma credencial: qualquer pessoa que conseguir lê-lo poderá acessar esses dados.
 
-O importador valida o arquivo inteiro antes de alterar os dados atuais. Ele aceita o formato versionado, a mesma estrutura plaintext sem cabeçalho e backups legados do MyLocalCam 0.5; estes últimos só podem ser descriptografados pela mesma conta do Windows que os criou.
+O importador valida o arquivo inteiro antes de alterar os dados atuais. Ele aceita o formato versionado, a mesma estrutura em texto simples sem cabeçalho e backups legados do MyLocalCam 0.5; estes últimos só podem ser descriptografados pela mesma conta do Windows que os criou.
 
 ## Configurações
 
@@ -126,13 +127,21 @@ Na aba **Config** dá pra ajustar:
 - O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.
 - O renderer nunca recebe URLs de stream ou credenciais — apenas nomes de stream (`lowStreamName`/`highStreamName`).
 - `contextIsolation`, `sandbox` e `nodeIntegration: false` estão habilitados na janela principal.
-- Backups exportados são a exceção consciente à proteção em disco: são plaintext para permitir restauração em outra máquina e exigem confirmação antes de serem salvos.
+- Backups exportados são a exceção consciente à proteção em disco: usam texto simples para permitir restauração em outra máquina e exigem confirmação antes de serem salvos.
+
+Essa proteção reduz a exposição por leitura ou cópia casual do arquivo local e vincula os dados
+criptografados à conta do Windows. Ela não protege contra malware ou um administrador executando
+processos na mesma sessão do usuário.
 
 ## Empacotamento
 
 `npm run dist` gera `dist/MyLocalCam-Setup-<versão>.exe` via NSIS, incluindo `go2rtc.exe` como recurso extra. O aplicativo não cria ícone na bandeja e encerra completamente (incluindo o `go2rtc.exe`) ao fechar a janela. O registro de inicialização com o Windows é opt-in pela tela de Configurações (desligado por padrão).
 
 O binário `resources/go2rtc/go2rtc.exe` já está incluído no repositório (baixado da release oficial `AlexxIT/go2rtc`, checksum verificado). Para atualizá-lo, baixe `go2rtc_win64.zip` da [página de releases](https://github.com/AlexxIT/go2rtc/releases) e substitua o executável.
+
+## Histórico de versões
+
+Consulte o [CHANGELOG.md](CHANGELOG.md) para as mudanças de cada versão.
 
 ## Contribuindo
 
