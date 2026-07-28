@@ -5,8 +5,8 @@ export const importedCameraSchema = z.object({
 	xaddrs: z.string().min(1),
 	username: z.string(),
 	password: z.string(),
-	low_quality_url: z.string(),
-	high_quality_url: z.string(),
+	low_quality_url: z.string().optional().default(""),
+	high_quality_url: z.string().optional().default(""),
 });
 
 export const importedCameraListSchema = z.array(importedCameraSchema);

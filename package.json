@@ -1,11 +1,12 @@
 {
 	"name": "mylocalcam",
 	"productName": "MyLocalCam",
-	"version": "0.2.5",
+	"version": "0.3.0",
 	"description": "Visualizador local de câmeras ONVIF, RTSP e XMEye",
 	"main": "./out/main/index.js",
 	"type": "module",
 	"author": "Lucas-Gardini <contato@lucasgardini.com>",
+	"license": "MIT",
 	"private": true,
 	"scripts": {
 		"dev": "electron-vite dev",

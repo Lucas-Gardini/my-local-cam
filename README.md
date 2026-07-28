@@ -1,8 +1,37 @@
 # MyLocalCam
 
+<div align="center">
+
 <img width="1448" height="1086" alt="image" src="https://github.com/user-attachments/assets/a93d6b90-bab7-47e8-8913-c2e86f996301" />
 
-Visualizador local de câmeras para Windows 11. Sem gravação, sem nuvem, sem conta, sem telemetria. Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
+<p>
+  <a href="https://github.com/Lucas-Gardini/my-local-cam/releases/latest"><img src="https://img.shields.io/github/v/release/Lucas-Gardini/my-local-cam?display_name=tag&sort=semver" alt="Release"></a>
+  <a href="https://github.com/Lucas-Gardini/my-local-cam/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lucas-Gardini/my-local-cam/release.yml" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2011-0078D6?logo=windows&logoColor=white" alt="Platform: Windows 11">
+  <img src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" alt="Electron">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/telemetry-none-success" alt="No telemetry">
+</p>
+
+**Visualizador local de câmeras para Windows 11.** Sem gravação, sem nuvem, sem conta, sem telemetria.
+Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
+
+</div>
+
+---
+
+## Índice
+
+- [Stack](#stack)
+- [Desenvolvimento](#desenvolvimento)
+- [Interface](#interface)
+- [Câmeras](#câmeras)
+- [Backup](#backup)
+- [Segurança](#segurança)
+- [Empacotamento](#empacotamento)
+- [Contribuindo](#contribuindo)
+- [Licença](#licença)
 
 ## Stack
 
@@ -19,13 +48,13 @@ npm run dev
 
 ### Comandos
 
-```bash
-npm run dev            # ambiente de desenvolvimento
-npm run typecheck      # checagem de tipos (main/preload + renderer)
-npm run build           # build de produção (electron-vite)
-npm run dist             # typecheck + build + instalador NSIS (dist/MyLocalCam-Setup-<versão>.exe)
-npm run dist:portable    # typecheck + build + versão portátil
-```
+| Comando | Descrição |
+| --- | --- |
+| `npm run dev` | Ambiente de desenvolvimento |
+| `npm run typecheck` | Checagem de tipos (main/preload + renderer) |
+| `npm run build` | Build de produção (electron-vite) |
+| `npm run dist` | typecheck + build + instalador NSIS (`dist/MyLocalCam-Setup-<versão>.exe`) |
+| `npm run dist:portable` | typecheck + build + versão portátil |
 
 ## Interface
 
@@ -54,18 +83,18 @@ Em **Câmeras → Importar JSON de câmeras**, cole um array no formato:
 		"name": "Fora 1",
 		"xaddrs": "xm://192.168.127.19:34567/:0",
 		"username": "usuario",
-		"password": "senha",
-		"low_quality_url": "Channel title: CAM01\nSerial number: 20081125",
-		"high_quality_url": "Channel title: CAM01\nSerial number: 20081125"
+		"password": "senha"
 	}
 ]
 ```
 
+Só `name`, `xaddrs`, `username` e `password` são obrigatórios. `low_quality_url`/`high_quality_url` são opcionais — se omitidos, valem como string vazia (`""`).
+
 Regras de resolução de fonte (ver `src/main/cameras/cameraResolver.ts`):
 
-- `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são ignorados nesse caso (o DVR só devolve metadados ali, nunca URL).
+- `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são sempre ignorados nesse caso (o DVR só devolve metadados ali, nunca URL) — pode até omitir as duas chaves.
 - `low_quality_url`/`high_quality_url` com `rtsp://` → usado diretamente, com credenciais injetadas se ausentes.
-- `xaddrs` iniciando com `http(s)://` sem URLs RTSP → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta.
+- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
 
 ### Cadastro individual, edição e teste
 
@@ -87,3 +116,15 @@ Também dá pra adicionar/editar uma câmera por vez no formulário da página C
 `npm run dist` gera `dist/MyLocalCam-Setup-<versão>.exe` via NSIS, incluindo `go2rtc.exe` como recurso extra. O aplicativo não se registra para iniciar com o Windows, não cria ícone na bandeja e encerra completamente (incluindo o `go2rtc.exe`) ao fechar a janela.
 
 O binário `resources/go2rtc/go2rtc.exe` já está incluído no repositório (baixado da release oficial `AlexxIT/go2rtc`, checksum verificado). Para atualizá-lo, baixe `go2rtc_win64.zip` da [página de releases](https://github.com/AlexxIT/go2rtc/releases) e substitua o executável.
+
+## Contribuindo
+
+Issues e PRs são bem-vindos. Antes de abrir um PR:
+
+1. Rode `npm run typecheck` e `npm run build` — ambos precisam passar.
+2. Bump de `version` no `package.json` seguindo semver (ver `CLAUDE.md`), na mesma alteração.
+3. Descreva o que muda no contrato de IPC/persistência, se aplicável.
+
+## Licença
+
+[MIT](LICENSE) © [Lucas Gardini](https://github.com/Lucas-Gardini)
