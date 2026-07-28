@@ -32,6 +32,10 @@ const api: MyLocalCamApi = {
 	settings: {
 		export: () => ipcRenderer.invoke(IPC_CHANNELS.settingsExport),
 		import: () => ipcRenderer.invoke(IPC_CHANNELS.settingsImport),
+		getPreferences: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetPreferences),
+		updatePreferences: (input) => ipcRenderer.invoke(IPC_CHANNELS.settingsUpdatePreferences, input),
+		setUnlockPassword: (password) => ipcRenderer.invoke(IPC_CHANNELS.settingsSetUnlockPassword, password),
+		verifyUnlockPassword: (password) => ipcRenderer.invoke(IPC_CHANNELS.settingsVerifyUnlockPassword, password),
 	},
 
 	window: {

@@ -11,6 +11,13 @@ export const importedCameraSchema = z.object({
 
 export const importedCameraListSchema = z.array(importedCameraSchema);
 
+export const cameraQualitySchema = z.enum(["high", "low"]);
+
+export const updatePreferencesInputSchema = z.object({
+	autostart: z.boolean().optional(),
+	defaultQuality: cameraQualitySchema.optional(),
+});
+
 export const cameraInputSchema = z.object({
 	name: z.string().min(1),
 	xaddrs: z.string().min(1),

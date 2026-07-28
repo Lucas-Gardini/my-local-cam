@@ -6,6 +6,7 @@ import type {
 	ImportResult,
 } from "./camera.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
+import type { AppPreferences, UpdatePreferencesInput } from "./settings.types";
 
 export type BridgeState = "stopped" | "starting" | "ready" | "error";
 
@@ -59,6 +60,10 @@ export interface MyLocalCamApi {
 	settings: {
 		export(): Promise<SettingsExportResult>;
 		import(): Promise<SettingsImportResult>;
+		getPreferences(): Promise<AppPreferences>;
+		updatePreferences(input: UpdatePreferencesInput): Promise<AppPreferences>;
+		setUnlockPassword(password: string | null): Promise<void>;
+		verifyUnlockPassword(password: string): Promise<boolean>;
 	};
 
 	window: {
@@ -95,6 +100,10 @@ export const IPC_CHANNELS = {
 
 	settingsExport: "settings:export",
 	settingsImport: "settings:import",
+	settingsGetPreferences: "settings:getPreferences",
+	settingsUpdatePreferences: "settings:updatePreferences",
+	settingsSetUnlockPassword: "settings:setUnlockPassword",
+	settingsVerifyUnlockPassword: "settings:verifyUnlockPassword",
 
 	windowMinimize: "window:minimize",
 	windowToggleMaximize: "window:toggleMaximize",
