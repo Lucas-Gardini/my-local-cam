@@ -28,6 +28,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 - [Interface](#interface)
 - [Câmeras](#câmeras)
 - [Backup](#backup)
+- [Configurações](#configurações)
 - [Segurança](#segurança)
 - [Empacotamento](#empacotamento)
 - [Contribuindo](#contribuindo)
@@ -103,6 +104,14 @@ Também dá pra adicionar/editar uma câmera por vez no formulário da página C
 ## Backup
 
 **Exportar configurações** / **Importar configurações** salvam ou restauram câmeras e layouts num arquivo `.json` via diálogo nativo do Windows. As credenciais permanecem criptografadas (`safeStorage`) dentro do arquivo — por isso um backup só restaura as câmeras corretamente na mesma conta do Windows que o gerou; em outra máquina/conta, essas câmeras específicas somem da lista em vez de quebrar o app.
+
+## Configurações
+
+Na aba **Config** dá pra ajustar:
+
+- **Iniciar com o Windows** — desligado por padrão; liga/desliga o registro de login-item do Windows.
+- **Qualidade padrão ao abrir** — HD ou SD; define o estado inicial do botão HD/SD de cada câmera (o botão continua podendo trocar por câmera, independente do padrão).
+- **Senha de desbloqueio** (opcional) — se definida, o app pede essa senha toda vez que abre (só na abertura, não tranca de novo depois). Fica salva como hash (`scrypt`), nunca em texto puro. Sem recuperação automática: esquecer a senha exige remover os dados locais do app pra resetar.
 
 ## Segurança
 

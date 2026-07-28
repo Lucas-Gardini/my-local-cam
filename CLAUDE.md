@@ -8,13 +8,13 @@ The MVP described in `plan.md` §3–21 is implemented: scaffold, resolvers (RTS
 
 ## What MyLocalCam is
 
-A Windows 11 desktop app (Electron) for viewing local-network cameras (ONVIF, RTSP, XMEye/DVR-IP) in customizable grid layouts. No recording, no cloud, no telemetry, no external server, no Windows autostart, no tray icon, no background process after close.
+A Windows 11 desktop app (Electron) for viewing local-network cameras (ONVIF, RTSP, XMEye/DVR-IP) in customizable grid layouts. No recording, no cloud, no telemetry, no external server, no tray icon, no background process after close. Windows autostart is available as an opt-in Settings toggle, off by default.
 
 ## Stack (per `plan.md` §3)
 
 Electron + electron-vite + React + TypeScript (strict) + TailwindCSS + `react-grid-layout` + Zod + `electron-store` + Lucide React + `electron-builder` (NSIS installer). Media is handled by an embedded `go2rtc.exe` binary — **do not** attempt to implement RTSP/ONVIF/DVR-IP/WebRTC decoding directly in TypeScript; that is explicitly out of scope for the MVP.
 
-Explicitly excluded: FFmpeg, Docker, Express, NestJS, SQLite, auto-launch libraries, tray libraries, any remote server.
+Explicitly excluded: FFmpeg, Docker, Express, NestJS, SQLite, third-party auto-launch libraries (use Electron's built-in `app.setLoginItemSettings` instead), tray libraries, any remote server.
 
 ## Versioning
 
