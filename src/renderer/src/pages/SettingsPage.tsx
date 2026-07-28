@@ -6,7 +6,7 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ settingsState }: SettingsPageProps) {
-	const { preferences, updatePreferences, refresh } = settingsState;
+	const { preferences, updatePreferences, silentRefresh } = settingsState;
 
 	const [currentPassword, setCurrentPassword] = useState("");
 	const [newPassword, setNewPassword] = useState("");
@@ -29,7 +29,7 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 				}
 			}
 			await window.myLocalCam.settings.setUnlockPassword(newPassword.trim() ? newPassword : null);
-			await refresh();
+			await silentRefresh();
 			setCurrentPassword("");
 			setNewPassword("");
 			setPasswordMessage(newPassword.trim() ? "Senha definida." : "Senha removida.");

@@ -19,10 +19,15 @@ export function useSettings() {
 		void refresh();
 	}, [refresh]);
 
+	const silentRefresh = useCallback(async () => {
+		const current = await window.myLocalCam.settings.getPreferences();
+		setPreferences(current);
+	}, []);
+
 	const updatePreferences = useCallback(async (input: UpdatePreferencesInput) => {
 		const updated = await window.myLocalCam.settings.updatePreferences(input);
 		setPreferences(updated);
 	}, []);
 
-	return { preferences, loading, refresh, updatePreferences };
+	return { preferences, loading, refresh, silentRefresh, updatePreferences };
 }
