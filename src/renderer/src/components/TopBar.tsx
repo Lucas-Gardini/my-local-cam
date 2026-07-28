@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Camera, Copy, Maximize, Minus, Pencil, Square, X } from "lucide-react";
+import { Camera, Copy, Maximize, Minus, Pencil, Settings as SettingsIcon, Square, X } from "lucide-react";
 import type { CameraLayout } from "@shared/layout.types";
 import { LayoutSelector } from "./LayoutSelector";
 
@@ -10,6 +10,7 @@ interface TopBarProps {
 	editing: boolean;
 	onToggleEditing: () => void;
 	onOpenCameras: () => void;
+	onOpenSettings: () => void;
 	onToggleFullscreen: () => void;
 }
 
@@ -58,6 +59,7 @@ export function TopBar({
 	editing,
 	onToggleEditing,
 	onOpenCameras,
+	onOpenSettings,
 	onToggleFullscreen,
 }: TopBarProps) {
 	return (
@@ -93,6 +95,16 @@ export function TopBar({
 				>
 					<Camera className="h-3.5 w-3.5" />
 					Câmeras
+				</button>
+
+				<button
+					type="button"
+					onClick={onOpenSettings}
+					title="Configurações"
+					className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+				>
+					<SettingsIcon className="h-3.5 w-3.5" />
+					Config
 				</button>
 
 				<button

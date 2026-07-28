@@ -3,12 +3,13 @@ import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { ViewerPage } from "./pages/ViewerPage";
 import { useCameras } from "./stores/cameraStore";
 import { useLayouts } from "./stores/layoutStore";
 import { useSettings } from "./stores/settingsStore";
 
-type Page = "viewer" | "cameras" | "editor";
+type Page = "viewer" | "cameras" | "editor" | "settings";
 
 function toggleFullscreen() {
 	if (document.fullscreenElement) {
@@ -65,6 +66,7 @@ export default function App() {
 				editing={page === "editor"}
 				onToggleEditing={() => setPage((current) => (current === "editor" ? "viewer" : "editor"))}
 				onOpenCameras={() => setPage((current) => (current === "cameras" ? "viewer" : "cameras"))}
+				onOpenSettings={() => setPage((current) => (current === "settings" ? "viewer" : "settings"))}
 				onToggleFullscreen={toggleFullscreen}
 			/>
 
@@ -86,6 +88,7 @@ export default function App() {
 					/>
 				)}
 				{page === "cameras" && <CamerasPage camerasState={camerasState} />}
+				{page === "settings" && <SettingsPage settingsState={settingsState} />}
 			</main>
 		</div>
 	);
