@@ -6,7 +6,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
-## [Não lançado](https://github.com/Lucas-Gardini/my-local-cam/compare/v0.6.0...HEAD)
+## [0.6.1](https://github.com/Lucas-Gardini/my-local-cam/releases/tag/v0.6.1) - 2026-07-28
 
 ### Corrigido
 
