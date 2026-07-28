@@ -1,45 +1,51 @@
-import { unlink, writeFile } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stringify } from "yaml";
 import type { ResolvedCamera } from "@shared/camera.types";
 
 export const GO2RTC_HOST = "127.0.0.1";
 export const GO2RTC_PORT = 1984;
 
-export function go2rtcConfigPath(): string {
+/** Path used up to v0.5. It is never created again, only removed if found. */
+export function legacyGo2rtcConfigPath(): string {
 	return join(tmpdir(), "mylocalcam-go2rtc.yaml");
 }
 
-export function buildGo2rtcConfig(cameras: ResolvedCamera[]): string {
-	const streams: Record<string, string> = {};
-	for (const camera of cameras) {
-		streams[camera.lowStreamName] = camera.lowSource;
-		streams[camera.highStreamName] = camera.highSource;
-	}
-
-	return stringify({
+/**
+ * go2rtc accepts an inline JSON object in `-c` (JSON is valid YAML). This
+ * object is intentionally static and contains no streams or camera data.
+ */
+export function buildGo2rtcInlineConfig(): string {
+	return JSON.stringify({
 		api: {
 			listen: `${GO2RTC_HOST}:${GO2RTC_PORT}`,
-			// The renderer is a `file://` page, so Chromium always sends
-			// `Origin: null` on the WebSocket handshake. go2rtc's default
-			// CheckOrigin compares that against the request host and rejects
-			// it, silently failing every stream connection. The API is only
-			// ever reachable from this app on loopback (never the LAN), so
-			// disabling the browser-CSRF-style origin check here is safe.
+			// file:// renderers send Origin: null. Loopback binding keeps this
+			// API local while allowing the vendored WebRTC client to connect.
 			origin: "*",
 		},
 		log: { level: "warn" },
-		streams,
 	});
 }
 
-export async function writeGo2rtcConfig(cameras: ResolvedCamera[]): Promise<string> {
-	const path = go2rtcConfigPath();
-	await writeFile(path, buildGo2rtcConfig(cameras), "utf-8");
-	return path;
+export function buildGo2rtcLaunchArguments(): string[] {
+	return ["-c", buildGo2rtcInlineConfig()];
 }
 
-export async function deleteGo2rtcConfig(): Promise<void> {
-	await unlink(go2rtcConfigPath()).catch(() => {});
+export function buildStreamRegistrations(
+	baseUrl: string,
+	cameras: ResolvedCamera[],
+): Array<{ name: string; url: string }> {
+	return cameras.flatMap((camera) =>
+		[
+			[camera.lowStreamName, camera.lowSource],
+			[camera.highStreamName, camera.highSource],
+		].map(([name, source]) => ({
+			name,
+			url: `${baseUrl}/api/streams?name=${encodeURIComponent(name)}&src=${encodeURIComponent(source)}`,
+		})),
+	);
+}
+
+export async function deleteLegacyGo2rtcConfig(): Promise<void> {
+	await unlink(legacyGo2rtcConfigPath()).catch(() => {});
 }

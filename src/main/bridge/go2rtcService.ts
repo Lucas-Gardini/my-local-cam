@@ -5,7 +5,13 @@ import { app } from "electron";
 import type { ResolvedCamera } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
 import { sanitizeSourceUrl } from "@shared/xmeye";
-import { deleteGo2rtcConfig, GO2RTC_HOST, GO2RTC_PORT, writeGo2rtcConfig } from "./go2rtcConfig";
+import {
+	buildGo2rtcLaunchArguments,
+	buildStreamRegistrations,
+	deleteLegacyGo2rtcConfig,
+	GO2RTC_HOST,
+	GO2RTC_PORT,
+} from "./go2rtcConfig";
 import { forceKillWindows } from "./processUtils";
 
 const READY_POLL_INTERVAL_MS = 300;
@@ -21,6 +27,15 @@ export interface ProbeResult {
 /** Replaces any raw occurrence of `rawSource` (which may embed credentials) in a go2rtc error string with its sanitized form. */
 function sanitizeProbeMessage(message: string, rawSource: string): string {
 	return message.split(rawSource).join(sanitizeSourceUrl(rawSource));
+}
+
+function sanitizeBridgeMessage(message: string, cameras: ResolvedCamera[]): string {
+	let sanitized = message;
+	for (const camera of cameras) {
+		sanitized = sanitizeProbeMessage(sanitized, camera.lowSource);
+		sanitized = sanitizeProbeMessage(sanitized, camera.highSource);
+	}
+	return sanitized;
 }
 
 function go2rtcExecutablePath(): string {
@@ -50,10 +65,10 @@ class Go2rtcService {
 		this.state = "starting";
 		this.message = undefined;
 
-		const configPath = await writeGo2rtcConfig(cameras);
+		await deleteLegacyGo2rtcConfig();
 		const executable = go2rtcExecutablePath();
 
-		this.child = spawn(executable, ["-c", configPath], {
+		this.child = spawn(executable, buildGo2rtcLaunchArguments(), {
 			windowsHide: true,
 			stdio: ["ignore", "pipe", "pipe"],
 		});
@@ -68,11 +83,15 @@ class Go2rtcService {
 
 		try {
 			await this.waitUntilReady();
+			await this.registerStreams(cameras);
 			this.state = "ready";
 		} catch (error) {
+			const rawMessage = error instanceof Error ? error.message : String(error);
+			const safeMessage = sanitizeBridgeMessage(rawMessage, cameras);
+			await this.stop();
 			this.state = "error";
-			this.message = error instanceof Error ? error.message : String(error);
-			throw error;
+			this.message = safeMessage;
+			throw new Error(safeMessage);
 		}
 	}
 
@@ -88,6 +107,36 @@ class Go2rtcService {
 			await new Promise((resolve) => setTimeout(resolve, READY_POLL_INTERVAL_MS));
 		}
 		throw new Error("go2rtc não respondeu em 127.0.0.1:1984 dentro do tempo esperado.");
+	}
+
+	private async registerStreams(cameras: ResolvedCamera[]): Promise<void> {
+		const base = go2rtcBaseUrl();
+		const streams = buildStreamRegistrations(base, cameras);
+
+		// Registration only begins after waitUntilReady. go2rtc can answer 400
+		// while still applying a PUT when it cannot persist an inline config, so
+		// the final GET is the authoritative verification.
+		await Promise.all(
+			streams.map(({ url }) =>
+				fetch(url, { method: "PUT", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }),
+			),
+		);
+
+		if (streams.length === 0) return;
+		const response = await fetch(`${base}/api/streams`, {
+			signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+		});
+		if (!response.ok) {
+			throw new Error("Não foi possível confirmar os streams no bridge local.");
+		}
+		const registered: unknown = await response.json();
+		if (
+			typeof registered !== "object" ||
+			registered === null ||
+			streams.some(({ name }) => !(name in registered))
+		) {
+			throw new Error("O bridge local não registrou todos os streams solicitados.");
+		}
 	}
 
 	async restart(cameras: ResolvedCamera[]): Promise<void> {
@@ -147,7 +196,7 @@ class Go2rtcService {
 		this.child = null;
 
 		if (!child || child.exitCode !== null) {
-			await deleteGo2rtcConfig();
+			await deleteLegacyGo2rtcConfig();
 			return;
 		}
 
@@ -165,7 +214,7 @@ class Go2rtcService {
 			child.kill();
 		});
 
-		await deleteGo2rtcConfig();
+		await deleteLegacyGo2rtcConfig();
 	}
 }
 
