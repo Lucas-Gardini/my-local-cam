@@ -24,6 +24,8 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
 			}
 			setError("Senha incorreta.");
 			setPassword("");
+		} catch (error) {
+			setError(error instanceof Error ? error.message : String(error));
 		} finally {
 			setChecking(false);
 		}

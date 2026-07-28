@@ -4,12 +4,16 @@ import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.ty
 export function useSettings() {
 	const [preferences, setPreferences] = useState<AppPreferences | null>(null);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 
 	const refresh = useCallback(async () => {
 		setLoading(true);
 		try {
 			const current = await window.myLocalCam.settings.getPreferences();
 			setPreferences(current);
+			setError(null);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setLoading(false);
 		}
@@ -29,5 +33,5 @@ export function useSettings() {
 		setPreferences(updated);
 	}, []);
 
-	return { preferences, loading, refresh, silentRefresh, updatePreferences };
+	return { preferences, loading, error, refresh, silentRefresh, updatePreferences };
 }

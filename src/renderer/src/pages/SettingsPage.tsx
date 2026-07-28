@@ -10,14 +10,21 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 
 	const [currentPassword, setCurrentPassword] = useState("");
 	const [newPassword, setNewPassword] = useState("");
+	const [confirmPassword, setConfirmPassword] = useState("");
 	const [passwordBusy, setPasswordBusy] = useState(false);
 	const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
 
 	if (!preferences) return null;
 
+	const passwordsMismatch = newPassword.trim() !== "" && newPassword !== confirmPassword;
+
 	async function handlePasswordSubmit(event: FormEvent) {
 		event.preventDefault();
 		if (!preferences) return;
+		if (passwordsMismatch) {
+			setPasswordMessage("As senhas não coincidem.");
+			return;
+		}
 		setPasswordBusy(true);
 		setPasswordMessage(null);
 		try {
@@ -32,7 +39,10 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 			await silentRefresh();
 			setCurrentPassword("");
 			setNewPassword("");
+			setConfirmPassword("");
 			setPasswordMessage(newPassword.trim() ? "Senha definida." : "Senha removida.");
+		} catch (error) {
+			setPasswordMessage(error instanceof Error ? error.message : String(error));
 		} finally {
 			setPasswordBusy(false);
 		}
@@ -106,9 +116,17 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 						onChange={(event) => setNewPassword(event.target.value)}
 						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
 					/>
+					<input
+						type="password"
+						placeholder="Confirmar nova senha"
+						value={confirmPassword}
+						onChange={(event) => setConfirmPassword(event.target.value)}
+						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+					/>
+					{passwordsMismatch && <p className="text-xs text-red-400">As senhas não coincidem.</p>}
 					<button
 						type="submit"
-						disabled={passwordBusy}
+						disabled={passwordBusy || passwordsMismatch}
 						className="self-start rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 disabled:opacity-40"
 					>
 						{passwordBusy ? "Salvando…" : preferences.hasUnlockPassword ? "Atualizar senha" : "Definir senha"}

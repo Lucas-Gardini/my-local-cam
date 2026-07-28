@@ -22,6 +22,7 @@ export function createMainWindow(bounds?: WindowBounds): BrowserWindow {
 			contextIsolation: true,
 			nodeIntegration: false,
 			sandbox: true,
+			devTools: Boolean(process.env.ELECTRON_RENDERER_URL),
 		},
 	});
 

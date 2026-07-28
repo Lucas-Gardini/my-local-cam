@@ -34,9 +34,12 @@ export default function App() {
 
 	useEffect(() => {
 		if (!settingsState.loading && lockRequired === null) {
-			setLockRequired(settingsState.preferences?.hasUnlockPassword ?? false);
+			// Fail closed: if settings failed to load, we can't confirm there's no
+			// unlock password, so act as if there might be one rather than silently
+			// opening the app.
+			setLockRequired(settingsState.error ? true : (settingsState.preferences?.hasUnlockPassword ?? false));
 		}
-	}, [settingsState.loading, settingsState.preferences, lockRequired]);
+	}, [settingsState.loading, settingsState.preferences, settingsState.error, lockRequired]);
 
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
