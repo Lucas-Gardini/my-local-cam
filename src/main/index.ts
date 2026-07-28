@@ -6,12 +6,14 @@ import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
+import { syncAutostart } from "./settings/settingsService";
 
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
 
 async function bootstrap(): Promise<void> {
 	registerIpcHandlers();
+	syncAutostart();
 	ensureDefaultLayout();
 
 	try {
