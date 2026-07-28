@@ -8,6 +8,13 @@ na versão 0.4.0.
 
 ## [Não lançado](https://github.com/Lucas-Gardini/my-local-cam/compare/v0.6.0...HEAD)
 
+### Corrigido
+
+- Tela preta ao abrir a aplicação com câmeras no layout. O player agora só aplica o enquadramento
+  depois que o elemento `<video>` interno foi criado.
+- Falha ao iniciar o bridge com fontes DVR-IP. O app agora aguarda o carregamento dos protocolos
+  necessários e registra os streams sequencialmente somente depois que o go2rtc está pronto.
+
 ## [0.6.0](https://github.com/Lucas-Gardini/my-local-cam/releases/tag/v0.6.0) - 2026-07-27
 
 ### Segurança

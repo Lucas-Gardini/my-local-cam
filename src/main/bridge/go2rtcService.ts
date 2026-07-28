@@ -26,7 +26,13 @@ export interface ProbeResult {
 
 /** Replaces any raw occurrence of `rawSource` (which may embed credentials) in a go2rtc error string with its sanitized form. */
 function sanitizeProbeMessage(message: string, rawSource: string): string {
-	return message.split(rawSource).join(sanitizeSourceUrl(rawSource));
+	const sanitizedSource = sanitizeSourceUrl(rawSource);
+	return message
+		.split(rawSource)
+		.join(sanitizedSource)
+		.split(encodeURIComponent(rawSource))
+		.join(encodeURIComponent(sanitizedSource))
+		.replace(/\b(?:dvrip|rtsp):\/\/[^\s"'<>]+/gi, (source) => sanitizeSourceUrl(source));
 }
 
 function sanitizeBridgeMessage(message: string, cameras: ResolvedCamera[]): string {
@@ -83,6 +89,7 @@ class Go2rtcService {
 
 		try {
 			await this.waitUntilReady();
+			await this.waitUntilSchemesReady(cameras);
 			await this.registerStreams(cameras);
 			this.state = "ready";
 		} catch (error) {
@@ -109,6 +116,41 @@ class Go2rtcService {
 		throw new Error("go2rtc não respondeu em 127.0.0.1:1984 dentro do tempo esperado.");
 	}
 
+	private async waitUntilSchemesReady(cameras: ResolvedCamera[]): Promise<void> {
+		const required = new Set(
+			cameras
+				.flatMap((camera) => [camera.lowSource, camera.highSource])
+				.map((source) => source.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase())
+				.filter((scheme): scheme is string => Boolean(scheme)),
+		);
+		if (required.size === 0) return;
+
+		const deadline = Date.now() + READY_TIMEOUT_MS;
+		while (Date.now() < deadline) {
+			try {
+				const response = await fetch(`${go2rtcBaseUrl()}/api/schemes`, {
+					signal: AbortSignal.timeout(1000),
+				});
+				if (response.ok) {
+					const schemes: unknown = await response.json();
+					if (
+						Array.isArray(schemes) &&
+						[...required].every((scheme) => schemes.includes(scheme))
+					) {
+						return;
+					}
+				}
+			} catch {
+				// The API starts before all source modules are registered.
+			}
+			await new Promise((resolve) => setTimeout(resolve, READY_POLL_INTERVAL_MS));
+		}
+
+		throw new Error(
+			`O bridge local não carregou os protocolos necessários: ${[...required].join(", ")}.`,
+		);
+	}
+
 	private async registerStreams(cameras: ResolvedCamera[]): Promise<void> {
 		const base = go2rtcBaseUrl();
 		const streams = buildStreamRegistrations(base, cameras);
@@ -116,11 +158,36 @@ class Go2rtcService {
 		// Registration only begins after waitUntilReady. go2rtc can answer 400
 		// while still applying a PUT when it cannot persist an inline config, so
 		// the final GET is the authoritative verification.
-		await Promise.all(
-			streams.map(({ url }) =>
-				fetch(url, { method: "PUT", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }),
-			),
-		);
+		// go2rtc applies a PUT before attempting to persist it. Those internal
+		// updates race when several requests arrive together and can overwrite
+		// one another, so register deterministically in sequence.
+		for (const [index, { name, url }] of streams.entries()) {
+			const putResponse = await fetch(url, {
+				method: "PUT",
+				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+			});
+			const verification = await fetch(`${base}/api/streams`, {
+				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+			});
+			if (!verification.ok) {
+				throw new Error(
+					`Não foi possível confirmar o stream ${index + 1} de ${streams.length} no bridge local.`,
+				);
+			}
+			const registered: unknown = await verification.json();
+			const registeredCount =
+				typeof registered === "object" && registered !== null
+					? Object.keys(registered).length
+					: 0;
+			const wasRegistered =
+				typeof registered === "object" && registered !== null && name in registered;
+			if (!wasRegistered) {
+				const detail = (await putResponse.text()).trim();
+				throw new Error(
+					`O bridge local rejeitou o stream ${index + 1} de ${streams.length} (HTTP ${putResponse.status}, ${registeredCount} registrado(s))${detail ? `: ${detail}` : "."}`,
+				);
+			}
+		}
 
 		if (streams.length === 0) return;
 		const response = await fetch(`${base}/api/streams`, {
