@@ -23,6 +23,7 @@ export default function App() {
 	const [page, setPage] = useState<Page>("viewer");
 	const [baseUrl, setBaseUrl] = useState<string | null>(null);
 	const [unlocked, setUnlocked] = useState(false);
+	const [lockRequired, setLockRequired] = useState<boolean | null>(null);
 	const camerasState = useCameras();
 	const layoutsState = useLayouts();
 	const settingsState = useSettings();
@@ -30,6 +31,12 @@ export default function App() {
 	useEffect(() => {
 		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
 	}, []);
+
+	useEffect(() => {
+		if (!settingsState.loading && lockRequired === null) {
+			setLockRequired(settingsState.preferences?.hasUnlockPassword ?? false);
+		}
+	}, [settingsState.loading, settingsState.preferences, lockRequired]);
 
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
@@ -45,7 +52,7 @@ export default function App() {
 		return () => window.removeEventListener("keydown", handleKeydown);
 	}, []);
 
-	if (!baseUrl || layoutsState.loading || settingsState.loading) {
+	if (!baseUrl || layoutsState.loading || settingsState.loading || lockRequired === null) {
 		return (
 			<div className="flex h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-500">
 				Preparando câmeras…
@@ -53,7 +60,7 @@ export default function App() {
 		);
 	}
 
-	if (settingsState.preferences?.hasUnlockPassword && !unlocked) {
+	if (lockRequired && !unlocked) {
 		return <LockScreen onUnlock={() => setUnlocked(true)} />;
 	}
 
