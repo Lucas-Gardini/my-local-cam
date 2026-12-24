@@ -1,5 +1,5 @@
 import { DataSettings } from "../components/DataSettings";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type { useSettings } from "../stores/settingsStore";
 
 interface SettingsPageProps {
@@ -13,11 +13,28 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 	const [newPassword, setNewPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
 	const [passwordBusy, setPasswordBusy] = useState(false);
+	const [pendingMinutes, setPendingMinutes] = useState(0);
+	const passwordField = useRef<HTMLInputElement>(null);
 	const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
 
 	if (!preferences) return null;
 
-	const passwordsMismatch = newPassword.trim() !== "" && newPassword !== confirmPassword;
+	const passwordsMismatch = newPassword !== confirmPassword;
+	const minutes = preferences.hasUnlockPassword ? (preferences.idleMinutes ?? 0) : pendingMinutes;
+	const needsPassword = !preferences.hasUnlockPassword && minutes > 0;
+	async function changeInterval(value: number) {
+		setPasswordMessage(null);
+		if (!preferences?.hasUnlockPassword) {
+			setPendingMinutes(value);
+			if (value) passwordField.current?.focus();
+			return;
+		}
+		try {
+			await updatePreferences({ idleMinutes: value });
+		} catch {
+			setPasswordMessage("Não foi possível alterar o tempo de bloqueio.");
+		}
+	}
 
 	async function handlePasswordSubmit(event: FormEvent) {
 		event.preventDefault();
@@ -33,11 +50,26 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 				newPassword.trim() ? newPassword : null,
 				currentPassword,
 			);
-			await silentRefresh();
+			if (needsPassword) {
+				try {
+					await updatePreferences({ idleMinutes: minutes });
+				} catch {
+					await silentRefresh();
+					setPasswordMessage("Senha salva. Selecione o tempo novamente para ativar o bloqueio.");
+					return;
+				}
+			} else await silentRefresh();
+			setPendingMinutes(0);
 			setCurrentPassword("");
 			setNewPassword("");
 			setConfirmPassword("");
-			setPasswordMessage(newPassword.trim() ? "Senha definida." : "Senha removida.");
+			setPasswordMessage(
+				needsPassword
+					? `Senha salva. Bloqueio ativo após ${minutes} min.`
+					: newPassword.trim()
+						? "Senha definida."
+						: "Senha removida e bloqueio desligado.",
+			);
 		} catch (error) {
 			setPasswordMessage(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -91,10 +123,32 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 
 			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
 				<h2 className="mb-2 text-sm font-semibold text-zinc-300">Segurança</h2>
-				<p className="mb-2 text-xs text-zinc-500">
-					{preferences.hasUnlockPassword
-						? "Senha de desbloqueio ativa — pedida sempre que o app abre."
-						: "Sem senha de desbloqueio — o app abre direto."}
+				<label className="flex items-center justify-between gap-2 text-sm">
+					Bloqueio por inatividade
+					<select
+						id="idle-minutes"
+						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs"
+						disabled={passwordBusy}
+						value={minutes}
+						onChange={(e) => void changeInterval(Number(e.target.value))}
+					>
+						{[0, 1, 5, 10, 15, 30, 60].map((n) => (
+							<option key={n} value={n}>
+								{n ? `Após ${n} min` : "Desligado"}
+							</option>
+						))}
+					</select>
+				</label>
+				<p className="mt-1 mb-4 text-xs text-zinc-400">
+					O app oculta as câmeras e pede a senha quando você volta a usar o computador.
+				</p>
+				<h3 className="mb-1 text-sm font-medium">Senha de desbloqueio</h3>
+				<p id="password-help" aria-live="polite" className="mb-2 text-xs text-zinc-400">
+					{needsPassword
+						? `Para ativar o bloqueio após ${minutes} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.`
+						: preferences.hasUnlockPassword
+							? "O app pede a senha ao abrir. Remover a senha também desliga o bloqueio por inatividade."
+							: "Você pode criar uma senha para abrir o app ou escolher um tempo de bloqueio acima."}
 				</p>
 				<form onSubmit={handlePasswordSubmit} className="flex flex-col gap-2">
 					{preferences.hasUnlockPassword && (
@@ -109,7 +163,12 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 					)}
 					<input
 						type="password"
-						placeholder="Nova senha (deixe em branco pra remover)"
+						ref={passwordField}
+						aria-describedby="password-help"
+						required={!preferences.hasUnlockPassword}
+						placeholder={
+							preferences.hasUnlockPassword ? "Nova senha (deixe em branco para remover)" : "Crie uma senha"
+						}
 						value={newPassword}
 						onChange={(event) => setNewPassword(event.target.value)}
 						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
@@ -124,10 +183,20 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 					{passwordsMismatch && <p className="text-xs text-red-400">As senhas não coincidem.</p>}
 					<button
 						type="submit"
-						disabled={passwordBusy || passwordsMismatch}
-						className="self-start rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 disabled:opacity-40"
+						disabled={
+							passwordBusy || passwordsMismatch || (!preferences.hasUnlockPassword && !newPassword.trim())
+						}
+						className="settings-primary self-start"
 					>
-						{passwordBusy ? "Salvando…" : preferences.hasUnlockPassword ? "Atualizar senha" : "Definir senha"}
+						{passwordBusy
+							? "Salvando…"
+							: needsPassword
+								? "Salvar senha e ativar bloqueio"
+								: preferences.hasUnlockPassword
+									? newPassword
+										? "Atualizar senha"
+										: "Remover senha"
+									: "Definir senha"}
 					</button>
 					{passwordMessage && <p className="text-xs text-zinc-400">{passwordMessage}</p>}
 				</form>

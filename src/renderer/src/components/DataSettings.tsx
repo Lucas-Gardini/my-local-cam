@@ -50,21 +50,6 @@ export function DataSettings({
 						onChange={(e) => void update({ adaptive: e.target.checked })}
 					/>
 				</label>
-				<label className="flex justify-between">
-					Bloqueio por inatividade {p.hasUnlockPassword ? "" : "· defina uma senha abaixo"}
-					<select
-						className="rounded bg-zinc-800 px-2"
-						disabled={!p.hasUnlockPassword}
-						value={p.idleMinutes ?? 0}
-						onChange={(e) => void update({ idleMinutes: Number(e.target.value) })}
-					>
-						{[0, 1, 5, 10, 15, 30, 60].map((n) => (
-							<option key={n} value={n}>
-								{n ? n + " min" : "Desligado"}
-							</option>
-						))}
-					</select>
-				</label>
 			</section>
 			<section className="grid gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-sm">
 				<h2 className="font-semibold">Backup e restauração</h2>
@@ -80,15 +65,19 @@ export function DataSettings({
 					value={password}
 					onChange={(e) => setPassword(e.target.value)}
 				/>
-				<div className="flex gap-3">
+				<div className="flex gap-2">
 					<button
-						className="rounded bg-blue-600 px-3 py-2 text-white"
+						className="settings-primary"
 						disabled={busy}
 						onClick={() => void backup("export")}
 					>
 						{password ? "Exportar protegido" : "Exportar sem senha"}
 					</button>
-					<button disabled={busy} onClick={() => void backup("import")}>
+					<button
+						className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+						disabled={busy}
+						onClick={() => void backup("import")}
+					>
 						Restaurar arquivo
 					</button>
 				</div>

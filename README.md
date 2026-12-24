@@ -62,7 +62,7 @@ npm run dev
 
 - Janela sem bordas nativas do Windows — barra de título própria (arrastar, minimizar, maximizar, fechar).
 - A grade usa a qualidade configurada. O modo adaptativo opcional usa SD na grade e HD ao ampliar. O botão HD/SD permite ajustar a câmera.
-- Com o cartão em foco, use M para som e S para salvar uma captura PNG. O som começa desligado. Apenas um player por janela pode emitir áudio.
+- Com o cartão em foco, use M para som e S para salvar uma captura PNG. O botão de cópia ao lado da câmera coloca o quadro na área de transferência para colar com Ctrl+V. O som começa desligado. Apenas um player por janela pode emitir áudio.
 - O botão de atividade abre diagnóstico, reconexão de vídeos offline, relatório local sem nomes de câmeras, rotação de layouts e janelas por monitor. Configure a rotação em cada janela. Fechar a janela principal encerra todas.
 - Na página Câmeras, a descoberta ONVIF consulta a rede local sob demanda. Confirme o cadastro manualmente. O controle PTZ requer dispositivo compatível. Cada comando tem limite de 1,5 segundo.
 - Cada câmera também pode alternar entre **Preencher** (padrão, ocupa toda a área e pode cortar as bordas) e **Exibir inteira** (preserva toda a imagem, com barras quando necessário). A escolha fica salva por câmera.

@@ -6,7 +6,14 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
-## 0.7.0 — 2026-12-24 (local)
+## 0.8.0 — 2026-12-24
+
+- Novo ícone do MyLocalCam com casa e lente para o Windows.
+- A seção Segurança reúne senha e tempo de inatividade e orienta a ativação do bloqueio.
+- Os botões de backup seguem o padrão visual das demais ações de Configurações.
+- O botão ao lado da câmera copia o quadro atual para a área de transferência.
+
+## 0.7.0 — 2026-12-24
 
 - Sincronização por câmera, testes de fontes HD/SD, recuperação do serviço e proteção contra edições concorrentes.
 - Suspensão de vídeo oculto, qualidade adaptativa opcional, áudio, captura PNG, diagnóstico, rotação, temas e janelas adicionais.

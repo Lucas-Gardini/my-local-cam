@@ -1,6 +1,7 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraQuality } from "@shared/settings.types";
-import { Camera, Maximize, Minimize, RefreshCw, Volume2, VolumeX } from "lucide-react";
+import { Camera, Copy, Maximize, Minimize, RefreshCw, Volume2, VolumeX } from "lucide-react";
+import { copyFrame } from "../lib/capture";
 import { useLayoutEffect, useRef, useState } from "react";
 import { type PlayerState, toggleAudio } from "../lib/player";
 import { CameraPlayer } from "./CameraPlayer";
@@ -53,9 +54,17 @@ export function CameraCard({
 		if (group) group.inert = covered;
 	}, [covered]);
 
-	function capture() {
+	const [copied, setCopied] = useState(false);
+	const copyTimer = useRef<number>();
+	useLayoutEffect(() => {
+		setCopied(false);
+		return () => window.clearTimeout(copyTimer.current);
+	}, [video]);
+
+	function capture(destination: "file" | "clipboard" = "file") {
 		if (!live) return;
 		setError("");
+		setCopied(false);
 		try {
 			const canvas = document.createElement("canvas");
 			canvas.width = video.videoWidth;
@@ -63,10 +72,22 @@ export function CameraCard({
 			const context = canvas.getContext("2d");
 			if (!context || !canvas.width || !canvas.height) throw new Error();
 			context.drawImage(video, 0, 0);
-			canvas.toBlob((blob) => {
+			canvas.toBlob(async (blob) => {
 				if (!video.isConnected) return;
 				if (!blob) {
 					setError("Falha ao capturar imagem.");
+					return;
+				}
+				if (destination === "clipboard") {
+					try {
+						await copyFrame(blob);
+						if (!video.isConnected) return;
+						setCopied(true);
+						window.clearTimeout(copyTimer.current);
+						copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
+					} catch {
+						if (video.isConnected) setError("Não foi possível copiar a imagem. Tente salvar o PNG.");
+					}
 					return;
 				}
 				const link = document.createElement("a");
@@ -129,6 +150,14 @@ export function CameraCard({
 				<CameraStatus {...state} />
 			</div>
 			<div className="absolute inset-x-2 bottom-2 z-10 flex flex-wrap items-center gap-1 text-zinc-100">
+				{copied && (
+					<span
+						role="status"
+						className="absolute bottom-full right-0 mb-1 rounded-md bg-black/80 px-2 py-1 text-xs text-white"
+					>
+						Imagem copiada
+					</span>
+				)}
 				{error && (
 					<span className="w-full rounded bg-red-950/80 px-2 py-1 text-[10px] text-red-200">{error}</span>
 				)}
@@ -157,9 +186,19 @@ export function CameraCard({
 					title="Salvar quadro PNG (S)"
 					className={button}
 					disabled={!live}
-					onClick={capture}
+					onClick={() => capture()}
 				>
 					<Camera size={14} />
+				</button>
+				<button
+					type="button"
+					title="Copiar imagem para a área de transferência"
+					aria-label="Copiar imagem para a área de transferência"
+					className={button}
+					disabled={!live}
+					onClick={() => capture("clipboard")}
+				>
+					<Copy size={14} />
 				</button>
 				<button
 					type="button"

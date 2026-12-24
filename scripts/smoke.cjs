@@ -22,10 +22,7 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 	const dest = path.join(base, file);
 	fs.writeFileSync(
 		dest,
-		fs
-			.readFileSync(dest, "utf8")
-			.replaceAll("1984", "39184")
-			.replaceAll("8555", "39555"),
+		fs.readFileSync(dest, "utf8").replaceAll("1984", "39184").replaceAll("8555", "39555"),
 	);
 }
 let result = 1;
@@ -39,10 +36,7 @@ app.on("browser-window-created", (_, win) => {
 			const run = (code) => win.webContents.executeJavaScript(code);
 			await wait(700);
 			assert.match(await run("document.body.innerText"), /MyLocalCam/);
-			assert.equal(
-				await run("myLocalCam.bridge.getStatus().then(s=>s.state)"),
-				"ready",
-			);
+			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
 			assert.equal(
 				await run(`new Promise(resolve=>{
  const socket=new WebSocket("ws://127.0.0.1:39184/api/ws?src=smoke")
@@ -54,44 +48,49 @@ app.on("browser-window-created", (_, win) => {
 			);
 			await run("document.querySelector('[title=Configurações]').click()");
 			await wait(250);
-			assert.match(
-				await run("document.body.innerText"),
-				/Backup e restauração/,
-			);
-			await run('myLocalCam.settings.setUnlockPassword("test-only")');
+			assert.match(await run("document.body.innerText"), /Backup e restauração/);
+			const [exportStyle, passwordStyle] = await run(`
+				["Exportar sem senha", "Definir senha"].map(label => {
+					const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === label)
+					const css = getComputedStyle(button)
+					return [css.backgroundColor, css.color, css.fontSize, css.fontWeight, css.padding, css.borderRadius]
+				})
+			`);
+			assert.deepEqual(exportStyle, passwordStyle);
+			await run(`{
+				const select = document.querySelector("#idle-minutes")
+				if (select.disabled) throw Error("Tempo indisponível")
+				select.value = "1"
+				select.dispatchEvent(new Event("change", {bubbles:true}))
+			}`);
+			await wait(100);
+			assert.equal(await run("document.activeElement.placeholder"), "Crie uma senha");
+			assert.equal(await run("myLocalCam.settings.getPreferences().then(p=>p.idleMinutes)"), 0);
+			await run(`{
+				const form = document.activeElement.form
+				for(const input of form.querySelectorAll("input[type=password]")){
+					Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"test-only")
+					input.dispatchEvent(new Event("input",{bubbles:true}))
+				}
+				form.requestSubmit()
+			}`);
+			await wait(400);
+			assert.equal(await run("myLocalCam.settings.getPreferences().then(p=>p.idleMinutes)"), 1);
 			assert.equal(
-				await run(
-					'myLocalCam.settings.setUnlockPassword(null,"wrong").then(()=>false,()=>true)',
-				),
+				await run('myLocalCam.settings.setUnlockPassword(null,"wrong").then(()=>false,()=>true)'),
 				true,
 			);
 			powerMonitor.getSystemIdleTime = () => 90;
-			await run("myLocalCam.settings.updatePreferences({idleMinutes:1})");
 			await wait(2300);
-			assert.equal(
-				await run("myLocalCam.session.state().then(s=>s.locked)"),
-				true,
-			);
-			assert.equal(
-				await run("myLocalCam.cameras.list().then(()=>false,()=>true)"),
-				true,
-			);
+			assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
+			assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
 			powerMonitor.getSystemIdleTime = () => 0;
-			assert.equal(
-				await run('myLocalCam.settings.verifyUnlockPassword("test-only")'),
-				true,
-			);
+			assert.equal(await run('myLocalCam.settings.verifyUnlockPassword("test-only")'), true);
 			for (let i = 0; i < 30; i++) {
-				if (
-					await run("myLocalCam.bridge.getStatus().then(s=>s.state==='ready')")
-				)
-					break;
+				if (await run("myLocalCam.bridge.getStatus().then(s=>s.state==='ready')")) break;
 				await wait(200);
 			}
-			assert.equal(
-				await run("myLocalCam.bridge.getStatus().then(s=>s.state)"),
-				"ready",
-			);
+			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
 			await run('myLocalCam.settings.setUnlockPassword(null,"test-only")');
 			console.log("SMOKE PASS · Electron / IPC / WebSocket / settings");
 			result = 0;

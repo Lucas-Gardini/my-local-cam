@@ -46,6 +46,7 @@ export function setUnlockPassword(password: string | null): void {
 	applicationStore.setSettings({
 		...current,
 		unlockPasswordHash: password === null ? null : hashPassword(password),
+		idleMinutes: password === null || !current.unlockPasswordHash ? 0 : current.idleMinutes,
 	});
 }
 
