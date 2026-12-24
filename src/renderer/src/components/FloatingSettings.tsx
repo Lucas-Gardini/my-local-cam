@@ -158,8 +158,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 
 						{idleLock && (
 							<p className="text-xs text-zinc-500">
-								O bloqueio por inatividade também esconde a câmera flutuante. Jogar só com controle
-								pode não contar como atividade.
+								Com a câmera flutuante na tela, o app não bloqueia por inatividade.
 							</p>
 						)}
 					</>

@@ -8,6 +8,7 @@ import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRe
 import { createMainWindow } from "./createWindow";
 import { registerFloatingCamera } from "./floating";
 import type { FloatingCamera } from "./floating/floatingCamera";
+import { shouldLockIdle } from "./idleLock";
 import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
@@ -36,7 +37,14 @@ async function bootstrap(): Promise<void> {
 	setInterval(() => {
 		if (quitting || isLocked()) return;
 		const { idleMinutes, unlockPasswordHash } = applicationStore.getSettings();
-		if (idleMinutes && unlockPasswordHash && powerMonitor.getSystemIdleTime() >= idleMinutes * 60) {
+		if (
+			shouldLockIdle({
+				idleMinutes,
+				hasPassword: !!unlockPasswordHash,
+				idleSeconds: powerMonitor.getSystemIdleTime(),
+				watching: !!floating?.visible(),
+			})
+		) {
 			lock();
 			floating?.hide();
 			notify("session");

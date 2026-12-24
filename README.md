@@ -91,7 +91,7 @@ Ative em **Ajustes → Câmera flutuante**. Uma câmera aparece no canto da tela
 - Em **Posição e tamanho → Ajustar**, arraste e redimensione a janela. `Esc` ou **Concluir** salva. Se o monitor usado for desconectado, ela volta para o principal.
 - Começa em SD e sem som. Ao esconder, a conexão de vídeo é encerrada.
 - Funciona com jogos em **janela sem bordas**. Em tela cheia exclusiva, pode não aparecer. Não há garantia de compatibilidade com sistemas antitrapaça.
-- Não aparece com o app bloqueado. O bloqueio por inatividade também a esconde, e jogar só com controle pode não contar como atividade.
+- Não aparece com o app bloqueado. Enquanto ela estiver na tela, o bloqueio por inatividade fica suspenso.
 - Fechar a janela principal fecha a câmera flutuante e libera os atalhos.
 
 ### Editor de layout

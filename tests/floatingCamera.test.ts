@@ -207,3 +207,12 @@ it("não entra em ajuste desativada ou bloqueada", () => {
 	floating.adjust(true);
 	expect(windows).toHaveLength(0);
 });
+
+it("informa se a câmera está na tela", () => {
+	const floating = create();
+	expect(floating.visible()).toBe(false);
+	press(TOGGLE);
+	expect(floating.visible()).toBe(true);
+	press(TOGGLE);
+	expect(floating.visible()).toBe(false);
+});

@@ -105,6 +105,7 @@ export function createFloatingCamera(deps: Dependencies) {
 		start: register,
 		state,
 		hide,
+		visible: () => win !== null,
 		update(input: Partial<FloatingPreferences>) {
 			const updated = { ...deps.read(), ...input };
 			if (updated.toggleShortcut === updated.nextShortcut)
