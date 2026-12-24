@@ -1,3 +1,4 @@
+import type { StoredFloating } from "@shared/floating.types";
 import type { VisualPreferences } from "@shared/settings.types";
 import { validateReferences } from "./references";
 import Store from "electron-store";
@@ -35,6 +36,7 @@ interface StoredSchema {
 	selectedLayoutId: string | null;
 	windowBounds?: WindowBounds;
 	settings: StoredSettings;
+	floating: StoredFloating;
 }
 
 export interface PlaintextSettingsExport {
@@ -58,6 +60,14 @@ const store = new Store<StoredSchema>({
 			autostart: false,
 			defaultQuality: "high",
 			unlockPasswordHash: null,
+		},
+		floating: {
+			enabled: false,
+			toggleShortcut: "Control+Shift+F8",
+			nextShortcut: "Control+Shift+F9",
+			quality: "low",
+			audio: false,
+			cameraId: null,
 		},
 	},
 });
@@ -140,6 +150,12 @@ export const applicationStore = {
 	},
 	setSettings(settings: StoredSettings): void {
 		store.set("settings", settings);
+	},
+	getFloating(): StoredFloating {
+		return store.get("floating");
+	},
+	setFloating(floating: StoredFloating): void {
+		store.set("floating", floating);
 	},
 
 	exportPlaintext(): PlaintextSettingsExport {

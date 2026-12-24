@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isShortcut } from "./shortcut";
 
 // Also bundled in the renderer, whose CSP forbids the eval that Zod uses as a shortcut.
 z.config({ jitless: true });
@@ -27,6 +28,17 @@ export const updatePreferencesInputSchema = visualPreferences.extend({
 	autostart: z.boolean().optional(),
 	defaultQuality: cameraQualitySchema.optional(),
 });
+
+const shortcutSchema = z.string().max(64).refine(isShortcut, "Atalho inválido.");
+export const updateFloatingInputSchema = z
+	.object({
+		enabled: z.boolean(),
+		toggleShortcut: shortcutSchema,
+		nextShortcut: shortcutSchema,
+		quality: cameraQualitySchema,
+		audio: z.boolean(),
+	})
+	.partial();
 
 export const cameraInputSchema = z
 	.object({

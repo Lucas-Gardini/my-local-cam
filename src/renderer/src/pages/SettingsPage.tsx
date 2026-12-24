@@ -1,5 +1,6 @@
 import { type FormEvent, useRef, useState } from "react";
 import { DataSettings } from "../components/DataSettings";
+import { FloatingSettings } from "../components/FloatingSettings";
 import { Toggle } from "../components/Toggle";
 import type { useSettings } from "../stores/settingsStore";
 
@@ -116,6 +117,8 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 			</section>
 
 			<DataSettings preferences={preferences} update={updatePreferences} />
+
+			<FloatingSettings idleLock={!!preferences.idleMinutes} />
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>

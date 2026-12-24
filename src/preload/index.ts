@@ -46,6 +46,12 @@ const api: MyLocalCamApi = {
 			ipcRenderer.invoke(IPC_CHANNELS.settingsVerifyUnlockPassword, password),
 	},
 
+	floating: {
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.floatingState),
+		update: (input) => ipcRenderer.invoke(IPC_CHANNELS.floatingUpdate, input),
+		adjust: (on) => ipcRenderer.invoke(IPC_CHANNELS.floatingAdjust, on),
+	},
+
 	session: {
 		state: () => ipcRenderer.invoke("session:state"),
 		report: (players) => ipcRenderer.invoke("session:report", players),

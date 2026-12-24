@@ -6,6 +6,8 @@ import { deleteLegacyGo2rtcConfig } from "./bridge/go2rtcConfig";
 import { go2rtcService } from "./bridge/go2rtcService";
 import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRepository";
 import { createMainWindow } from "./createWindow";
+import { registerFloatingCamera } from "./floating";
+import type { FloatingCamera } from "./floating/floatingCamera";
 import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
@@ -13,6 +15,7 @@ import { applicationStore } from "./storage/applicationStore";
 import { syncAutostart } from "./settings/settingsService";
 
 let mainWindow: BrowserWindow | null = null;
+let floating: FloatingCamera | null = null;
 let quitting = false;
 
 async function bootstrap(): Promise<void> {
@@ -35,6 +38,7 @@ async function bootstrap(): Promise<void> {
 		const { idleMinutes, unlockPasswordHash } = applicationStore.getSettings();
 		if (idleMinutes && unlockPasswordHash && powerMonitor.getSystemIdleTime() >= idleMinutes * 60) {
 			lock();
+			floating?.hide();
 			notify("session");
 			invalidateCameraSources();
 			void go2rtcService.stop();
@@ -80,6 +84,7 @@ async function bootstrap(): Promise<void> {
 	const bounds = applicationStore.getWindowBounds();
 	mainWindow = createMainWindow(bounds);
 	registerWindowHandlers(mainWindow);
+	floating = registerFloatingCamera();
 
 	mainWindow.on("close", () => {
 		if (!mainWindow) return;
@@ -95,12 +100,14 @@ async function bootstrap(): Promise<void> {
 
 	mainWindow.on("closed", () => {
 		mainWindow = null;
+		floating?.dispose();
 	});
 }
 
 async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
+	floating?.dispose();
 	lock();
 	await stopCameraOperations();
 	await go2rtcService.stop();

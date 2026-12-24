@@ -8,6 +8,7 @@ import type {
 	CameraViewModel,
 	ImportResult,
 } from "./camera.types";
+import type { FloatingPreferences, FloatingState } from "./floating.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
 import type { AppPreferences, UpdatePreferencesInput } from "./settings.types";
 
@@ -84,6 +85,13 @@ export interface MyLocalCamApi {
 		verifyUnlockPassword(password: string): Promise<boolean>;
 	};
 
+	floating: {
+		state(): Promise<FloatingState>;
+		update(input: Partial<FloatingPreferences>): Promise<FloatingState>;
+		/** Lets the user drag and resize the window. Turning it off saves the place. */
+		adjust(on: boolean): Promise<void>;
+	};
+
 	session: {
 		state(): Promise<{ locked: boolean; auxiliary: boolean }>;
 		onChange(callback: (kind: string) => void): () => void;
@@ -141,6 +149,10 @@ export const IPC_CHANNELS = {
 	settingsUpdatePreferences: "settings:updatePreferences",
 	settingsSetUnlockPassword: "settings:setUnlockPassword",
 	settingsVerifyUnlockPassword: "settings:verifyUnlockPassword",
+
+	floatingState: "floating:state",
+	floatingUpdate: "floating:update",
+	floatingAdjust: "floating:adjust",
 
 	windowMinimize: "window:minimize",
 	windowToggleMaximize: "window:toggleMaximize",

@@ -1,5 +1,6 @@
 import logo from "./assets/logo.png";
 import { useCallback, useEffect, useState } from "react";
+import { FloatingNotice } from "./components/FloatingNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
 import { LockScreen } from "./components/LockScreen";
@@ -183,6 +184,10 @@ function Workspace({ auxiliary }: { auxiliary: boolean }) {
 					}
 					onToggleFullscreen={toggleFullscreen}
 				/>
+
+				{!auxiliary && page !== "settings" && (
+					<FloatingNotice onOpenSettings={() => setPage("settings")} />
+				)}
 
 				<main className="min-h-0 flex-1 overflow-y-auto bg-[#050506]">
 					{page === "viewer" && layoutsState.selected && (

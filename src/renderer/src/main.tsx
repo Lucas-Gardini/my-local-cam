@@ -1,6 +1,5 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import "./styles/globals.css";
@@ -10,8 +9,13 @@ if (!container) {
 	throw new Error("Elemento #root não encontrado.");
 }
 
-createRoot(container).render(
-	<StrictMode>
-		<App />
-	</StrictMode>,
+const root = createRoot(container);
+// The floating camera opens during a game: it loads only what it shows.
+const view = location.hash === "#flutuante" ? import("./FloatingCamera") : import("./App");
+void view.then(({ default: View }) =>
+	root.render(
+		<StrictMode>
+			<View />
+		</StrictMode>,
+	),
 );

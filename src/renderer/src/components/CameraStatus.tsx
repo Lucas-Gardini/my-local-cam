@@ -12,7 +12,7 @@ const labels: Record<Status, string> = {
 const isDown = (status: Status) =>
 	status === "offline" || status === "stalled" || status === "idle";
 
-function StatusDot({ status }: { status: Status }) {
+export function StatusDot({ status }: { status: Status }) {
 	return (
 		<span
 			className={`h-1.5 w-1.5 shrink-0 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${

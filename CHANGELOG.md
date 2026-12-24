@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.15.0 — 2026-12-24
+
+- Câmera flutuante: uma câmera no canto da tela, por cima do jogo ou programa em uso, sem tirar o foco dele. Os cliques passam direto. Vem desligada e é ativada em Ajustes.
+- `Ctrl+Shift+F8` mostra ou esconde e `Ctrl+Shift+F9` passa para a próxima câmera. Os dois atalhos podem ser trocados, e o app avisa se outro programa já usa algum deles.
+- Um modo de ajuste permite arrastar e redimensionar. Posição, tamanho e última câmera ficam salvos.
+- Abre em SD e sem som, com opção de mudar. Ao esconder, a conexão de vídeo é encerrada.
+
 ## 0.14.0 — 2026-12-24
 
 - O diagnóstico não conta mais várias vezes a memória compartilhada entre os processos do app.

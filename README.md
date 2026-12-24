@@ -47,6 +47,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
 - Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
 - Aviso de câmera fora do ar, com há quanto tempo ela está sem imagem.
+- Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Senha para abrir o app, bloqueio por inatividade e backup protegido.
 
 ## Instalação
@@ -81,6 +82,17 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
+
+### Câmera flutuante
+
+Ative em **Ajustes → Câmera flutuante**. Uma câmera aparece no canto da tela, por cima do que você estiver usando, sem tirar o foco. Os cliques passam direto para o programa de trás.
+
+- `Ctrl+Shift+F8` mostra ou esconde. `Ctrl+Shift+F9` passa para a próxima câmera. Troque os atalhos em Ajustes. Se outro programa já usar algum deles, o app avisa.
+- Em **Posição e tamanho → Ajustar**, arraste e redimensione a janela. `Esc` ou **Concluir** salva. Se o monitor usado for desconectado, ela volta para o principal.
+- Começa em SD e sem som. Ao esconder, a conexão de vídeo é encerrada.
+- Funciona com jogos em **janela sem bordas**. Em tela cheia exclusiva, pode não aparecer. Não há garantia de compatibilidade com sistemas antitrapaça.
+- Não aparece com o app bloqueado. O bloqueio por inatividade também a esconde, e jogar só com controle pode não contar como atividade.
+- Fechar a janela principal fecha a câmera flutuante e libera os atalhos.
 
 ### Editor de layout
 
