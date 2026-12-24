@@ -1,9 +1,11 @@
 import type { CameraFitMode } from "@shared/camera.types";
 import { useLayoutEffect, useRef } from "react";
 import { CLEAN_VIDEO_STREAM_TAG, type CleanVideoStream } from "../lib/cleanVideoStream";
+import { outageFor } from "../lib/outage";
 import { type PlayerState, releaseAudio, startPlayer } from "../lib/player";
 
 interface CameraPlayerProps {
+	cameraId: string;
 	baseUrl: string;
 	streamName: string;
 	fitMode: CameraFitMode;
@@ -15,6 +17,7 @@ interface CameraPlayerProps {
 }
 
 export function CameraPlayer({
+	cameraId,
 	baseUrl,
 	streamName,
 	fitMode,
@@ -91,7 +94,7 @@ export function CameraPlayer({
 				video.removeAttribute("src");
 				video.load();
 			};
-		}, onState);
+		}, onState, outageFor(cameraId));
 
 		let intersecting = true;
 		let obscured = false;
@@ -113,7 +116,7 @@ export function CameraPlayer({
 			document.removeEventListener("visibilitychange", refresh);
 			player.dispose();
 		};
-	}, [baseUrl, streamName, onState, onMedia, onAudio, onMuted]);
+	}, [cameraId, baseUrl, streamName, onState, onMedia, onAudio, onMuted]);
 	useLayoutEffect(() => visibility.current?.(covered));
 	return <div ref={containerRef} className="h-full w-full" />;
 }

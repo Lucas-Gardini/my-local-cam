@@ -1,4 +1,5 @@
 import type { CameraQuality } from "@shared/settings.types";
+import { createOutage, type Outage } from "./outage";
 
 export type PlayerState = {
 	status:
@@ -11,6 +12,8 @@ export type PlayerState = {
 	attempts: number;
 	resolution: string | null;
 	lastFailure: string | null;
+	/** performance.now() of the last frame, or of the first attempt if there was none. */
+	downSince: number | null;
 };
 export type StreamEvents = {
 	frame(resolution: string | null): void;
@@ -33,12 +36,14 @@ export function retryOffline() {
 export function startPlayer(
 	open: (events: StreamEvents) => () => void,
 	notify: (state: PlayerState) => void,
+	outage: Outage = createOutage(),
 ) {
 	const state: PlayerState = {
 		status: "connecting",
 		resolution: null,
 		lastFailure: null,
 		attempts: 0,
+		downSince: null,
 	};
 	let generation = 0;
 	let visible = true;
@@ -54,6 +59,7 @@ export function startPlayer(
 	) {
 		state.status = status;
 		state.resolution = resolution;
+		state.downSince = status === "online" ? null : outage.since;
 		notify({ ...state });
 	}
 	function stop() {
@@ -64,6 +70,7 @@ export function startPlayer(
 	}
 	function fail(frozen: boolean, expired = false) {
 		stop();
+		outage.fail();
 		state.attempts++;
 		state.lastFailure = frozen ? "Vídeo parado" : "Sem conexão ou sem quadros";
 		publish(
@@ -87,12 +94,14 @@ export function startPlayer(
 		if (disposed || !visible) return;
 		stop();
 		const current = generation;
+		outage.attempt();
 		if (!state.attempts) publish("connecting");
 		watch();
 		const cleanup = open({
 			frame(resolution) {
 				if (current !== generation) return;
 				lastFrame = performance.now();
+				outage.frame();
 				if (state.status === "online" && resolution === state.resolution)
 					return;
 				state.attempts = 0;
@@ -121,6 +130,7 @@ export function startPlayer(
 			if (!next) {
 				suspend = setTimeout(() => {
 					stop();
+					outage.pause();
 					publish("idle");
 				}, 5000);
 			} else if (close) watch();
@@ -131,6 +141,7 @@ export function startPlayer(
 			players.delete(state);
 			clearTimeout(suspend);
 			stop();
+			outage.pause();
 		},
 	};
 }

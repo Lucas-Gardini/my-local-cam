@@ -16,6 +16,7 @@ import { type PlayerState, toggleAudio } from "../lib/player";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
 import { CameraStatus } from "./CameraStatus";
+import { OutageTime } from "./OutageTime";
 
 interface CameraCardProps {
 	camera: CameraViewModel;
@@ -60,6 +61,7 @@ export function CameraCard({
 		attempts: 0,
 		resolution: null,
 		lastFailure: null,
+		downSince: null,
 	});
 	const [reload, setReload] = useState(0);
 	const [fitBusy, setFitBusy] = useState(false);
@@ -167,6 +169,7 @@ export function CameraCard({
 		>
 			<CameraPlayer
 				key={reload}
+				cameraId={camera.id}
 				baseUrl={baseUrl}
 				streamName={streamName}
 				fitMode={camera.fitMode}
@@ -186,11 +189,11 @@ export function CameraCard({
 						<p className="text-sm font-medium text-zinc-100">
 							{state.status === "stalled" ? "Vídeo parado" : "Sinal interrompido"}
 						</p>
-						<p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
-							{state.attempts > 0
-								? `Tentativa ${state.attempts}`
-								: "Sem resposta da câmera"}
-						</p>
+						{state.downSince !== null && (
+							<p className="font-mono text-[11px] tabular-nums text-zinc-400">
+								<OutageTime since={state.downSince} />
+							</p>
+						)}
 					</div>
 					<button
 						type="button"
