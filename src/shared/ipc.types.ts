@@ -9,6 +9,7 @@ import type {
 	ImportResult,
 } from "./camera.types";
 import type { FloatingPreferences, FloatingState } from "./floating.types";
+import type { RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
 import type { AppPreferences, UpdatePreferencesInput } from "./settings.types";
 
@@ -99,6 +100,14 @@ export interface MyLocalCamApi {
 		adjust(on: boolean): Promise<void>;
 	};
 
+	remote: {
+		state(): Promise<RemoteState>;
+		update(input: { enabled?: boolean; cameraIds?: string[] }): Promise<RemoteState>;
+		/** Creates a one-time code. The previous one stops working. */
+		pair(): Promise<void>;
+		revoke(deviceId: string): Promise<void>;
+	};
+
 	session: {
 		state(): Promise<SessionState>;
 		onChange(callback: (kind: string) => void): () => void;
@@ -160,6 +169,11 @@ export const IPC_CHANNELS = {
 	floatingState: "floating:state",
 	floatingUpdate: "floating:update",
 	floatingAdjust: "floating:adjust",
+
+	remoteState: "remote:state",
+	remoteUpdate: "remote:update",
+	remotePair: "remote:pair",
+	remoteRevoke: "remote:revoke",
 
 	windowMinimize: "window:minimize",
 	windowToggleMaximize: "window:toggleMaximize",

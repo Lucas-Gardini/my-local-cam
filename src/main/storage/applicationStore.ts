@@ -1,4 +1,5 @@
 import type { StoredFloating } from "@shared/floating.types";
+import type { StoredDevice } from "../remote/access";
 import type { VisualPreferences } from "@shared/settings.types";
 import { validateReferences } from "./references";
 import Store from "electron-store";
@@ -30,7 +31,16 @@ export interface StoredSettings extends VisualPreferences {
 	unlockPasswordHash: string | null;
 }
 
+/** Machine-local, never in a backup. */
+export interface StoredRemote {
+	enabled: boolean;
+	/** null until the user turns the access on for the first time. */
+	cameraIds: string[] | null;
+	devices: StoredDevice[];
+}
+
 interface StoredSchema {
+	remote: StoredRemote;
 	cameras: PersistedCamera[];
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
@@ -69,6 +79,7 @@ const store = new Store<StoredSchema>({
 			audio: false,
 			cameraId: null,
 		},
+		remote: { enabled: false, cameraIds: null, devices: [] },
 	},
 });
 
@@ -150,6 +161,12 @@ export const applicationStore = {
 	},
 	setSettings(settings: StoredSettings): void {
 		store.set("settings", settings);
+	},
+	getRemote(): StoredRemote {
+		return store.get("remote");
+	},
+	setRemote(remote: StoredRemote): void {
+		store.set("remote", remote);
 	},
 	getFloating(): StoredFloating {
 		return store.get("floating");

@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.17.0 — 2026-12-24
+
+- Acesso por outros aparelhos: veja as câmeras no navegador do celular, da TV ou de outro computador da casa. Vem desligado e só permite assistir.
+- Cada aparelho é autorizado por um QR code ou código de uso único. O acesso vence após 30 dias sem uso, e cada uso renova o prazo.
+- Você escolhe quais câmeras ficam disponíveis, vê quem está assistindo e pode remover um aparelho na hora.
+- Com o app bloqueado, ninguém vê as câmeras de fora. Enquanto alguém assiste, o app não bloqueia por inatividade.
+
 ## 0.16.0 — 2026-12-24
 
 - Primeira versão para Linux, em AppImage, `.deb` e `.rpm`, para x64 e arm64.

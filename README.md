@@ -8,13 +8,13 @@
   <a href="https://github.com/Lucas-Gardini/my-local-cam/releases/latest"><img src="https://img.shields.io/github/v/release/Lucas-Gardini/my-local-cam?display_name=tag&sort=semver" alt="Release"></a>
   <a href="https://github.com/Lucas-Gardini/my-local-cam/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lucas-Gardini/my-local-cam/release.yml" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2011-0078D6?logo=windows&logoColor=white" alt="Platform: Windows 11">
+  <img src="https://img.shields.io/badge/platform-Windows%2011%20%7C%20Linux-0078D6" alt="Platform: Windows 11 | Linux">
   <img src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" alt="Electron">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/telemetry-none-success" alt="No telemetry">
 </p>
 
-**Visualizador local de câmeras para Windows 11.** Sem gravação, sem nuvem, sem conta, sem telemetria.
+**Visualizador local de câmeras para Windows 11 e Linux.** Sem gravação, sem nuvem, sem conta, sem telemetria.
 Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 
 <img src="docs/images/ao-vivo.png" alt="Quatro câmeras de demonstração em grade, só com o nome de cada uma" width="900">
@@ -48,13 +48,26 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 - Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
 - Aviso de câmera fora do ar, com há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
+- Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir.
 - Senha para abrir o app, bloqueio por inatividade e backup protegido.
 
 ## Instalação
 
+### Windows
+
 1. Abra a [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e baixe o arquivo `MyLocalCam-Setup-<versão>.exe`.
 2. Abra o arquivo e siga o instalador.
 3. O instalador não é assinado, então o Windows pode mostrar o aviso **O Windows protegeu o computador**. Confira se o arquivo veio da página acima, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+### Linux
+
+Baixe o pacote da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest), para x64 ou arm64 (Raspberry Pi com sistema de 64 bits):
+
+- **Ubuntu, Debian e Mint:** `sudo apt install ./MyLocalCam-<versão>-amd64.deb`
+- **Fedora e openSUSE:** instale o `.rpm`.
+- **Outras:** dê permissão de execução ao `.AppImage` e abra. Em algumas distribuições é preciso instalar o `libfuse2`.
+
+Sem um cofre de senhas ativo (GNOME Keyring ou KWallet), o app avisa e continua funcionando, com proteção fraca para as senhas das câmeras. No Wayland, os atalhos da câmera flutuante podem não funcionar fora do app.
 
 ### Adicione a primeira câmera
 
@@ -93,6 +106,21 @@ Ative em **Ajustes → Câmera flutuante**. Uma câmera aparece no canto da tela
 - Funciona com jogos em **janela sem bordas**. Em tela cheia exclusiva, pode não aparecer. Não há garantia de compatibilidade com sistemas antitrapaça.
 - Não aparece com o app bloqueado. Enquanto ela estiver na tela, o bloqueio por inatividade fica suspenso.
 - Fechar a janela principal fecha a câmera flutuante e libera os atalhos.
+
+### Acesso por outros aparelhos
+
+Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocalCam aberto transmite as câmeras para o navegador de outros aparelhos. É **só para assistir**: nada pode ser alterado de fora.
+
+1. Escolha as câmeras liberadas e clique em **Gerar código**.
+2. Leia o QR code com o celular. Na TV ou em outro computador, abra o endereço mostrado e digite o código.
+3. Se o Windows perguntar, permita só em **redes privadas**.
+
+- Cada código vale para um aparelho e vence em 5 minutos. O acesso vence após 30 dias sem uso, e cada uso renova o prazo. **Remover** corta o acesso na hora.
+- Abre em SD, com opção de HD e som. Até 4 aparelhos assistem ao mesmo tempo.
+- Com o app bloqueado, ninguém vê as câmeras. Enquanto alguém assiste, o bloqueio por inatividade fica suspenso.
+- Com o computador desligado ou suspenso, não há transmissão.
+- Câmeras em H.265 podem não abrir em alguns navegadores.
+- **Fora de casa**, instale uma VPN pessoal, como o Tailscale, no computador e no aparelho. Escolha o endereço dela em **Rede usada no código**. Não abra portas no roteador.
 
 ### Editor de layout
 
@@ -151,11 +179,12 @@ Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arq
 
 <img src="docs/images/ajustes.png" alt="Tela de Configurações com tema, qualidade e backup" width="720">
 
-Escolha tema, qualidade, inicialização com Windows e senha de abertura. O bloqueio por inatividade do Windows é opcional e exige senha. Ele encerra a reprodução em todas as janelas até o desbloqueio. Não há recuperação automática da senha.
+Escolha tema, qualidade, início com o sistema e senha de abertura. O bloqueio por inatividade do Windows é opcional e exige senha. Ele encerra a reprodução em todas as janelas até o desbloqueio. Não há recuperação automática da senha.
 
 ## Segurança
 
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
+- O acesso por outros aparelhos vem desligado. Quando ligado, um servidor separado (porta 8377) entrega só uma página, os nomes das câmeras liberadas e o vídeo delas. Ele recusa conexões vindas da internet e nunca envia endereços ou senhas das câmeras. Na rede de casa, a transmissão usa HTTP, sem criptografia: quem controlar a rede pode interceptá-la. Pela VPN, ela vai criptografada.
 - Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.
 - Na primeira abertura da versão 0.6, câmeras do formato anterior são migradas de forma atômica. Se qualquer entrada não puder ser descriptografada, o arquivo original não é parcialmente sobrescrito e o bridge não inicia.
 - O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.
@@ -192,6 +221,7 @@ npm run dev
 | `npm run smoke` | Abre o build em um perfil isolado e confere o básico |
 | `npm run dist` | typecheck + build + instalador NSIS (`dist/MyLocalCam-Setup-<versão>.exe`) |
 | `npm run dist:portable` | typecheck + build + versão portátil |
+| `npm run dist:linux` | typecheck + build + AppImage, `.deb` e `.rpm` para x64 e arm64 (rodar no Linux) |
 
 ### CI e releases
 

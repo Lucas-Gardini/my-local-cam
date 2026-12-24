@@ -14,6 +14,7 @@ import { LayoutEditorPage } from "./pages/LayoutEditorPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ViewerPage } from "./pages/ViewerPage";
 import { useCameras } from "./stores/cameraStore";
+import { useRemote } from "./stores/remoteStore";
 import { useLayouts } from "./stores/layoutStore";
 import { useSettings } from "./stores/settingsStore";
 
@@ -64,6 +65,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const camerasState = useCameras();
 	const layoutsState = useLayouts(auxiliary);
 	const settingsState = useSettings();
+	const remoteWatchers = useRemote()?.devices.filter((device) => device.watching).length ?? 0;
 
 	const handleStatusChange = useCallback((cameraId: string, state: PlayerState) => {
 		setCameraStatuses((prev) => {
@@ -158,6 +160,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 				onlineCount={onlineCount}
 				totalCount={camerasState.cameras.length}
 				onNavigate={setPage}
+				remoteWatchers={remoteWatchers}
 			/>
 
 			<div className="flex min-w-0 flex-1 flex-col">

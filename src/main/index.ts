@@ -9,6 +9,7 @@ import { createMainWindow } from "./createWindow";
 import { registerFloatingCamera } from "./floating";
 import type { FloatingCamera } from "./floating/floatingCamera";
 import { shouldLockIdle } from "./idleLock";
+import { registerRemoteAccess, type RemoteAccess } from "./remote";
 import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
@@ -18,6 +19,7 @@ import { syncAutostart } from "./settings/settingsService";
 
 let mainWindow: BrowserWindow | null = null;
 let floating: FloatingCamera | null = null;
+let remote: RemoteAccess | null = null;
 let quitting = false;
 
 async function bootstrap(): Promise<void> {
@@ -44,11 +46,12 @@ async function bootstrap(): Promise<void> {
 				idleMinutes,
 				hasPassword: !!unlockPasswordHash,
 				idleSeconds: powerMonitor.getSystemIdleTime(),
-				watching: !!floating?.visible(),
+				watching: !!floating?.visible() || !!remote?.watching(),
 			})
 		) {
 			lock();
 			floating?.hide();
+			remote?.sweep();
 			notify("session");
 			invalidateCameraSources();
 			void go2rtcService.stop();
@@ -99,6 +102,7 @@ async function bootstrap(): Promise<void> {
 	mainWindow = createMainWindow(bounds);
 	registerWindowHandlers(mainWindow);
 	floating = registerFloatingCamera();
+	remote = registerRemoteAccess();
 
 	mainWindow.on("close", () => {
 		if (!mainWindow) return;
@@ -123,6 +127,7 @@ async function shutdown(): Promise<void> {
 	quitting = true;
 	floating?.dispose();
 	lock();
+	await remote?.dispose();
 	await stopCameraOperations();
 	await go2rtcService.stop();
 }

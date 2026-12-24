@@ -40,6 +40,10 @@ export const updateFloatingInputSchema = z
 	})
 	.partial();
 
+export const updateRemoteInputSchema = z
+	.object({ enabled: z.boolean(), cameraIds: z.array(z.string().max(1024)).max(1000) })
+	.partial();
+
 export const cameraInputSchema = z
 	.object({
 		name: z.string().min(1),

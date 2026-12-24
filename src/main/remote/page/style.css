@@ -1,0 +1,24 @@
+* { box-sizing: border-box; margin: 0; }
+html, body, main { height: 100%; }
+body { background: #050506; color: #f4f4f5; font: 16px/1.4 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.message { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+.message h1 { font-size: 22px; }
+.message p { max-width: 34em; color: #a1a1aa; }
+.message input { width: 11em; padding: 12px; border: 1px solid #52525b; border-radius: 12px; background: #18181b; text-align: center; font: 22px monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+.primary { padding: 12px 24px; border: 0; border-radius: 99px; background: #fff; color: #09090b; font-weight: 600; }
+.error { color: #fca5a5 !important; }
+.grid { min-height: 100%; display: grid; gap: 4px; padding: 4px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-content: center; }
+.camera { position: relative; overflow: hidden; background: #000; border: 0; padding: 0; width: 100%; aspect-ratio: 16 / 9; display: block; text-align: left; }
+.single { height: 100%; }
+.single .camera { height: 100%; aspect-ratio: auto; }
+.camera video { width: 100%; height: 100%; object-fit: contain; }
+.name { position: absolute; left: 12px; bottom: 10px; font-weight: 600; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.single .name { left: 16px; bottom: max(20px, env(safe-area-inset-bottom)); }
+.status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: #d4d4d8; pointer-events: none; }
+.controls { position: absolute; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+.controls button, .back { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid #ffffff40; border-radius: 99px; background: #000000a0; }
+.back { position: absolute; left: 12px; top: max(12px, env(safe-area-inset-top)); }

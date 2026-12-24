@@ -52,6 +52,13 @@ const api: MyLocalCamApi = {
 		adjust: (on) => ipcRenderer.invoke(IPC_CHANNELS.floatingAdjust, on),
 	},
 
+	remote: {
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.remoteState),
+		update: (input) => ipcRenderer.invoke(IPC_CHANNELS.remoteUpdate, input),
+		pair: () => ipcRenderer.invoke(IPC_CHANNELS.remotePair),
+		revoke: (deviceId) => ipcRenderer.invoke(IPC_CHANNELS.remoteRevoke, deviceId),
+	},
+
 	session: {
 		state: () => ipcRenderer.invoke("session:state"),
 		report: (players) => ipcRenderer.invoke("session:report", players),

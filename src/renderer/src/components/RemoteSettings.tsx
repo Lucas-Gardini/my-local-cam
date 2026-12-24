@@ -1,0 +1,210 @@
+import type { CameraViewModel } from "@shared/camera.types";
+import type { RemoteState } from "@shared/remote.types";
+import qrcode from "qrcode-generator";
+import { useEffect, useState } from "react";
+import { useRemote } from "../stores/remoteStore";
+import { Toggle } from "./Toggle";
+
+function QrCode({ text }: { text: string }) {
+	const qr = qrcode(0, "M");
+	qr.addData(text);
+	qr.make();
+	const size = qr.getModuleCount();
+	let path = "";
+	for (let y = 0; y < size; y++)
+		for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
+	// Fixed colours: readers need dark on light in both themes.
+	return (
+		<svg
+			role="img"
+			aria-label="QR code para conectar um aparelho"
+			viewBox={`-3 -3 ${size + 6} ${size + 6}`}
+			className="h-44 w-44 shrink-0 rounded-xl"
+			style={{ background: "#fff" }}
+			shapeRendering="crispEdges"
+		>
+			<path d={path} fill="#000" />
+		</svg>
+	);
+}
+
+function lastUse(time: number) {
+	const days = Math.floor((Date.now() - time) / 86_400_000);
+	return days < 1 ? "Usado hoje" : `Usado há ${days} ${days === 1 ? "dia" : "dias"}`;
+}
+
+function Pairing({ remote, address }: { remote: RemoteState; address: string }) {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, []);
+	const { pairing } = remote;
+	if (!pairing || pairing.expiresAt <= now) return null;
+	const url = `http://${address}:${remote.port}`;
+	const left = Math.min(300, Math.ceil((pairing.expiresAt - now) / 1000));
+	return (
+		<div className="flex flex-wrap items-center gap-5">
+			<QrCode text={`${url}/#${pairing.code}`} />
+			<div className="min-w-0 flex-1 text-xs leading-relaxed text-zinc-400">
+				<p>Leia com a câmera do celular. Na TV ou em outro computador, abra o endereço e digite o código:</p>
+				<p className="mt-2 select-text font-mono text-sm text-zinc-100">{url}</p>
+				<p className="mt-1 select-text font-mono text-xl font-semibold tracking-widest text-zinc-100">
+					{pairing.code.slice(0, 4)}-{pairing.code.slice(4)}
+				</p>
+				<p className="mt-2 tabular-nums">
+					Vale para um aparelho, por mais {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}.
+				</p>
+			</div>
+		</div>
+	);
+}
+
+export function RemoteSettings() {
+	const remote = useRemote();
+	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
+	const [chosen, setChosen] = useState("");
+	const [error, setError] = useState("");
+	useEffect(() => {
+		void window.myLocalCam.cameras.list().then((list) => setCameras(list.filter((c) => c.enabled)));
+	}, []);
+	if (!remote) return null;
+
+	async function run(action: () => Promise<unknown>) {
+		setError("");
+		try {
+			await action();
+		} catch {
+			setError("Não foi possível concluir. Tente novamente.");
+		}
+	}
+	const api = window.myLocalCam.remote;
+	const address = remote.addresses.some((a) => a.address === chosen) ? chosen : remote.addresses[0]?.address;
+
+	return (
+		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+			<div>
+				<h2 className="text-sm font-semibold text-zinc-100">Acesso por outros aparelhos</h2>
+				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					Veja as câmeras no navegador do celular, da TV ou de outro computador. Só para assistir: ninguém
+					altera nada de fora.
+				</p>
+			</div>
+			<div className="flex flex-col gap-5">
+				<div className="flex items-center justify-between gap-4">
+					<div>
+						<div className="text-sm font-medium text-zinc-100">Permitir acesso</div>
+						<p className="mt-0.5 text-xs text-zinc-500">
+							Funciona na rede de casa, com o MyLocalCam aberto e desbloqueado. Se o sistema perguntar,
+							permita só em redes privadas.
+						</p>
+					</div>
+					<Toggle
+						checked={remote.enabled}
+						label="Permitir acesso por outros aparelhos"
+						onChange={(enabled) => void run(() => api.update({ enabled }))}
+					/>
+				</div>
+
+				{remote.enabled && remote.error && (
+					<p role="alert" className="text-xs text-red-400">
+						Não foi possível abrir o acesso. Desligue e ligue novamente, ou reinicie o app.
+					</p>
+				)}
+				{remote.enabled && remote.port !== null && !address && (
+					<p className="text-xs text-zinc-400">Conecte o computador à rede de casa para usar o acesso.</p>
+				)}
+
+				{remote.enabled && remote.port !== null && address && (
+					<>
+						<fieldset>
+							<legend className="text-sm font-medium text-zinc-100">Câmeras liberadas</legend>
+							<div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
+								{cameras.map((camera) => (
+									<label key={camera.id} className="inline-flex cursor-pointer items-center gap-2">
+										<input
+											type="checkbox"
+											checked={remote.cameraIds.includes(camera.id)}
+											onChange={(event) =>
+												void run(() =>
+													api.update({
+														cameraIds: event.target.checked
+															? [...remote.cameraIds, camera.id]
+															: remote.cameraIds.filter((id) => id !== camera.id),
+													}),
+												)
+											}
+										/>
+										{camera.name}
+									</label>
+								))}
+								{!cameras.length && <span className="text-zinc-500">Nenhuma câmera cadastrada.</span>}
+							</div>
+						</fieldset>
+
+						<div className="flex items-center justify-between gap-4">
+							<div>
+								<div className="text-sm font-medium text-zinc-100">Conectar um aparelho</div>
+								<p className="mt-0.5 text-xs text-zinc-500">
+									O acesso vence após 30 dias sem uso. Cada uso renova o prazo.
+								</p>
+							</div>
+							<button type="button" className="settings-secondary shrink-0" onClick={() => void run(api.pair)}>
+								{remote.pairing ? "Gerar outro código" : "Gerar código"}
+							</button>
+						</div>
+						{remote.addresses.length > 1 && (
+							<label className="flex items-center justify-between gap-4 text-xs text-zinc-400">
+								Rede usada no código
+								<select
+									className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+									value={address}
+									onChange={(event) => setChosen(event.target.value)}
+								>
+									{remote.addresses.map((entry) => (
+										<option key={entry.address} value={entry.address}>
+											{entry.name} ({entry.address})
+										</option>
+									))}
+								</select>
+							</label>
+						)}
+						<Pairing remote={remote} address={address} />
+
+						{remote.devices.length > 0 && (
+							<ul aria-label="Aparelhos com acesso" className="divide-y divide-zinc-800 border-y border-zinc-800">
+								{remote.devices.map((device) => (
+									<li key={device.id} className="flex items-center justify-between gap-4 py-2.5">
+										<div>
+											<div className="text-sm text-zinc-100">{device.name}</div>
+											<p className="text-xs text-zinc-500">
+												{device.watching ? "Assistindo agora" : lastUse(device.lastSeen)}
+											</p>
+										</div>
+										<button
+											type="button"
+											aria-label={`Remover o acesso de ${device.name}`}
+											className="settings-secondary shrink-0"
+											onClick={() => void run(() => api.revoke(device.id))}
+										>
+											Remover
+										</button>
+									</li>
+								))}
+							</ul>
+						)}
+						<p className="text-xs leading-relaxed text-zinc-500">
+							Na rede de casa, a transmissão não é criptografada. Não libere o acesso em redes públicas nem
+							abra portas no roteador.
+						</p>
+					</>
+				)}
+				{error && (
+					<p role="alert" className="text-xs text-red-400">
+						{error}
+					</p>
+				)}
+			</div>
+		</section>
+	);
+}

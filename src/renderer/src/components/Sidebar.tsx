@@ -1,5 +1,5 @@
 import logo from "../assets/logo.png";
-import { Cctv, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { Cctv, Eye, LayoutGrid, SlidersHorizontal } from "lucide-react";
 
 export type AppPage = "viewer" | "cameras" | "editor" | "settings";
 
@@ -9,9 +9,18 @@ interface SidebarProps {
 	onlineCount: number;
 	totalCount: number;
 	onNavigate: (page: AppPage) => void;
+	/** Other devices watching through the remote access. */
+	remoteWatchers: number;
 }
 
-export function Sidebar({ activePage, auxiliary, onlineCount, totalCount, onNavigate }: SidebarProps) {
+export function Sidebar({
+	activePage,
+	auxiliary,
+	onlineCount,
+	totalCount,
+	onNavigate,
+	remoteWatchers,
+}: SidebarProps) {
 	const viewerActive = activePage === "viewer" || activePage === "editor";
 	const barCount = Math.min(Math.max(totalCount, 0), 8);
 
@@ -96,8 +105,19 @@ export function Sidebar({ activePage, auxiliary, onlineCount, totalCount, onNavi
 				)}
 			</nav>
 
+			{remoteWatchers > 0 && (
+				<div
+					role="status"
+					title="Outros aparelhos assistindo agora"
+					className="mt-auto flex w-full flex-col items-center gap-1 px-1 text-center text-[10px] leading-tight text-zinc-100"
+				>
+					<Eye className="h-4 w-4" aria-hidden />
+					{remoteWatchers === 1 ? "1 aparelho assistindo" : `${remoteWatchers} aparelhos assistindo`}
+				</div>
+			)}
+
 			<div
-				className="mt-auto flex flex-col items-center gap-1.5 pt-4"
+				className={`${remoteWatchers > 0 ? "" : "mt-auto"} flex flex-col items-center gap-1.5 pt-4`}
 				title={`${onlineCount} de ${totalCount} câmera(s) ao vivo`}
 			>
 				{barCount > 0 && (
