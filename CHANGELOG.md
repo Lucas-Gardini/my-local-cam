@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.15.1 — 2026-12-24
+
+- Preparação interna para Linux: o caminho do go2rtc e o encerramento forçado são escolhidos por sistema. Nada muda no Windows, e ainda não há versão para Linux.
+
 ## 0.15.0 — 2026-12-24
 
 - Câmera flutuante: uma câmera no canto da tela, por cima do jogo ou programa em uso, sem tirar o foco dele. Os cliques passam direto. Vem desligada e é ativada em Ajustes.

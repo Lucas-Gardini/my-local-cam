@@ -12,7 +12,8 @@ import {
 	GO2RTC_HOST,
 	GO2RTC_PORT,
 } from "./go2rtcConfig";
-import { forceKillWindows } from "./processUtils";
+import { go2rtcExecutablePath } from "./go2rtcPath";
+import { forceKill } from "./processUtils";
 
 const RETRY_DELAYS = [1000, 2000, 4000, 8000, 16000];
 const PENDING = "Algumas transmissões estão pendentes. Tente sincronizar novamente.";
@@ -57,11 +58,7 @@ function probeFailure(detail: string): ProbeResult {
 	};
 }
 
-function go2rtcExecutablePath(): string {
-	return app.isPackaged
-		? join(process.resourcesPath, "go2rtc", "go2rtc.exe")
-		: join(process.cwd(), "resources", "go2rtc", "go2rtc.exe");
-}
+const resourcesPath = () => (app.isPackaged ? process.resourcesPath : join(process.cwd(), "resources"));
 export function go2rtcBaseUrl(): string {
 	return `http://${GO2RTC_HOST}:${GO2RTC_PORT}`;
 }
@@ -176,7 +173,7 @@ class Go2rtcService {
 			await deleteLegacyGo2rtcConfig();
 			await checkPort();
 			this.controller.signal.throwIfAborted();
-			const child = spawn(go2rtcExecutablePath(), buildGo2rtcLaunchArguments(), {
+			const child = spawn(go2rtcExecutablePath(resourcesPath()), buildGo2rtcLaunchArguments(), {
 				windowsHide: true,
 				stdio: "ignore",
 			});
@@ -344,7 +341,7 @@ class Go2rtcService {
 		if (!child || child.exitCode !== null || child.signalCode || !child.pid) return;
 		await new Promise<void>((resolve) => {
 			const timeout = setTimeout(() => {
-				if (child.pid) forceKillWindows(child.pid);
+				if (child.pid) forceKill(child.pid);
 				resolve();
 			}, 3000);
 			child.once("exit", () => {
