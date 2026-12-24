@@ -6,6 +6,7 @@ import { deleteLegacyGo2rtcConfig } from "./bridge/go2rtcConfig";
 import { go2rtcService } from "./bridge/go2rtcService";
 import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRepository";
 import { createMainWindow } from "./createWindow";
+import { gpuMonitor } from "./gpuMonitor";
 import { registerFloatingCamera } from "./floating";
 import type { FloatingCamera } from "./floating/floatingCamera";
 import { shouldLockIdle } from "./idleLock";
@@ -104,6 +105,11 @@ async function bootstrap(): Promise<void> {
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
 
+	gpuMonitor.start(
+		() => applicationStore.getSettings().adaptive === "auto",
+		() => notify("preferences"),
+	);
+
 	mainWindow.on("close", () => {
 		if (!mainWindow) return;
 		const { x, y, width, height } = mainWindow.getBounds();
@@ -125,6 +131,7 @@ async function bootstrap(): Promise<void> {
 async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
+	gpuMonitor.stop();
 	floating?.dispose();
 	lock();
 	await remote?.dispose();

@@ -19,6 +19,8 @@ import type { AppPage } from "./Sidebar";
 interface TopBarProps {
 	tools?: React.ReactNode;
 	auxiliary?: boolean;
+	/** The grid went to SD by itself, so the change doesn't look like a camera problem. */
+	lightened?: boolean;
 	activePage: AppPage;
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
@@ -98,6 +100,7 @@ const presets: Array<{ id: LayoutPreset; label: string; Icon: typeof PanelLeft }
 export function TopBar({
 	tools,
 	auxiliary,
+	lightened,
 	activePage,
 	layouts,
 	selectedLayoutId,
@@ -164,6 +167,15 @@ export function TopBar({
 			</div>
 
 			<div className="no-drag flex items-center gap-2">
+				{lightened && (
+					<span
+						role="status"
+						title="Outro programa está usando muito a placa de vídeo. A qualidade volta sozinha depois."
+						className="whitespace-nowrap rounded-full border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-400"
+					>
+						SD automático
+					</span>
+				)}
 				<LiveClock />
 				{tools}
 				<button

@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.19.0 — 2026-12-24
+
+- Qualidade adaptativa automática, no Windows: a grade passa para SD enquanto outro programa, como um jogo, usa muito a placa de vídeo, e volta sozinha cerca de 1 minuto depois. Um aviso no topo mostra quando está ativa.
+- A opção em Ajustes agora tem três escolhas: Desligada, Automática e Sempre. Quem já usava ligada fica em Sempre, e o padrão continua desligada.
+
 ## 0.18.0 — 2026-12-24
 
 - A página para outros aparelhos pode ser adicionada à tela de início. No iPhone, ela abre em tela própria, com o ícone do MyLocalCam.

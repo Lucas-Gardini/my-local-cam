@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { Download, Upload } from "lucide-react";
-import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
+import type { AdaptiveMode, AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
 import { Toggle } from "./Toggle";
+
+const adaptiveModes: { value: AdaptiveMode; label: string }[] = [
+	{ value: false, label: "Desligada" },
+	{ value: "auto", label: "Automática" },
+	{ value: true, label: "Sempre" },
+];
 
 export function DataSettings({
 	preferences: p,
@@ -10,6 +16,8 @@ export function DataSettings({
 	preferences: AppPreferences;
 	update: (input: UpdatePreferencesInput) => Promise<void>;
 }) {
+	// A backup from Windows can bring "auto" to a system that can't read the GPU, where it does nothing.
+	const adaptive = p.adaptive === "auto" && !p.gpuReadable ? false : (p.adaptive ?? false);
 	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
@@ -110,14 +118,34 @@ export function DataSettings({
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Qualidade adaptativa</div>
 							<p className="mt-0.5 text-xs text-zinc-500">
-								SD na grade e HD ao ampliar uma câmera.
+								{adaptive === "auto"
+									? "SD na grade só enquanto outro programa, como um jogo, usar muito a placa de vídeo. Depois volta sozinha."
+									: "SD na grade e HD ao ampliar uma câmera."}
 							</p>
 						</div>
-						<Toggle
-							checked={!!p.adaptive}
-							label="Qualidade adaptativa"
-							onChange={(checked) => void update({ adaptive: checked })}
-						/>
+						<div
+							role="group"
+							aria-label="Qualidade adaptativa"
+							className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-0.5"
+						>
+							{adaptiveModes
+								.filter(({ value }) => value !== "auto" || p.gpuReadable)
+								.map(({ value, label }) => (
+									<button
+										key={label}
+										type="button"
+										aria-pressed={adaptive === value}
+										onClick={() => void update({ adaptive: value })}
+										className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+											adaptive === value
+												? "bg-white text-zinc-950"
+												: "text-zinc-400 hover:text-zinc-100"
+										}`}
+									>
+										{label}
+									</button>
+								))}
+						</div>
 					</div>
 				</div>
 			</section>

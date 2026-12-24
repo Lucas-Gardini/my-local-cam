@@ -1,4 +1,4 @@
-import type { CameraQuality } from "@shared/settings.types";
+import type { AppPreferences, CameraQuality } from "@shared/settings.types";
 import { createOutage, type Outage } from "./outage";
 
 export type PlayerState = {
@@ -144,6 +144,14 @@ export function startPlayer(
 			outage.pause();
 		},
 	};
+}
+
+/** In "auto", SD by default already is the light setting; adapting would raise the expanded camera to HD. */
+export function adaptiveNow(
+	p: Pick<AppPreferences, "adaptive" | "gpuBusy" | "defaultQuality"> | null,
+): boolean {
+	if (p?.adaptive === "auto") return p.gpuBusy && p.defaultQuality === "high";
+	return !!p?.adaptive;
 }
 
 export function chooseQuality(

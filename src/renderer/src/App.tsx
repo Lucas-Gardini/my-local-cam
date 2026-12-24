@@ -8,7 +8,7 @@ import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
 import { applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
 import type { SessionState } from "@shared/ipc.types";
-import type { PlayerState } from "./lib/player";
+import { adaptiveNow, type PlayerState } from "./lib/player";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -133,6 +133,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const onlineCount = camerasState.cameras.filter(
 		(camera) => cameraStatuses[camera.id]?.status === "online",
 	).length;
+	const adaptive = adaptiveNow(settingsState.preferences);
 	const activePreset = layoutsState.selected
 		? detectLayoutPreset(layoutsState.selected.tiles, layoutsState.selected.columns)
 		: null;
@@ -167,6 +168,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 				<TopBar
 					auxiliary={auxiliary}
 					activePage={page}
+					lightened={page === "viewer" && adaptive && settingsState.preferences?.adaptive === "auto"}
 					tools={
 						<ViewerTools
 							layouts={layoutsState.layouts}
@@ -198,7 +200,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 				<main className="min-h-0 flex-1 overflow-y-auto bg-[#050506]">
 					{page === "viewer" && layoutsState.selected && (
 						<ViewerPage
-							adaptive={settingsState.preferences?.adaptive}
+							adaptive={adaptive}
 							onExpandedChange={setExpanded}
 							layout={layoutsState.selected}
 							cameras={camerasState.cameras}

@@ -19,7 +19,7 @@ export const cameraQualitySchema = z.enum(["high", "low"]);
 export const cameraFitModeSchema = z.enum(["cover", "contain"]);
 
 const visualPreferences = z.object({
-	adaptive: z.boolean().optional(),
+	adaptive: z.union([z.boolean(), z.literal("auto")]).optional(),
 	theme: z.enum(["dark", "light"]).optional(),
 	defaultQuality: cameraQualitySchema.optional(),
 });

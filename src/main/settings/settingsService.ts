@@ -1,5 +1,6 @@
 import { app } from "electron";
 import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
+import { gpuMonitor } from "../gpuMonitor";
 import { applicationStore } from "../storage/applicationStore";
 import { setLinuxAutostart } from "./linuxAutostart";
 import { hashPassword, verifyPassword } from "./passwordService";
@@ -13,6 +14,8 @@ function toPreferences(): AppPreferences {
 		idleMinutes: settings.idleMinutes ?? 0,
 		defaultQuality: settings.defaultQuality,
 		hasUnlockPassword: settings.unlockPasswordHash !== null,
+		gpuReadable: gpuMonitor.readable(),
+		gpuBusy: gpuMonitor.busy(),
 	};
 }
 
