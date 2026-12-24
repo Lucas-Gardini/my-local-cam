@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Camera } from "@shared/camera.types";
 import {
 	createCamera,
+	importCameras,
 	updateCamera,
 	testCameraInput,
 	removeCamera,
@@ -172,5 +173,21 @@ it("reports committed media-pending creation and retries without duplicate", asy
 	const result = await handlers.get("cameras:create")({}, input);
 	expect(result).toMatchObject({ state: "pending", id: cameras[0].id });
 	expect(await handlers.get("cameras:sync")({})).toBe(true);
+	expect(cameras).toHaveLength(1);
+});
+
+it("indica a posição de cada câmera que falhou na importação", async () => {
+	const item = {
+		name: "Porta",
+		username: "",
+		password: "",
+		low_quality_url: "rtsp://cam/sd",
+		high_quality_url: "rtsp://cam/hd",
+	};
+	const result = await importCameras([
+		{ ...item, xaddrs: "http://cam" },
+		{ ...item, xaddrs: "xm://", low_quality_url: "", high_quality_url: "" },
+	]);
+	expect(result).toMatchObject({ imported: 1, skipped: 1, errors: [{ index: 1, name: "Porta" }] });
 	expect(cameras).toHaveLength(1);
 });

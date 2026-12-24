@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.11.0 — 2026-12-24
+
+- A importação em lote aceita um arquivo `.json`, escolhido ou arrastado, além do JSON colado.
+- Mensagens claras para arquivo vazio, inválido ou grande demais, e orientação quando é um backup.
+- Se parte das câmeras falhar, só elas ficam na tela para tentar de novo, sem duplicar as demais.
+
 ## 0.10.1 — 2026-12-24
 
 - Tela Câmeras: cabeçalho em uma linha, contagem "2 de 4 no ar" e lista visível ao rolar.

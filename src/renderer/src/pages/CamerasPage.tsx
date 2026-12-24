@@ -7,10 +7,10 @@ import {
 	RefreshCw,
 	Trash2,
 	Upload,
-	X,
 } from "lucide-react";
 import type { CameraInput, CameraMutation } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
+import { ImportCameras } from "../components/ImportCameras";
 import type { PlayerState } from "../lib/player";
 import type { useCameras } from "../stores/cameraStore";
 
@@ -42,9 +42,7 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 		message: string;
 	} | null>(null);
 
-	const [importText, setImportText] = useState("");
 	const [importOpen, setImportOpen] = useState(false);
-	const [importMessage, setImportMessage] = useState<string | null>(null);
 
 	const [pending, setPending] = useState(false);
 	const [discovering, setDiscovering] = useState(false);
@@ -88,7 +86,6 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 	}
 
 	const [warning, setWarning] = useState("");
-	const [importing, setImporting] = useState(false);
 	const isXmEye = isXmAddress(form.xaddrs);
 	let xmAddress: { host: string; port: number; channel: number } | null = null;
 	let xmError: string | null = null;
@@ -200,28 +197,6 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 		}
 	}
 
-	async function handleImport() {
-		setImportMessage(null);
-		setImporting(true);
-		try {
-			const result = await window.myLocalCam.cameras.importJson(importText);
-			const errorsSuffix =
-				result.errors.length > 0
-					? ` Erros: ${result.errors.map((error) => `${error.name}: ${error.message}`).join("; ")}`
-					: "";
-			setImportMessage(
-				`${result.imported} câmera(s) importada(s), ${result.skipped} ignorada(s).${errorsSuffix}`,
-			);
-			if (result.imported) setPending(Boolean(result.pending));
-			setImportText("");
-			await refresh();
-		} catch (error) {
-			setImportMessage(error instanceof Error ? error.message : String(error));
-		} finally {
-			setImporting(false);
-		}
-	}
-
 	const onlineCount = cameras.filter((c) => cameraStatuses[c.id]?.status === "online").length;
 	const editingCamera = cameras.find((c) => c.id === editingId) ?? null;
 	const editingOnline = editingId ? cameraStatuses[editingId]?.status === "online" : false;
@@ -285,41 +260,13 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 			)}
 
 			{importOpen && (
-				<section className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-5">
-					<div className="mb-3 flex items-center justify-between">
-						<div>
-							<div className="eyebrow">Importação em lote</div>
-							<h2 className="mt-0.5 text-sm font-semibold text-zinc-100">
-								Importar JSON de câmeras
-							</h2>
-						</div>
-						<button
-							type="button"
-							onClick={() => setImportOpen(false)}
-							className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100"
-						>
-							<X className="h-4 w-4" />
-						</button>
-					</div>
-					<textarea
-						value={importText}
-						onChange={(event) => setImportText(event.target.value)}
-						rows={6}
-						placeholder="Cole aqui o array JSON de câmeras…"
-						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
-					/>
-					<div className="mt-3 flex items-center gap-3">
-						<button
-							type="button"
-							onClick={() => void handleImport()}
-							disabled={importing || !importText.trim()}
-							className="settings-primary"
-						>
-							{importing ? "Importando…" : "Importar"}
-						</button>
-						{importMessage && <p className="text-xs text-zinc-400">{importMessage}</p>}
-					</div>
-				</section>
+				<ImportCameras
+					onClose={() => setImportOpen(false)}
+					onImported={async (result) => {
+						if (result.imported) setPending(Boolean(result.pending));
+						await refresh();
+					}}
+				/>
 			)}
 
 			<div className="grid gap-6 lg:grid-cols-[280px_1fr]">

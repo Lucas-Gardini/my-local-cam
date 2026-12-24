@@ -93,7 +93,7 @@ export interface ImportResult {
 	pending?: boolean;
 	imported: number;
 	skipped: number;
-	errors: Array<{ name: string; message: string }>;
+	errors: Array<{ index: number; name: string; message: string }>;
 }
 
 export type CameraMutation =

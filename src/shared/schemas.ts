@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// Also bundled in the renderer, whose CSP forbids the eval that Zod uses as a shortcut.
+z.config({ jitless: true });
+
 export const importedCameraSchema = z.object({
 	name: z.string().min(1),
 	xaddrs: z.string().min(1),

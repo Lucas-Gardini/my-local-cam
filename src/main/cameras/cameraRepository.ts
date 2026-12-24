@@ -129,7 +129,7 @@ export async function importCameras(imported: ImportedCamera[]): Promise<ImportR
 	const result: ImportResult = { imported: 0, skipped: 0, errors: [] };
 	const added: Camera[] = [];
 
-	for (const camera of imported) {
+	for (const [index, camera] of imported.entries()) {
 		checkEpoch(start);
 		try {
 			const timestamp = nowIso();
@@ -154,6 +154,7 @@ export async function importCameras(imported: ImportedCamera[]): Promise<ImportR
 		} catch (error) {
 			result.skipped += 1;
 			result.errors.push({
+				index,
 				name: camera.name,
 				message: cameraErrorMessage(error),
 			});
