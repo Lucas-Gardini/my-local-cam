@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import type { Access } from "./access";
 import { isPrivateAddress } from "./address";
+import { createHeaderRepair } from "./videoHeader";
 
 const COOKIE = "mlc";
 const MAX_WATCHERS = 4;
@@ -197,10 +198,11 @@ export function createRemoteServer(deps: Dependencies) {
 		upstream.on("open", () => {
 			for (const text of waiting) upstream.send(text);
 		});
+		const repair = createHeaderRepair();
 		upstream.on("message", (data, binary) => {
 			// A device that can't keep up would pile the video up in memory.
 			if (client.bufferedAmount > MAX_BACKLOG) stream.close();
-			else client.send(data, { binary });
+			else for (const part of repair(binary ? (data as Buffer) : String(data))) client.send(part);
 		});
 		for (const socket of [client, upstream]) {
 			socket.on("close", stream.close);

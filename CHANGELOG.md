@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.17.1 — 2026-12-24
+
+- Acesso por outros aparelhos: câmeras que anunciam um formato de vídeo diferente do que transmitem não ficam mais em "Reconectando" no iPhone.
+
 ## 0.17.0 — 2026-12-24
 
 - Acesso por outros aparelhos: veja as câmeras no navegador do celular, da TV ou de outro computador da casa. Vem desligado e só permite assistir.

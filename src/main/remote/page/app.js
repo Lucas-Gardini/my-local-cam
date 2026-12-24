@@ -18,10 +18,21 @@ class RemoteCamera extends VideoRTC {
 		super.oninit();
 		this.video.controls = false;
 		this.video.muted = true;
-		this.video.addEventListener("playing", () => this.report(""));
+		this.failures = 0;
+		this.video.addEventListener("playing", () => {
+			this.failures = 0;
+			this.report("");
+		});
+		// Runs along with the reconnection of VideoRTC. Repeated failures are the video, not the network.
+		this.video.addEventListener("error", () => {
+			this.failures++;
+			this.report("Reconectando…");
+		});
 	}
 	report(text) {
-		if (this.status) this.status.textContent = text;
+		const refused = text && this.failures > 2;
+		if (this.status)
+			this.status.textContent = refused ? "Este aparelho não conseguiu abrir o vídeo desta câmera." : text;
 	}
 	onopen() {
 		const modes = super.onopen();
