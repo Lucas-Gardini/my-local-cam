@@ -118,6 +118,8 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 - Cada código vale para um aparelho e vence em 5 minutos. O acesso vence após 30 dias sem uso, e cada uso renova o prazo. **Remover** corta o acesso na hora.
 - Abre em SD, com opção de HD e som. Até 4 aparelhos assistem ao mesmo tempo.
 - Com o app bloqueado, ninguém vê as câmeras. Enquanto alguém assiste, o bloqueio por inatividade fica suspenso.
+- **Ícone na tela de início:** no iPhone, abra a página no Safari e use **Compartilhar → Adicionar à Tela de Início**. Ela abre em tela própria, como um app. Se pedir um código, gere outro no computador. No Android, o menu do Chrome cria um atalho.
+- O ícone guarda o endereço do computador. Se ele mudar, adicione de novo ou reserve um IP fixo para o computador no roteador.
 - Com o computador desligado ou suspenso, não há transmissão.
 - Câmeras em H.265 podem não abrir em alguns navegadores.
 - **Fora de casa**, instale uma VPN pessoal, como o Tailscale, no computador e no aparelho. Escolha o endereço dela em **Rede usada no código**. Não abra portas no roteador.

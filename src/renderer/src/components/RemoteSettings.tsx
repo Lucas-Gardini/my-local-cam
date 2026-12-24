@@ -194,6 +194,10 @@ export function RemoteSettings() {
 							</ul>
 						)}
 						<p className="text-xs leading-relaxed text-zinc-500">
+							Para ter um ícone no iPhone, abra a página no Safari e use Compartilhar → Adicionar à Tela de
+							Início. No Android, use o menu do Chrome → Adicionar à tela inicial.
+						</p>
+						<p className="text-xs leading-relaxed text-zinc-500">
 							Na rede de casa, a transmissão não é criptografada. Não libere o acesso em redes públicas nem
 							abra portas no roteador.
 						</p>

@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.18.0 — 2026-12-24
+
+- A página para outros aparelhos pode ser adicionada à tela de início. No iPhone, ela abre em tela própria, com o ícone do MyLocalCam.
+
 ## 0.17.1 — 2026-12-24
 
 - Acesso por outros aparelhos: câmeras que anunciam um formato de vídeo diferente do que transmitem não ficam mais em "Reconectando" no iPhone.

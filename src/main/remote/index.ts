@@ -2,7 +2,6 @@ import type { RemoteState } from "@shared/remote.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { updateRemoteInputSchema } from "@shared/schemas";
 import { z } from "zod";
-import videoClient from "../../renderer/src/lib/video-rtc.js?raw";
 import { go2rtcBaseUrl } from "../bridge/go2rtcService";
 import { listCameras, toViewModel } from "../cameras/cameraRepository";
 import { guarded, isLocked } from "../ipc/guard";
@@ -10,19 +9,10 @@ import { notify } from "../ipc/windowHandlers";
 import { applicationStore } from "../storage/applicationStore";
 import { createAccess } from "./access";
 import { localAddresses } from "./address";
-import app from "./page/app.js?raw";
-import page from "./page/index.html?raw";
-import style from "./page/style.css?raw";
+import { pageAssets } from "./assets";
 import { createRemoteServer, type RemoteServer } from "./server";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
-const script = "text/javascript; charset=utf-8";
-const assets = {
-	"/": { type: "text/html; charset=utf-8", body: page },
-	"/app.js": { type: script, body: app },
-	"/video-rtc.js": { type: script, body: videoClient },
-	"/style.css": { type: "text/css; charset=utf-8", body: style },
-};
 
 /** Opt-in, view-only access for phones, TVs and other computers. go2rtc itself stays on loopback. */
 export function registerRemoteAccess() {
@@ -73,7 +63,7 @@ export function registerRemoteAccess() {
 				isLocked,
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
-				assets,
+				assets: pageAssets,
 			});
 			try {
 				port = await next.listen(PORTS);
