@@ -4,6 +4,7 @@ import { z } from "zod";
 import pidusage from "pidusage";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { guarded, isLocked } from "./guard";
+import { summarizeMemory } from "../appMetrics";
 import { createMainWindow } from "../createWindow";
 import { go2rtcService } from "../bridge/go2rtcService";
 
@@ -39,7 +40,7 @@ export function registerWindowHandlers(main: BrowserWindow) {
 		return {
 			uptime: Math.floor(process.uptime()),
 			appCpu: metrics.reduce((s, p) => s + p.cpu.percentCPUUsage, 0),
-			appMemory: metrics.reduce((s, p) => s + p.memory.workingSetSize * 1024, 0),
+			appMemory: summarizeMemory(metrics),
 			bridgeCpu: bridge?.cpu ?? null,
 			bridgeMemory: bridge?.memory ?? null,
 		};

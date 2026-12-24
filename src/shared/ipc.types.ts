@@ -32,6 +32,15 @@ export interface SettingsImportResult {
 	message?: string;
 }
 
+/** Bytes owned by the app's processes, without the memory they share. */
+export interface AppMemory {
+	total: number;
+	interface: number;
+	video: number;
+	main: number;
+	other: number;
+}
+
 export interface MyLocalCamApi {
 	cameras: {
 		list(): Promise<CameraViewModel[]>;
@@ -83,7 +92,7 @@ export interface MyLocalCamApi {
 		metrics(): Promise<{
 			uptime: number;
 			appCpu: number;
-			appMemory: number;
+			appMemory: AppMemory;
 			bridgeCpu: number | null;
 			bridgeMemory: number | null;
 		}>;

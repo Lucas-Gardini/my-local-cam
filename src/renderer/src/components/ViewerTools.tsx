@@ -16,8 +16,10 @@ const labels: Record<PlayerState["status"], string> = {
 function usage(cpu: number | null, bytes: number | null) {
 	return cpu === null || bytes === null
 		? "Indisponível"
-		: `${cpu.toFixed(1)}% CPU · ${Math.round(bytes / 1048576)} MB`;
+		: `${cpu.toFixed(1)}% CPU · ${megabytes(bytes)}`;
 }
+
+const megabytes = (bytes: number) => `${Math.round(bytes / 1048576)} MB`;
 
 export function ViewerTools({
 	layouts,
@@ -137,10 +139,27 @@ export function ViewerTools({
 					<div className="flex justify-between gap-2 text-zinc-300">
 						<span className="text-zinc-500">Aplicativo</span>
 						<span>
-							{metrics ? usage(metrics.appCpu, metrics.appMemory) : "…"} ·{" "}
+							{metrics ? usage(metrics.appCpu, metrics.appMemory.total) : "…"} ·{" "}
 							{metrics ? Math.floor(metrics.uptime / 60) : 0} min
 						</span>
 					</div>
+					{metrics && (
+						<div className="grid grid-cols-4 gap-2 pb-1 text-zinc-400">
+							{(
+								[
+									["Vídeo/GPU", metrics.appMemory.video],
+									["Interface", metrics.appMemory.interface],
+									["Principal", metrics.appMemory.main],
+									["Outros", metrics.appMemory.other],
+								] as const
+							).map(([label, bytes]) => (
+								<span key={label}>
+									<span className="block text-zinc-500">{label}</span>
+									{megabytes(bytes)}
+								</span>
+							))}
+						</div>
+					)}
 					<div className="flex justify-between gap-2 text-zinc-300">
 						<span className="text-zinc-500">go2rtc</span>
 						<span>

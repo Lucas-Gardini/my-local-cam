@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.14.0 — 2026-12-24
+
+- O diagnóstico não conta mais várias vezes a memória compartilhada entre os processos do app.
+- O consumo aparece separado em Vídeo/GPU, Interface, Principal e Outros. O relatório salvo também traz essa divisão.
+
 ## 0.13.1 — 2026-12-24
 
 - O ponto de status volta para o lado do texto "Ao vivo" e sai do nome da câmera.
