@@ -60,23 +60,56 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  linux:
+    name: Pacotes Linux
+    needs: [version, checks]
+    if: needs.version.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y rpm
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-build
+          path: out/
+      - name: Gerar AppImage, deb e rpm
+        run: npx electron-builder --linux --x64 --arm64 --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
   release:
     name: Publicar release
-    needs: [version, installer]
+    needs: [version, installer, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: installer
+          pattern: "{installer,linux-packages}"
+          merge-multiple: true
       - name: Criar release no GitHub
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" "MyLocalCam-Setup-$VERSION.exe" \
+          gh release create "v$VERSION" MyLocalCam-* \
             --target "$GITHUB_SHA" \
             --title "v$VERSION" \
             --generate-notes

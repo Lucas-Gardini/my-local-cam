@@ -42,6 +42,13 @@ export interface AppMemory {
 	other: number;
 }
 
+export interface SessionState {
+	locked: boolean;
+	auxiliary: boolean;
+	/** Linux without a password vault. */
+	weakStorage: boolean;
+}
+
 export interface MyLocalCamApi {
 	cameras: {
 		list(): Promise<CameraViewModel[]>;
@@ -93,7 +100,7 @@ export interface MyLocalCamApi {
 	};
 
 	session: {
-		state(): Promise<{ locked: boolean; auxiliary: boolean }>;
+		state(): Promise<SessionState>;
 		onChange(callback: (kind: string) => void): () => void;
 		monitors(): Promise<number>;
 		report(players: { status: string; attempts: number; resolution: string | null }[]): Promise<void>;

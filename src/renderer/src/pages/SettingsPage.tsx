@@ -98,19 +98,19 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Geral</h2>
 					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
-						Como o MyLocalCam se comporta quando o Windows inicia.
+						Como o MyLocalCam se comporta quando o computador liga.
 					</p>
 				</div>
 				<div className="flex items-center justify-between gap-4">
 					<div>
-						<div className="text-sm font-medium text-zinc-100">Iniciar com o Windows</div>
+						<div className="text-sm font-medium text-zinc-100">Iniciar com o sistema</div>
 						<p className="mt-0.5 text-xs text-zinc-500">
 							Abre junto com o sistema, direto no layout padrão.
 						</p>
 					</div>
 					<Toggle
 						checked={preferences.autostart}
-						label="Iniciar com o Windows"
+						label="Iniciar com o sistema"
 						onChange={(checked) => void updatePreferences({ autostart: checked })}
 					/>
 				</div>

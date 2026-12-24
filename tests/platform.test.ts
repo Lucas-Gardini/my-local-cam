@@ -10,8 +10,8 @@ it("mantém o caminho do executável no Windows", () => {
 	expect(go2rtcExecutablePath("resources", "win32")).toMatch(/go2rtc[\\/]go2rtc\.exe$/);
 });
 
-it("procura o executável sem extensão nos outros sistemas", () => {
-	expect(go2rtcExecutablePath("resources", "linux")).toMatch(/go2rtc[\\/]go2rtc$/);
+it.each(["x64", "arm64"])("inclui o executável para Linux %s", (arch) => {
+	expect(existsSync(go2rtcExecutablePath("resources", "linux", arch))).toBe(true);
 });
 
 const sleeper = async () => {

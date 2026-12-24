@@ -1,6 +1,7 @@
 import { app } from "electron";
 import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
 import { applicationStore } from "../storage/applicationStore";
+import { setLinuxAutostart } from "./linuxAutostart";
 import { hashPassword, verifyPassword } from "./passwordService";
 
 function toPreferences(): AppPreferences {
@@ -15,9 +16,14 @@ function toPreferences(): AppPreferences {
 	};
 }
 
+function setAutostart(enabled: boolean): void {
+	if (process.platform === "linux") setLinuxAutostart(enabled);
+	else app.setLoginItemSettings({ openAtLogin: enabled });
+}
+
 /** Keeps the OS login-item registration in sync with the stored preference — call once at boot. */
 export function syncAutostart(): void {
-	app.setLoginItemSettings({ openAtLogin: applicationStore.getSettings().autostart });
+	setAutostart(applicationStore.getSettings().autostart);
 }
 
 export function getPreferences(): AppPreferences {
@@ -35,7 +41,7 @@ export function updatePreferences(input: UpdatePreferencesInput): AppPreferences
 	applicationStore.setSettings(updated);
 
 	if (input.autostart !== undefined) {
-		app.setLoginItemSettings({ openAtLogin: updated.autostart });
+		setAutostart(updated.autostart);
 	}
 
 	return toPreferences();

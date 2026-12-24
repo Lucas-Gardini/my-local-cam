@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.16.0 — 2026-12-24
+
+- Primeira versão para Linux, em AppImage, `.deb` e `.rpm`, para x64 e arm64.
+- Sem um cofre de senhas no sistema, o app avisa que a proteção das senhas é fraca e continua funcionando.
+- "Iniciar com o Windows" passa a se chamar "Iniciar com o sistema" e também funciona no Linux.
+
 ## 0.15.2 — 2026-12-24
 
 - O app não bloqueia por inatividade enquanto a câmera flutuante estiver na tela.

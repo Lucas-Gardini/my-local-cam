@@ -27,11 +27,13 @@ vi.mock("../src/main/bridge/go2rtcConfig", async (importOriginal) => {
 	};
 });
 
-it("matches the executable in the verified official Windows x64 archive", async () => {
-	const file = await readFile("resources/go2rtc/go2rtc.exe");
-	expect(createHash("sha256").update(file).digest("hex")).toBe(
-		"923d57252e8139a69c52e4acc1e399a640244a8ef457fd9b7267a25847d68f8c",
-	);
+it.each([
+	["go2rtc.exe", "923d57252e8139a69c52e4acc1e399a640244a8ef457fd9b7267a25847d68f8c"],
+	["linux-x64/go2rtc", "32d616af226bd731678ffde328b94cfb94e30339bfefc469cfb76323144615a6"],
+	["linux-arm64/go2rtc", "359fabade8a7a51e81a55fe6df6b0ef81764a5e1d63179577534eaaa71904b50"],
+])("matches the verified official release: %s", async (name, digest) => {
+	const file = await readFile("resources/go2rtc/" + name);
+	expect(createHash("sha256").update(file).digest("hex")).toBe(digest);
 });
 
 it("restricts media listeners to the local machine", () => {
@@ -63,7 +65,7 @@ function handshake(base: string, origin: string): Promise<number | undefined> {
 		});
 	});
 }
-it.runIf(process.platform === "win32")(
+it.runIf(["win32", "linux"].includes(process.platform))(
 	"switches an active source without interrupting a control producer on bundled go2rtc",
 	async () => {
 		// Minimal multipart transport fixture. Counts packets, without testing image decoding.

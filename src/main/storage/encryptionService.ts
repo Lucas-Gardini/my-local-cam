@@ -3,7 +3,7 @@ import type { ConnectionCipher } from "./connectionStorage";
 
 function ensureEncryptionAvailable(): void {
 	if (!safeStorage.isEncryptionAvailable()) {
-		throw new Error("A proteção de dados do Windows não está disponível.");
+		throw new Error("A proteção de dados do sistema não está disponível.");
 	}
 }
 

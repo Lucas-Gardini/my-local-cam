@@ -6,6 +6,7 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { guarded, isLocked } from "./guard";
 import { summarizeMemory } from "../appMetrics";
 import { createMainWindow } from "../createWindow";
+import { hasWeakStorage } from "../storage/vault";
 import { go2rtcService } from "../bridge/go2rtcService";
 
 export function notify(kind: string) {
@@ -32,7 +33,11 @@ export function registerWindowHandlers(main: BrowserWindow) {
 		if (win.isMaximized()) win.unmaximize();
 		else win.maximize();
 	});
-	guarded.handle("session:state", (e) => ({ locked: isLocked(), auxiliary: owner(e) !== main }));
+	guarded.handle("session:state", (e) => ({
+		locked: isLocked(),
+		auxiliary: owner(e) !== main,
+		weakStorage: hasWeakStorage(),
+	}));
 	async function metrics() {
 		const metrics = app.getAppMetrics();
 		const pid = go2rtcService.getPid();

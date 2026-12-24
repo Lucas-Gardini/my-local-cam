@@ -1,11 +1,13 @@
 import logo from "./assets/logo.png";
 import { useCallback, useEffect, useState } from "react";
 import { FloatingNotice } from "./components/FloatingNotice";
+import { StorageNotice } from "./components/StorageNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
 import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
 import { applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
+import type { SessionState } from "@shared/ipc.types";
 import type { PlayerState } from "./lib/player";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
@@ -24,7 +26,7 @@ function toggleFullscreen() {
 }
 
 export default function App() {
-	const [session, setSession] = useState<{ locked: boolean; auxiliary: boolean } | null>(null);
+	const [session, setSession] = useState<SessionState | null>(null);
 	useEffect(() => {
 		let seq = 0;
 		function read() {
@@ -51,10 +53,10 @@ export default function App() {
 	if (!session) return null;
 	if (session.locked)
 		return <LockScreen onUnlock={() => void window.myLocalCam.session.state().then(setSession)} />;
-	return <Workspace auxiliary={session.auxiliary} />;
+	return <Workspace auxiliary={session.auxiliary} weakStorage={session.weakStorage} />;
 }
 
-function Workspace({ auxiliary }: { auxiliary: boolean }) {
+function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage: boolean }) {
 	const [expanded, setExpanded] = useState(false);
 	const [page, setPage] = useState<AppPage>("viewer");
 	const [baseUrl, setBaseUrl] = useState<string | null>(null);
@@ -185,6 +187,7 @@ function Workspace({ auxiliary }: { auxiliary: boolean }) {
 					onToggleFullscreen={toggleFullscreen}
 				/>
 
+				{!auxiliary && weakStorage && <StorageNotice />}
 				{!auxiliary && page !== "settings" && (
 					<FloatingNotice onOpenSettings={() => setPage("settings")} />
 				)}

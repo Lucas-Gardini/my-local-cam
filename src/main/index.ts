@@ -1,7 +1,7 @@
 import { isTrusted, isLocked, lock, unlock } from "./ipc/guard";
 import { stopCameraOperations } from "./cameras/devices";
 import { notify } from "./ipc/windowHandlers";
-import { app, session, powerMonitor, dialog, type BrowserWindow } from "electron";
+import { app, session, powerMonitor, dialog, safeStorage, type BrowserWindow } from "electron";
 import { deleteLegacyGo2rtcConfig } from "./bridge/go2rtcConfig";
 import { go2rtcService } from "./bridge/go2rtcService";
 import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRepository";
@@ -13,6 +13,7 @@ import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
+import { prepareVault } from "./storage/vault";
 import { syncAutostart } from "./settings/settingsService";
 
 let mainWindow: BrowserWindow | null = null;
@@ -21,6 +22,7 @@ let quitting = false;
 
 async function bootstrap(): Promise<void> {
 	await deleteLegacyGo2rtcConfig();
+	prepareVault(safeStorage);
 	try {
 		applicationStore.initialize();
 	} catch {
@@ -77,7 +79,11 @@ async function bootstrap(): Promise<void> {
 		}
 		item.setSaveDialogOptions({ title: "Salvar captura", filters: [{ name: "PNG", extensions: ["png"] }] });
 	}
-	syncAutostart();
+	try {
+		syncAutostart();
+	} catch {
+		console.error("[autostart] não foi possível atualizar o início automático");
+	}
 	ensureDefaultLayout();
 
 	try {

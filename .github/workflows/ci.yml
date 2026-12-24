@@ -34,8 +34,12 @@ jobs:
       - run: npm run typecheck
 
   test:
-    name: Testes
-    runs-on: windows-latest
+    name: Testes (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -10,8 +10,6 @@ files:
     - package.json
 
 extraResources:
-    - from: resources/go2rtc/go2rtc.exe
-      to: go2rtc/go2rtc.exe
     - from: resources/go2rtc/LICENSE
       to: go2rtc/LICENSE
     - from: resources/go2rtc/NOTICE.md
@@ -20,12 +18,28 @@ extraResources:
 asar: true
 
 win:
+    extraResources:
+        - from: resources/go2rtc/go2rtc.exe
+          to: go2rtc/go2rtc.exe
     target:
         - target: nsis
           arch:
               - x64
     icon: build/icon.ico
     artifactName: MyLocalCam-Setup-${version}.${ext}
+
+linux:
+    extraResources:
+        - from: resources/go2rtc/linux-${arch}/go2rtc
+          to: go2rtc/linux-${arch}/go2rtc
+    target:
+        - AppImage
+        - deb
+        - rpm
+    icon: build/icon.png
+    category: AudioVideo
+    synopsis: Visualizador local de câmeras
+    artifactName: MyLocalCam-${version}-${arch}.${ext}
 
 portable:
     artifactName: MyLocalCam-Portable-${version}.${ext}
