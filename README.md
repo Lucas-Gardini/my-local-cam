@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img width="1448" height="1086" alt="image" src="https://github.com/user-attachments/assets/a93d6b90-bab7-47e8-8913-c2e86f996301" />
+<img src="src/renderer/src/assets/logo.png" alt="Logo do MyLocalCam" width="112">
 
 <p>
   <a href="https://github.com/Lucas-Gardini/my-local-cam/releases/latest"><img src="https://img.shields.io/github/v/release/Lucas-Gardini/my-local-cam?display_name=tag&sort=semver" alt="Release"></a>
@@ -17,23 +17,142 @@
 **Visualizador local de câmeras para Windows 11.** Sem gravação, sem nuvem, sem conta, sem telemetria.
 Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 
+<img src="docs/images/ao-vivo.png" alt="Quatro câmeras de demonstração em grade, só com o nome de cada uma" width="900">
+
 </div>
 
 ---
 
 ## Índice
 
-- [Stack](#stack)
-- [Desenvolvimento](#desenvolvimento)
+- [Recursos](#recursos)
+- [Instalação](#instalação)
 - [Interface](#interface)
 - [Câmeras](#câmeras)
 - [Backup](#backup)
 - [Configurações](#configurações)
 - [Segurança](#segurança)
+- [Stack](#stack)
+- [Desenvolvimento](#desenvolvimento)
+- [Validação local](#validação-local)
 - [Empacotamento](#empacotamento)
 - [Histórico de versões](#histórico-de-versões)
 - [Contribuindo](#contribuindo)
 - [Licença](#licença)
+
+## Recursos
+
+- Várias câmeras na mesma tela, em layouts que você monta e salva.
+- Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras ONVIF na rede.
+- Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
+- Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
+- Aviso de câmera fora do ar, com há quanto tempo ela está sem imagem.
+- Senha para abrir o app, bloqueio por inatividade e backup protegido.
+
+## Instalação
+
+1. Abra a [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e baixe o arquivo `MyLocalCam-Setup-<versão>.exe`.
+2. Abra o arquivo e siga o instalador.
+3. O instalador não é assinado, então o Windows pode mostrar o aviso **O Windows protegeu o computador**. Confira se o arquivo veio da página acima, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+### Adicione a primeira câmera
+
+O computador precisa estar na mesma rede das câmeras. Tenha em mãos o usuário e a senha da câmera.
+
+1. No app, abra **Câmeras** na barra lateral.
+2. Clique em **Buscar câmeras** e escolha a sua na lista. Se ela não aparecer, digite o endereço indicado no manual ou no aplicativo do fabricante.
+3. Dê um nome, preencha usuário e senha e clique em **Testar conexão**.
+4. Se o teste passar, clique em **Adicionar câmera**.
+5. Abra **Ao vivo**, clique em **Editar layout** e adicione a câmera à grade. Clique em **Concluir**.
+
+## Interface
+
+A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sempre para as câmeras.
+
+### Ao vivo
+
+<img src="docs/images/detalhes.png" alt="Câmera com o mouse em cima, mostrando canal, qualidade e botões" width="720">
+
+- Em repouso, cada câmera mostra só o nome e o ponto de status. Canal, resolução e botões aparecem ao passar o mouse ou navegar pelo teclado. Problemas de conexão aparecem sempre.
+- Duplo clique amplia a câmera e `Esc` volta. `F11` alterna a tela cheia. Nos dois casos, os detalhes e o cursor somem após 3 segundos sem mover o mouse.
+- O botão HD/SD troca a qualidade da câmera. O modo adaptativo, opcional, usa SD na grade e HD ao ampliar.
+- Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. O som começa desligado e só uma câmera por janela pode tocar.
+- **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
+- O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
+- O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
+
+### Editor de layout
+
+<img src="docs/images/editor.png" alt="Editor de layout com a grade e o painel lateral" width="720">
+
+- Comece por um arranjo pronto, **Foco**, **Grade** ou **Tira**, ou arraste e redimensione as câmeras livremente.
+- No painel lateral, renomeie o layout e adicione, remova ou reordene câmeras. Também dá para duplicar ou excluir o layout.
+- Tudo é salvo automaticamente. Crie quantos layouts quiser e troque entre eles pelo topo da tela.
+
+## Câmeras
+
+<img src="docs/images/cameras.png" alt="Tela Câmeras com a lista e o formulário de edição" width="720">
+
+### Cadastro individual, edição e teste
+
+Adicione ou edite uma câmera por vez no formulário da página Câmeras. Ao editar, a senha salva não aparece: deixe em branco para mantê-la. O botão **Testar conexão** valida o acesso antes de salvar. Em XMEye, ele testa baixa e alta qualidade separadamente e avisa se só uma das duas está disponível.
+
+### Importação em lote
+
+Em **Câmeras → Importar JSON**, escolha um arquivo `.json` de até 1 MB, arraste-o para a tela ou cole o conteúdo. Se alguma câmera falhar, só ela fica na tela para você tentar de novo. O formato é este:
+
+```json
+[
+	{
+		"name": "Garagem",
+		"xaddrs": "http://192.168.0.10/onvif/device_service",
+		"username": "usuario",
+		"password": "senha",
+		"low_quality_url": "",
+		"high_quality_url": ""
+	},
+	{
+		"name": "Quintal",
+		"xaddrs": "xm://192.168.0.20:34567/:0",
+		"username": "usuario",
+		"password": "senha"
+	}
+]
+```
+
+Só `name`, `xaddrs`, `username` e `password` são obrigatórios. `low_quality_url`/`high_quality_url` são opcionais — se omitidos, valem como string vazia (`""`).
+
+Regras de resolução de fonte (ver `src/main/cameras/cameraResolver.ts`):
+
+- `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são sempre ignorados nesse caso (o DVR só devolve metadados ali, nunca URL) — pode até omitir as duas chaves.
+- `low_quality_url`/`high_quality_url` com `rtsp://` → usado diretamente, com credenciais injetadas se ausentes.
+- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
+
+## Backup
+
+Em **Configurações → Backup e restauração**, defina uma senha de pelo menos dez caracteres para exportar um arquivo portátil protegido com scrypt e AES-256-GCM. Guarde a senha separadamente. Deixe o campo vazio para gerar JSON v1 com credenciais legíveis após confirmação. O backup inclui câmeras, layouts, seleção, tema e qualidade. A senha de abertura e o início com Windows permanecem locais.
+
+Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arquivo**. Confira as contagens antes de substituir os dados. Limite de 32 MB. O leitor aceita o formato v1 e backups antigos compatíveis, incluindo o legado criptografado pela mesma conta do Windows.
+
+## Configurações
+
+<img src="docs/images/ajustes.png" alt="Tela de Configurações com tema, qualidade e backup" width="720">
+
+Escolha tema, qualidade, inicialização com Windows e senha de abertura. O bloqueio por inatividade do Windows é opcional e exige senha. Ele encerra a reprodução em todas as janelas até o desbloqueio. Não há recuperação automática da senha.
+
+## Segurança
+
+- A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
+- Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.
+- Na primeira abertura da versão 0.6, câmeras do formato anterior são migradas de forma atômica. Se qualquer entrada não puder ser descriptografada, o arquivo original não é parcialmente sobrescrito e o bridge não inicia.
+- O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.
+- O player recebe nomes temporários de stream. O formulário de edição recebe dados sem a senha armazenada.
+- `contextIsolation`, `sandbox` e `nodeIntegration: false` estão habilitados na janela principal.
+- A exportação legível exige confirmação. Prefira o formato protegido por senha.
+
+Essa proteção reduz a exposição por leitura ou cópia casual do arquivo local e vincula os dados
+criptografados à conta do Windows. Ela não protege contra malware ou um administrador executando
+processos na mesma sessão do usuário.
 
 ## Stack
 
@@ -53,86 +172,22 @@ npm run dev
 | Comando | Descrição |
 | --- | --- |
 | `npm run dev` | Ambiente de desenvolvimento |
+| `npm run lint` | Análise estática com Biome |
 | `npm run typecheck` | Checagem de tipos (main/preload + renderer) |
+| `npm test` | Testes com Vitest |
 | `npm run build` | Build de produção (electron-vite) |
+| `npm run smoke` | Abre o build em um perfil isolado e confere o básico |
 | `npm run dist` | typecheck + build + instalador NSIS (`dist/MyLocalCam-Setup-<versão>.exe`) |
 | `npm run dist:portable` | typecheck + build + versão portátil |
 
-## Interface
+### CI e releases
 
-- Janela sem bordas nativas do Windows — barra de título própria (arrastar, minimizar, maximizar, fechar).
-- A grade usa a qualidade configurada. O modo adaptativo opcional usa SD na grade e HD ao ampliar. O botão HD/SD permite ajustar a câmera.
-- Com o cartão em foco, use M para som e S para salvar uma captura PNG. O botão de cópia ao lado da câmera coloca o quadro na área de transferência para colar com Ctrl+V. O som começa desligado. Apenas um player por janela pode emitir áudio.
-- O botão de atividade abre diagnóstico, reconexão de vídeos offline, relatório local sem nomes de câmeras, rotação de layouts e janelas por monitor. Configure a rotação em cada janela. Fechar a janela principal encerra todas.
-- Na página Câmeras, a descoberta ONVIF consulta a rede local sob demanda. Confirme o cadastro manualmente. O controle PTZ requer dispositivo compatível. Cada comando tem limite de 1,5 segundo.
-- Cada câmera também pode alternar entre **Preencher** (padrão, ocupa toda a área e pode cortar as bordas) e **Exibir inteira** (preserva toda a imagem, com barras quando necessário). A escolha fica salva por câmera.
-- Duplo clique numa câmera amplia num modal; `Esc` fecha, `F11` alterna tela cheia.
-- Editor de layout: criar, renomear, duplicar, excluir, arrastar e redimensionar câmeras livremente (sem grades fixas 2×2/3×3).
-
-## Câmeras
-
-### Importação em massa
-
-Em **Câmeras → Importar JSON de câmeras**, cole um array no formato:
-
-```json
-[
-	{
-		"name": "Garagem",
-		"xaddrs": "http://192.168.127.6:5000/onvif/device_service",
-		"username": "usuario",
-		"password": "senha",
-		"low_quality_url": "",
-		"high_quality_url": ""
-	},
-	{
-		"name": "Fora 1",
-		"xaddrs": "xm://192.168.127.19:34567/:0",
-		"username": "usuario",
-		"password": "senha"
-	}
-]
-```
-
-Só `name`, `xaddrs`, `username` e `password` são obrigatórios. `low_quality_url`/`high_quality_url` são opcionais — se omitidos, valem como string vazia (`""`).
-
-Regras de resolução de fonte (ver `src/main/cameras/cameraResolver.ts`):
-
-- `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são sempre ignorados nesse caso (o DVR só devolve metadados ali, nunca URL) — pode até omitir as duas chaves.
-- `low_quality_url`/`high_quality_url` com `rtsp://` → usado diretamente, com credenciais injetadas se ausentes.
-- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
-
-### Cadastro individual, edição e teste
-
-Também dá pra adicionar/editar uma câmera por vez no formulário da página Câmeras — ao editar, a senha some do formulário (fica em branco = mantém a atual). Botão **Testar conexão** valida o acesso antes de salvar; pra XMEye, testa baixa e alta qualidade separadamente e avisa se só uma das duas está disponível.
-
-## Backup
-
-Em **Configurações → Backup e restauração**, defina uma senha de pelo menos dez caracteres para exportar um arquivo portátil protegido com scrypt e AES-256-GCM. Guarde a senha separadamente. Deixe o campo vazio para gerar JSON v1 com credenciais legíveis após confirmação. O backup inclui câmeras, layouts, seleção, tema e qualidade. A senha de abertura e o início com Windows permanecem locais.
-
-Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arquivo**. Confira as contagens antes de substituir os dados. Limite de 32 MB. O leitor aceita o formato v1 e backups antigos compatíveis, incluindo o legado criptografado pela mesma conta do Windows.
-
-## Configurações
-
-Escolha tema, qualidade, inicialização com Windows e senha de abertura. O bloqueio por inatividade do Windows é opcional e exige senha. Ele encerra a reprodução em todas as janelas até o desbloqueio. Não há recuperação automática da senha.
+- **Pull requests:** lint, tipos, testes e build rodam em paralelo no Windows (`ci.yml`).
+- **Push na `master`:** as mesmas verificações rodam de novo. Se a `version` do `package.json` ainda não tiver uma tag, o instalador é gerado e publicado em uma nova release (`release.yml`). Sem mudança de versão, nada é publicado.
 
 ## Validação local
 
 Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais 39184 e 39555 e uma janela oculta. Procure a mensagem SMOKE PASS. O teste de senha incorreta gera um erro esperado no console.
-
-## Segurança
-
-- A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
-- Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.
-- Na primeira abertura da versão 0.6, câmeras do formato anterior são migradas de forma atômica. Se qualquer entrada não puder ser descriptografada, o arquivo original não é parcialmente sobrescrito e o bridge não inicia.
-- O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.
-- O player recebe nomes temporários de stream. O formulário de edição recebe dados sem a senha armazenada.
-- `contextIsolation`, `sandbox` e `nodeIntegration: false` estão habilitados na janela principal.
-- A exportação legível exige confirmação. Prefira o formato protegido por senha.
-
-Essa proteção reduz a exposição por leitura ou cópia casual do arquivo local e vincula os dados
-criptografados à conta do Windows. Ela não protege contra malware ou um administrador executando
-processos na mesma sessão do usuário.
 
 ## Empacotamento
 
@@ -148,8 +203,8 @@ Consulte o [CHANGELOG.md](CHANGELOG.md) para as mudanças de cada versão.
 
 Issues e PRs são bem-vindos. Antes de abrir um PR:
 
-1. Rode `npm run typecheck` e `npm run build` — ambos precisam passar.
-2. Bump de `version` no `package.json` seguindo semver (ver `CLAUDE.md`), na mesma alteração.
+1. Rode `npm run lint`, `npm run typecheck`, `npm test` e `npm run build`. O CI verifica os quatro.
+2. Se mudar código, aumente a `version` no `package.json` seguindo semver (ver `CLAUDE.md`), na mesma alteração.
 3. Descreva o que muda no contrato de IPC/persistência, se aplicável.
 
 ## Licença
