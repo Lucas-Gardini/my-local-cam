@@ -103,9 +103,15 @@ html[data-theme="light"] :is(.bg-zinc-950, .bg-zinc-950\/60, .bg-zinc-950\/80, .
 	background-color: #ffffff;
 	color: #18181b;
 }
-html[data-theme="light"] :is(.bg-zinc-900, .bg-zinc-900\/80, .bg-zinc-900\/90, .bg-zinc-800) {
+html[data-theme="light"] :is(.bg-zinc-900, .bg-zinc-900\/80, .bg-zinc-900\/90, .bg-zinc-900\/70, .bg-zinc-900\/50, .bg-zinc-900\/40, .bg-zinc-900\/30, .bg-zinc-800) {
 	background-color: #f4f4f5;
 	color: #18181b;
+}
+html[data-theme="light"] .bg-zinc-800\/80 {
+	background-color: #d4d4d8;
+}
+html[data-theme="light"] .hover\:bg-zinc-900\/40:hover {
+	background-color: #e4e4e7;
 }
 html[data-theme="light"] .bg-\[\#050506\] {
 	background-color: #ececef;

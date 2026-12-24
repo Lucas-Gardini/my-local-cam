@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.10.1 — 2026-12-24
+
+- Tela Câmeras: cabeçalho em uma linha, contagem "2 de 4 no ar" e lista visível ao rolar.
+- Salvar e Testar conexão, com seus resultados, ficam fixos na base do formulário.
+- Em janelas estreitas, a lista de câmeras fica mais compacta acima do formulário.
+- Tema claro: a câmera selecionada na lista volta a ser legível.
+
 ## 0.10.0 — 2026-12-24
 
 - O aviso de câmera fora do ar mostra há quanto tempo ela está sem imagem.

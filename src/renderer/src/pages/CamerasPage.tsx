@@ -227,37 +227,36 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 	const editingOnline = editingId ? cameraStatuses[editingId]?.status === "online" : false;
 
 	const fieldClasses =
-		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none";
+		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none scroll-mb-24";
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8 text-zinc-100">
-			<header className="flex flex-wrap items-end justify-between gap-4">
-				<div>
-					<div className="eyebrow">Dispositivos</div>
-					<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">Câmeras</h1>
-					<p className="mt-1.5 max-w-md text-sm text-zinc-400">
-						Cadastre e teste seus dispositivos ONVIF, RTSP e XMEye. A lista ao lado mostra o que
-						está no ar agora.
-					</p>
+			<header>
+				<div className="eyebrow">Dispositivos</div>
+				<div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+					<h1 className="text-3xl font-bold tracking-tight text-zinc-100">Câmeras</h1>
+					<div className="flex items-center gap-2">
+						<button
+							type="button"
+							onClick={() => setImportOpen((open) => !open)}
+							className="settings-secondary flex items-center gap-1.5"
+						>
+							<Upload className="h-3.5 w-3.5" />
+							Importar JSON
+						</button>
+						<button
+							type="button"
+							onClick={startNewCamera}
+							className="settings-primary flex items-center gap-1.5"
+						>
+							<Plus className="h-3.5 w-3.5" />
+							Nova câmera
+						</button>
+					</div>
 				</div>
-				<div className="flex items-center gap-2">
-					<button
-						type="button"
-						onClick={() => setImportOpen((open) => !open)}
-						className="settings-secondary flex items-center gap-1.5"
-					>
-						<Upload className="h-3.5 w-3.5" />
-						Importar JSON
-					</button>
-					<button
-						type="button"
-						onClick={startNewCamera}
-						className="settings-primary flex items-center gap-1.5"
-					>
-						<Plus className="h-3.5 w-3.5" />
-						Nova câmera
-					</button>
-				</div>
+				<p className="mt-1.5 text-sm text-zinc-400">
+					Cadastre e teste câmeras ONVIF, RTSP e XMEye.
+				</p>
 			</header>
 
 			{warning && (
@@ -324,15 +323,15 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 			)}
 
 			<div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-				<aside className="flex flex-col gap-3">
+				<aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-8 lg:max-h-[calc(100vh-7rem)] lg:self-start">
 					<div className="flex items-center justify-between px-1">
 						<span className="eyebrow">Cadastradas</span>
 						<span className="font-mono text-[11px] text-zinc-500">
-							{onlineCount} no ar
+							{onlineCount} de {cameras.length} no ar
 						</span>
 					</div>
 
-					<ul className="flex flex-col gap-1.5">
+					<ul className="grid max-h-40 min-h-0 grid-cols-2 gap-1.5 overflow-y-auto md:grid-cols-3 lg:flex lg:max-h-none lg:flex-col">
 						{cameras.map((camera, index) => {
 							const active = editingId === camera.id;
 							const status = cameraStatuses[camera.id]?.status;
@@ -343,7 +342,7 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 										type="button"
 										disabled={saving || testing}
 										onClick={() => void handleEdit(camera.id)}
-										className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors ${
+										className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2 text-left lg:py-3 transition-colors ${
 											active
 												? "border-zinc-400 bg-zinc-900/70"
 												: "border-transparent bg-transparent hover:border-zinc-800 hover:bg-zinc-900/40"
@@ -369,20 +368,22 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 							);
 						})}
 						{cameras.length === 0 && (
-							<li className="rounded-2xl border border-dashed border-zinc-800 px-4 py-6 text-center text-xs text-zinc-500">
+							<li className="col-span-full rounded-2xl border border-dashed border-zinc-800 px-4 py-6 text-center text-xs text-zinc-500">
 								Nenhuma câmera cadastrada ainda.
 							</li>
 						)}
 					</ul>
 
-					<p className="px-1 pt-1 text-[11px] leading-relaxed text-zinc-500">
-						Câmeras novas entram como{" "}
-						<span className="font-medium text-zinc-300">sem sinal</span> até a primeira conexão.
-						Use o editor de layout para organizá-las na grade.
-					</p>
+					{!editingId && (
+						<p className="px-1 pt-1 text-[11px] leading-relaxed text-zinc-500">
+							Câmeras novas entram como{" "}
+							<span className="font-medium text-zinc-300">sem sinal</span> até a primeira conexão.
+							Use o editor de layout para organizá-las na grade.
+						</p>
+					)}
 				</aside>
 
-				<section className="rounded-2xl border border-zinc-800/90 bg-zinc-950/60 p-6">
+				<section className="min-w-0 rounded-2xl border border-zinc-800/90 bg-zinc-950/60 p-6">
 					<div className="mb-6 flex flex-wrap items-start justify-between gap-3">
 						<div>
 							<div className="eyebrow">{editingId ? "Editando" : "Novo dispositivo"}</div>
@@ -659,7 +660,21 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 								)}
 							</div>
 
-							<div className="flex flex-wrap items-center gap-2.5 border-t border-zinc-800/80 pt-5">
+							{/* Stays in view on short windows, so results show up next to the buttons. */}
+							<div className="sticky bottom-0 -mx-6 -mb-6 flex flex-wrap items-center gap-2.5 rounded-b-2xl border-t border-zinc-800/80 bg-zinc-950 px-6 py-4">
+								{formError && <p role="alert" className="w-full text-xs text-red-400">{formError}</p>}
+								{testResult && (
+									<p
+										role="status"
+									className={`max-h-28 w-full overflow-y-auto whitespace-pre-line rounded-xl border p-3 text-xs ${
+											testResult.ok
+												? "border-emerald-800/80 bg-emerald-950/30 text-emerald-300"
+												: "border-red-800/80 bg-red-950/30 text-red-300"
+										}`}
+									>
+										{testResult.message}
+									</p>
+								)}
 								<button type="submit" disabled={saving} className="settings-primary">
 									{saving ? "Salvando…" : editingId ? "Salvar alterações" : "Adicionar câmera"}
 								</button>
@@ -683,19 +698,6 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 									</button>
 								)}
 							</div>
-
-							{formError && <p className="text-xs text-red-400">{formError}</p>}
-							{testResult && (
-								<p
-									className={`whitespace-pre-line rounded-xl border p-3 text-xs ${
-										testResult.ok
-											? "border-emerald-800/80 bg-emerald-950/30 text-emerald-300"
-											: "border-red-800/80 bg-red-950/30 text-red-300"
-									}`}
-								>
-									{testResult.message}
-								</p>
-							)}
 						</fieldset>
 					</form>
 				</section>

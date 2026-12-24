@@ -87,7 +87,7 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 			<header className="pb-7">
 				<div className="eyebrow">Preferências</div>
 				<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">Configurações</h1>
-				<p className="mt-1.5 max-w-md text-sm text-zinc-400">
+				<p className="mt-1.5 text-sm text-zinc-400">
 					Comportamento do app, qualidade das transmissões, backup e desbloqueio. Tudo fica salvo
 					nesta máquina.
 				</p>
