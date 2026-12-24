@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ViewerTools } from "./components/ViewerTools";
 import { LockScreen } from "./components/LockScreen";
-import { TopBar } from "./components/TopBar";
+import { TopBar, type TopBarPage } from "./components/TopBar";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -10,7 +10,7 @@ import { useCameras } from "./stores/cameraStore";
 import { useLayouts } from "./stores/layoutStore";
 import { useSettings } from "./stores/settingsStore";
 
-type Page = "viewer" | "cameras" | "editor" | "settings";
+type Page = TopBarPage;
 
 function toggleFullscreen() {
 	if (document.fullscreenElement) {
@@ -118,7 +118,8 @@ function Workspace({ auxiliary }: { auxiliary: boolean }) {
 				layouts={layoutsState.layouts}
 				selectedLayoutId={layoutsState.selected?.id ?? null}
 				onSelectLayout={(id) => void layoutsState.selectLayout(id)}
-				editing={page === "editor"}
+				activePage={page}
+				onBack={() => setPage("viewer")}
 				onToggleEditing={() => setPage((current) => (current === "editor" ? "viewer" : "editor"))}
 				onOpenCameras={() => setPage((current) => (current === "cameras" ? "viewer" : "cameras"))}
 				onOpenSettings={() => setPage((current) => (current === "settings" ? "viewer" : "settings"))}

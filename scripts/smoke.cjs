@@ -46,6 +46,19 @@ app.on("browser-window-created", (_, win) => {
  })`),
 				true,
 			);
+			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), false);
+			for (const selector of ["[title='Editar layout']", "[title=Câmeras]", "[title=Configurações]"]) {
+				await run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+				await wait(120);
+				assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
+				assert.equal(
+					await run(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-current')`),
+					"page",
+				);
+				await run("document.querySelector('[aria-label=\"Voltar para as câmeras\"]').click()");
+				await wait(120);
+				assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), false);
+			}
 			await run("document.querySelector('[title=Configurações]').click()");
 			await wait(250);
 			assert.match(await run("document.body.innerText"), /Backup e restauração/);
