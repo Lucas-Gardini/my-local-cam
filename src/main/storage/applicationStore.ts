@@ -1,3 +1,5 @@
+import type { VisualPreferences } from "@shared/settings.types";
+import { validateReferences } from "./references";
 import Store from "electron-store";
 import type { Camera } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
@@ -20,7 +22,8 @@ export interface WindowBounds {
 	maximized: boolean;
 }
 
-export interface StoredSettings {
+export interface StoredSettings extends VisualPreferences {
+	idleMinutes?: number;
 	autostart: boolean;
 	defaultQuality: "high" | "low";
 	unlockPasswordHash: string | null;
@@ -35,12 +38,14 @@ interface StoredSchema {
 }
 
 export interface PlaintextSettingsExport {
+	visual?: VisualPreferences;
 	cameras: Camera[];
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
 	exportedAt: string;
 }
 
+let revision = 0;
 let cameraCache: Camera[] | null = null;
 
 const store = new Store<StoredSchema>({
@@ -91,6 +96,14 @@ export const applicationStore = {
 		cameraCache = cloneCameras(prepared.cameras);
 	},
 
+	getCameraRevision() {
+		return revision;
+	},
+	removeCamera(id: string) {
+		const cameras = this.getCameras().filter((c) => c.id !== id);
+		const layouts = this.getLayouts().map((l) => ({ ...l, tiles: l.tiles.filter((t) => t.cameraId !== id) }));
+		this.importPlaintext({ cameras, layouts, selectedLayoutId: this.getSelectedLayoutId() });
+	},
 	getCameras(): Camera[] {
 		ensureInitialized();
 		return cloneCameras(cameraCache ?? []);
@@ -101,6 +114,7 @@ export const applicationStore = {
 		const protectedCameras = protectCameras(cameras);
 		store.set("cameras", protectedCameras);
 		cameraCache = cloneCameras(cameras);
+		revision++;
 	},
 
 	getLayouts(): CameraLayout[] {
@@ -129,7 +143,9 @@ export const applicationStore = {
 	},
 
 	exportPlaintext(): PlaintextSettingsExport {
+		const { defaultQuality, theme, adaptive } = this.getSettings();
 		return {
+			visual: { defaultQuality, theme, adaptive },
 			cameras: this.getCameras(),
 			layouts: this.getLayouts(),
 			selectedLayoutId: this.getSelectedLayoutId(),
@@ -142,19 +158,23 @@ export const applicationStore = {
 	 * single electron-store write. Encryption/write failures keep current data.
 	 */
 	importPlaintext(data: {
+		visual?: VisualPreferences;
 		cameras: Camera[];
 		layouts: CameraLayout[];
 		selectedLayoutId: string | null;
 	}): void {
 		ensureInitialized();
+		validateReferences(data.cameras, data.layouts, data.selectedLayoutId);
 		const protectedCameras = protectCameras(data.cameras);
 		store.store = {
 			...store.store,
+			settings: { ...this.getSettings(), ...data.visual },
 			cameras: protectedCameras,
 			layouts: data.layouts,
 			selectedLayoutId: data.selectedLayoutId,
 		};
 		cameraCache = cloneCameras(data.cameras);
+		revision++;
 	},
 
 	decryptLegacyBackup(cameras: LegacyStoredCamera[]): Camera[] {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ViewerTools } from "./components/ViewerTools";
 import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
 import { CamerasPage } from "./pages/CamerasPage";
@@ -20,26 +21,64 @@ function toggleFullscreen() {
 }
 
 export default function App() {
+	const [session, setSession] = useState<{ locked: boolean; auxiliary: boolean } | null>(null);
+	useEffect(() => {
+		let seq = 0;
+		function read() {
+			const n = ++seq;
+			void window.myLocalCam.session
+				.state()
+				.then((value) => {
+					if (seq === n) setSession(value);
+				})
+				.catch(() => setSession(null));
+		}
+		const off = window.myLocalCam.session.onChange((kind) => {
+			if (kind === "session") {
+				setSession(null);
+				read();
+			}
+		});
+		read();
+		return () => {
+			seq++;
+			off();
+		};
+	}, []);
+	if (!session) return null;
+	if (session.locked)
+		return <LockScreen onUnlock={() => void window.myLocalCam.session.state().then(setSession)} />;
+	return <Workspace auxiliary={session.auxiliary} />;
+}
+function Workspace({ auxiliary }: { auxiliary: boolean }) {
+	const [expanded, setExpanded] = useState(false);
 	const [page, setPage] = useState<Page>("viewer");
 	const [baseUrl, setBaseUrl] = useState<string | null>(null);
-	const [unlocked, setUnlocked] = useState(false);
-	const [lockRequired, setLockRequired] = useState<boolean | null>(null);
 	const camerasState = useCameras();
-	const layoutsState = useLayouts();
+	const layoutsState = useLayouts(auxiliary);
 	const settingsState = useSettings();
 
 	useEffect(() => {
 		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
 	}, []);
 
+	const { refresh: fetchCameras } = camerasState;
+	const { refresh: fetchLayouts } = layoutsState;
+	const { silentRefresh } = settingsState;
+	useEffect(
+		() =>
+			window.myLocalCam.session.onChange((kind) => {
+				if (kind === "preferences" || kind === "restore") void silentRefresh();
+				if (kind === "data" || kind === "restore") {
+					void fetchCameras();
+					void fetchLayouts();
+				}
+			}),
+		[fetchCameras, fetchLayouts, silentRefresh],
+	);
 	useEffect(() => {
-		if (!settingsState.loading && lockRequired === null) {
-			// Fail closed: if settings failed to load, we can't confirm there's no
-			// unlock password, so act as if there might be one rather than silently
-			// opening the app.
-			setLockRequired(settingsState.error ? true : (settingsState.preferences?.hasUnlockPassword ?? false));
-		}
-	}, [settingsState.loading, settingsState.preferences, settingsState.error, lockRequired]);
+		document.documentElement.dataset.theme = settingsState.preferences?.theme ?? "dark";
+	}, [settingsState.preferences?.theme]);
 
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
@@ -55,7 +94,7 @@ export default function App() {
 		return () => window.removeEventListener("keydown", handleKeydown);
 	}, []);
 
-	if (!baseUrl || layoutsState.loading || settingsState.loading || lockRequired === null) {
+	if (!baseUrl || settingsState.loading) {
 		return (
 			<div className="flex h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-500">
 				Preparando câmeras…
@@ -63,13 +102,19 @@ export default function App() {
 		);
 	}
 
-	if (lockRequired && !unlocked) {
-		return <LockScreen onUnlock={() => setUnlocked(true)} />;
-	}
-
 	return (
 		<div className="flex h-screen flex-col bg-zinc-950">
 			<TopBar
+				auxiliary={auxiliary}
+				tools={
+					<ViewerTools
+						layouts={layoutsState.layouts}
+						selected={layoutsState.selected?.id}
+						select={layoutsState.selectLayout}
+						paused={expanded || page !== "viewer"}
+						auxiliary={auxiliary}
+					/>
+				}
 				layouts={layoutsState.layouts}
 				selectedLayoutId={layoutsState.selected?.id ?? null}
 				onSelectLayout={(id) => void layoutsState.selectLayout(id)}
@@ -83,6 +128,8 @@ export default function App() {
 			<main className="flex-1 overflow-auto p-3">
 				{page === "viewer" && layoutsState.selected && (
 					<ViewerPage
+						adaptive={settingsState.preferences?.adaptive}
+						onExpandedChange={setExpanded}
 						layout={layoutsState.selected}
 						cameras={camerasState.cameras}
 						baseUrl={baseUrl}

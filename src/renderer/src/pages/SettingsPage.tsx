@@ -1,3 +1,4 @@
+import { DataSettings } from "../components/DataSettings";
 import { type FormEvent, useState } from "react";
 import type { useSettings } from "../stores/settingsStore";
 
@@ -28,14 +29,10 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 		setPasswordBusy(true);
 		setPasswordMessage(null);
 		try {
-			if (preferences.hasUnlockPassword) {
-				const ok = await window.myLocalCam.settings.verifyUnlockPassword(currentPassword);
-				if (!ok) {
-					setPasswordMessage("Senha atual incorreta.");
-					return;
-				}
-			}
-			await window.myLocalCam.settings.setUnlockPassword(newPassword.trim() ? newPassword : null);
+			await window.myLocalCam.settings.setUnlockPassword(
+				newPassword.trim() ? newPassword : null,
+				currentPassword,
+			);
 			await silentRefresh();
 			setCurrentPassword("");
 			setNewPassword("");
@@ -61,6 +58,7 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 					/>
 				</label>
 			</section>
+			<DataSettings preferences={preferences} update={updatePreferences} />
 
 			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
 				<h2 className="mb-2 text-sm font-semibold text-zinc-300">Câmeras</h2>

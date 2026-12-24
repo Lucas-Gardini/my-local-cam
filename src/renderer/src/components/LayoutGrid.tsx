@@ -1,8 +1,9 @@
-import { useMemo } from "react";
-import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
+import { useMemo, useState } from "react";
+import GridLayout, { type Layout, WidthProvider } from "react-grid-layout";
+import { chooseQuality } from "../lib/player";
 import { CameraCard } from "./CameraCard";
 
 const ResponsiveGridLayout = WidthProvider(GridLayout);
@@ -13,7 +14,10 @@ interface LayoutGridProps {
 	baseUrl: string;
 	editable: boolean;
 	defaultQuality: CameraQuality;
-	onExpand: (cameraId: string) => void;
+	adaptive?: boolean;
+	expandedId?: string;
+
+	onExpand: (cameraId: string, manual?: CameraQuality) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onTilesChange: (tiles: CameraLayoutTile[]) => void;
 }
@@ -24,10 +28,14 @@ export function LayoutGrid({
 	baseUrl,
 	editable,
 	defaultQuality,
+	adaptive = false,
+	expandedId,
+
 	onExpand,
 	onFitModeChange,
 	onTilesChange,
 }: LayoutGridProps) {
+	const [manual, setManual] = useState<Record<string, CameraQuality>>({});
 	const camerasById = useMemo(() => new Map(cameras.map((camera) => [camera.id, camera])), [cameras]);
 
 	const gridItems: Layout[] = layout.tiles.map((tile) => ({
@@ -73,12 +81,17 @@ export function LayoutGrid({
 				const camera = camerasById.get(tile.cameraId);
 				return (
 					<div key={tile.id}>
-						{camera ? (
+						{camera && camera.id === expandedId ? null : camera ? (
 							<CameraCard
+								key={camera.id}
+								covered={!!expandedId}
 								camera={camera}
 								baseUrl={baseUrl}
-								onExpand={() => onExpand(camera.id)}
-								defaultQuality={defaultQuality}
+								onExpand={editable ? undefined : () => onExpand(camera.id, manual[camera.id])}
+								quality={chooseQuality(defaultQuality, adaptive, false, manual[camera.id])}
+								onQualityChange={(value) => {
+									setManual((prev) => ({ ...prev, [camera.id]: value }));
+								}}
 								onFitModeChange={onFitModeChange}
 							/>
 						) : (

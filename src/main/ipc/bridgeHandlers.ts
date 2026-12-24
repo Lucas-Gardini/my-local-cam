@@ -1,10 +1,18 @@
-import { ipcMain } from "electron";
+import { assertUnlocked, guarded as ipcMain } from "./guard";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { listResolvedCameras } from "../cameras/cameraRepository";
 import { go2rtcBaseUrl, go2rtcService } from "../bridge/go2rtcService";
 
 export async function restartBridge(): Promise<void> {
-	await go2rtcService.start(listResolvedCameras());
+	assertUnlocked();
+	await go2rtcService.restart(listResolvedCameras());
+}
+
+export async function syncBridge(): Promise<void> {
+	assertUnlocked();
+	const cameras = listResolvedCameras();
+	if (go2rtcService.getStatus().state === "stopped") return go2rtcService.start(cameras);
+	await go2rtcService.sync(cameras);
 }
 
 export function registerBridgeHandlers(): void {

@@ -1,3 +1,6 @@
+import { seal, open } from "./portable";
+import { validateReferences } from "../storage/references";
+import type { VisualPreferences } from "@shared/settings.types";
 import type { Camera } from "@shared/camera.types";
 import type { SettingsExportResult, SettingsImportResult } from "@shared/ipc.types";
 import type { CameraLayout } from "@shared/layout.types";
@@ -9,6 +12,7 @@ import {
 import type { LegacyStoredCamera } from "../storage/connectionStorage";
 
 export interface SettingsBackupContents {
+	visual?: VisualPreferences;
 	cameras: Camera[];
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
@@ -27,6 +31,7 @@ export interface BackupStore {
 }
 
 export interface BackupDialogs {
+	confirmRestore(cameras: number, layouts: number): Promise<boolean>;
 	confirmPlaintextExport(): Promise<boolean>;
 	chooseExportPath(defaultFilename: string): Promise<string | null>;
 	chooseImportPath(): Promise<string | null>;
@@ -96,9 +101,10 @@ export async function exportSettingsBackup(
 	dialogs: BackupDialogs,
 	files: BackupFiles,
 	now = new Date(),
+	password = "",
 ): Promise<SettingsExportResult> {
 	try {
-		if (!(await dialogs.confirmPlaintextExport())) {
+		if (!password && !(await dialogs.confirmPlaintextExport())) {
 			return { ok: false, message: "Exportação cancelada." };
 		}
 
@@ -108,7 +114,8 @@ export async function exportSettingsBackup(
 		}
 
 		const backup = createVersionedBackup(store.exportPlaintext());
-		await files.write(path, JSON.stringify(backup, null, 2));
+		const body = JSON.stringify(backup, null, 2);
+		await files.write(path, password ? JSON.stringify(await seal(body, password)) : body);
 		return { ok: true, path };
 	} catch (error) {
 		return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -119,6 +126,7 @@ export async function importSettingsBackup(
 	store: BackupStore,
 	dialogs: BackupDialogs,
 	files: BackupFiles,
+	password = "",
 ): Promise<SettingsImportResult> {
 	try {
 		const path = await dialogs.chooseImportPath();
@@ -134,7 +142,20 @@ export async function importSettingsBackup(
 			return { ok: false, message: "Arquivo inválido: o conteúdo não é um JSON válido." };
 		}
 
+		if (isRecord(value) && value.format === "mylocalcam-protected")
+			value = JSON.parse(await open(value, password));
 		const parsed = parseSettingsBackup(value, (cameras) => store.decryptLegacyBackup(cameras));
+		for (const camera of parsed.cameras) {
+			const prefix = camera.sourceType === "dvrip" ? "dvrip://" : "rtsp://";
+			for (const source of [camera.lowQualitySource, camera.highQualitySource]) {
+				if (source === null) continue;
+				if (!source.toLowerCase().startsWith(prefix) || !URL.canParse(source) || !new URL(source).hostname)
+					throw new Error("Fonte de vídeo incompatível no backup.");
+			}
+		}
+		validateReferences(parsed.cameras, parsed.layouts, parsed.selectedLayoutId);
+		if (!(await dialogs.confirmRestore(parsed.cameras.length, parsed.layouts.length)))
+			return { ok: false, message: "Importação cancelada." };
 		store.importPlaintext(parsed);
 		return {
 			ok: true,

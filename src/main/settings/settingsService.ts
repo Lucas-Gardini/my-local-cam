@@ -7,6 +7,9 @@ function toPreferences(): AppPreferences {
 	const settings = applicationStore.getSettings();
 	return {
 		autostart: settings.autostart,
+		theme: settings.theme ?? "dark",
+		adaptive: settings.adaptive ?? false,
+		idleMinutes: settings.idleMinutes ?? 0,
 		defaultQuality: settings.defaultQuality,
 		hasUnlockPassword: settings.unlockPasswordHash !== null,
 	};
@@ -25,6 +28,7 @@ export function updatePreferences(input: UpdatePreferencesInput): AppPreferences
 	const current = applicationStore.getSettings();
 	const updated = {
 		...current,
+		...input,
 		...(input.autostart !== undefined ? { autostart: input.autostart } : {}),
 		...(input.defaultQuality !== undefined ? { defaultQuality: input.defaultQuality } : {}),
 	};

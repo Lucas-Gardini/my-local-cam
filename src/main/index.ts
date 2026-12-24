@@ -1,7 +1,10 @@
-import { app, dialog, type BrowserWindow } from "electron";
+import { isTrusted, isLocked, lock, unlock } from "./ipc/guard";
+import { stopCameraOperations } from "./cameras/devices";
+import { notify } from "./ipc/windowHandlers";
+import { app, session, powerMonitor, dialog, type BrowserWindow } from "electron";
 import { deleteLegacyGo2rtcConfig } from "./bridge/go2rtcConfig";
 import { go2rtcService } from "./bridge/go2rtcService";
-import { listResolvedCameras } from "./cameras/cameraRepository";
+import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRepository";
 import { createMainWindow } from "./createWindow";
 import { registerIpcHandlers } from "./ipc";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
@@ -25,12 +28,48 @@ async function bootstrap(): Promise<void> {
 		return;
 	}
 
+	if (!applicationStore.getSettings().unlockPasswordHash) unlock();
 	registerIpcHandlers();
+	setInterval(() => {
+		if (quitting || isLocked()) return;
+		const { idleMinutes, unlockPasswordHash } = applicationStore.getSettings();
+		if (idleMinutes && unlockPasswordHash && powerMonitor.getSystemIdleTime() >= idleMinutes * 60) {
+			lock();
+			notify("session");
+			invalidateCameraSources();
+			void go2rtcService.stop();
+		}
+	}, 2000).unref();
+	// The file renderer has an opaque origin. Restrict the exception to our own media sockets.
+	session.defaultSession.webRequest.onBeforeSendHeaders(
+		{ urls: ["ws://127.0.0.1:1984/*"] },
+		(request, done) => {
+			if (
+				isLocked() ||
+				!request.webContents ||
+				!isTrusted(request.webContents) ||
+				request.resourceType !== "webSocket" ||
+				new URL(request.url).pathname !== "/api/ws"
+			) {
+				done({ cancel: true });
+				return;
+			}
+			done({ requestHeaders: { ...request.requestHeaders, Origin: "http://127.0.0.1:1984" } });
+		},
+	);
+	session.defaultSession.on("will-download", downloadOptions);
+	function downloadOptions(event: Electron.Event, item: Electron.DownloadItem) {
+		if (isLocked() || item.getMimeType() !== "image/png") {
+			event.preventDefault();
+			return;
+		}
+		item.setSaveDialogOptions({ title: "Salvar captura", filters: [{ name: "PNG", extensions: ["png"] }] });
+	}
 	syncAutostart();
 	ensureDefaultLayout();
 
 	try {
-		await go2rtcService.start(listResolvedCameras());
+		if (!isLocked()) await go2rtcService.start(listResolvedCameras());
 	} catch (error) {
 		console.error(
 			"[go2rtc] falha ao iniciar bridge de mídia:",
@@ -62,10 +101,19 @@ async function bootstrap(): Promise<void> {
 async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
+	lock();
+	await stopCameraOperations();
 	await go2rtcService.stop();
 }
 
-app.whenReady().then(bootstrap);
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+	app.on("second-instance", () => {
+		mainWindow?.restore();
+		mainWindow?.focus();
+	});
+	app.whenReady().then(bootstrap);
+}
 
 app.on("window-all-closed", () => {
 	void shutdown().finally(() => app.quit());

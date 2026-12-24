@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
+import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
 import { LayoutGrid } from "../components/LayoutGrid";
 
+import { chooseQuality } from "../lib/player";
+
 interface ViewerPageProps {
+	adaptive?: boolean;
+	onExpandedChange?: (expanded: boolean) => void;
 	layout: CameraLayout;
 	cameras: CameraViewModel[];
 	baseUrl: string;
@@ -13,7 +17,16 @@ interface ViewerPageProps {
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 }
 
-export function ViewerPage({ layout, cameras, baseUrl, defaultQuality, onFitModeChange }: ViewerPageProps) {
+export function ViewerPage({
+	layout,
+	cameras,
+	baseUrl,
+	defaultQuality,
+	adaptive = false,
+	onExpandedChange,
+	onFitModeChange,
+}: ViewerPageProps) {
+	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -26,6 +39,10 @@ export function ViewerPage({ layout, cameras, baseUrl, defaultQuality, onFitMode
 
 	const expandedCamera = cameras.find((camera) => camera.id === expandedId) ?? null;
 
+	useEffect(() => {
+		onExpandedChange?.(!!expandedCamera);
+	}, [onExpandedChange, expandedCamera]);
+	useEffect(() => () => onExpandedChange?.(false), [onExpandedChange]);
 	return (
 		<div className="h-full">
 			<LayoutGrid
@@ -34,7 +51,12 @@ export function ViewerPage({ layout, cameras, baseUrl, defaultQuality, onFitMode
 				baseUrl={baseUrl}
 				editable={false}
 				defaultQuality={defaultQuality}
-				onExpand={setExpandedId}
+				adaptive={adaptive}
+				expandedId={expandedCamera?.id}
+				onExpand={(id, manual) => {
+					setExpandedQuality(manual);
+					setExpandedId(id);
+				}}
 				onFitModeChange={onFitModeChange}
 				onTilesChange={() => {}}
 			/>
@@ -45,7 +67,8 @@ export function ViewerPage({ layout, cameras, baseUrl, defaultQuality, onFitMode
 						camera={expandedCamera}
 						baseUrl={baseUrl}
 						onExpand={() => setExpandedId(null)}
-						defaultQuality={defaultQuality}
+						quality={chooseQuality(defaultQuality, adaptive, true, expandedQuality)}
+						onQualityChange={setExpandedQuality}
 						onFitModeChange={onFitModeChange}
 						fullscreen
 					/>

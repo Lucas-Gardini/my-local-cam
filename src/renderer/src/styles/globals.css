@@ -56,3 +56,10 @@ body,
 *::-webkit-scrollbar-corner {
 	background: transparent;
 }
+html[data-theme="light"] { color-scheme:light; background:#f4f4f5 }
+html[data-theme="light"] :is(.bg-zinc-950,.bg-zinc-900,.bg-zinc-800) {background-color:#fafafa;color:#18181b}
+html[data-theme="light"] :is(.text-zinc-100,.text-zinc-200,.text-zinc-300,.text-zinc-400,.text-zinc-500) {color:#3f3f46}
+html[data-theme="light"] :is(.border-zinc-700,.border-zinc-800){border-color:#d4d4d8}
+html[data-theme="light"] :is(input,textarea,select,option){background-color:white;color:#18181b}
+html[data-theme="light"] button:hover {background-color:#dbeafe;color:#172554}
+html[data-theme="light"] .bg-black :is(.text-zinc-100,.text-zinc-200,.text-zinc-300,.text-zinc-400){color:white}

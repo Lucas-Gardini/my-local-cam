@@ -1,0 +1,176 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Camera } from "@shared/camera.types";
+import {
+	createCamera,
+	updateCamera,
+	testCameraInput,
+	removeCamera,
+	toViewModel,
+	invalidateCameraSources,
+	getEditableFields,
+	reconnectCamera,
+} from "../src/main/cameras/cameraRepository";
+import { registerCameraHandlers } from "../src/main/ipc/cameraHandlers";
+import { stopCameraOperations } from "../src/main/cameras/devices";
+
+const { probe, sync, handlers } = vi.hoisted(() => ({
+	probe: vi.fn(),
+	sync: vi.fn(),
+	handlers: new Map(),
+}));
+let cameras: Camera[] = [];
+let revision = 0;
+vi.mock("../src/main/storage/applicationStore", () => ({
+	applicationStore: {
+		getCameras: () => structuredClone(cameras),
+		setCameras: (next: Camera[]) => {
+			cameras = next;
+			revision++;
+		},
+		getCameraRevision: () => revision,
+		removeCamera: (id: string) => {
+			cameras = cameras.filter((c) => c.id !== id);
+			revision++;
+		},
+	},
+}));
+vi.mock("../src/main/bridge/go2rtcService", () => ({
+	go2rtcService: { probe },
+}));
+vi.mock("../src/main/ipc/windowHandlers", () => ({ notify: vi.fn() }));
+vi.mock("../src/main/ipc/bridgeHandlers", () => ({
+	syncBridge: sync,
+	restartBridge: sync,
+}));
+vi.mock("../src/main/ipc/guard", () => ({
+	assertUnlocked: vi.fn(),
+	guarded: { handle: (key: string, f: unknown) => handlers.set(key, f) },
+}));
+vi.mock("electron", () => ({
+	ipcMain: { handle: (key: string, f: unknown) => handlers.set(key, f) },
+}));
+const input = {
+	name: "Porta",
+	xaddrs: "http://cam",
+	username: "ana",
+	password: "key",
+	lowQualityUrl: "rtsp://cam/sd",
+	highQualityUrl: "rtsp://cam/hd",
+};
+beforeEach(() => {
+	cameras = [];
+	probe.mockReset().mockResolvedValue({ ok: true });
+});
+it("retains embedded credentials and sensitive query fields on rename, test and reconnect", async () => {
+	const source = "rtsp://u:hidden@cam/stream?channel=1&password=secret";
+	const camera = await createCamera({
+		...input,
+		xaddrs: "",
+		username: "",
+		password: "",
+		lowQualityUrl: source,
+		highQualityUrl: source,
+	});
+	const { id } = camera;
+	const before = toViewModel(camera);
+	const editable = getEditableFields(id);
+	expect(editable.lowQualityUrl).toEqual("rtsp://cam/stream?channel=1");
+	const renamed = await updateCamera(id, {
+		...editable,
+		name: "Sala",
+		password: "",
+	});
+	expect(renamed.lowQualitySource).toBe(source);
+	expect(toViewModel(renamed)).toEqual({ ...before, name: "Sala" });
+	await testCameraInput({ ...editable, password: "" }, id);
+	expect(probe).toHaveBeenCalledWith(source);
+	expect((await reconnectCamera(id)).lowQualitySource).toBe(source);
+});
+it("retains embedded RTSP credentials across a path change only at the same destination", async () => {
+	const source = "rtsp://u:hidden@cam/stream";
+	const { id } = await createCamera({
+		...input,
+		username: "",
+		password: "",
+		lowQualityUrl: source,
+		highQualityUrl: source,
+	});
+	const edit = {
+		...getEditableFields(id),
+		password: "",
+		lowQualityUrl: "rtsp://cam/other",
+	};
+	expect((await updateCamera(id, edit)).lowQualitySource).toBe("rtsp://u:hidden@cam/other");
+	await expect(updateCamera(id, { ...edit, lowQualityUrl: "rtsp://other/stream" })).rejects.toThrow(/senha/i);
+});
+it("does not commit a resolution after lock even when already unlocked again", async () => {
+	const pending = createCamera(input);
+	await stopCameraOperations();
+	await expect(pending).rejects.toThrow();
+	expect(cameras).toEqual([]);
+});
+it("does not apply late edits after a restore reusing the same ID", async () => {
+	const { id } = await createCamera(input);
+	const pending = updateCamera(id, { ...input, name: "A" });
+	invalidateCameraSources();
+	await expect(pending).rejects.toThrow();
+	expect(cameras[0].name).toBe("Porta");
+});
+it("does not resurrect an entry removed while resolving", async () => {
+	const { id } = await createCamera(input);
+	const edit = updateCamera(id, { ...input, lowQualityUrl: "rtsp://cam/b" });
+	removeCamera(id);
+	await expect(edit).rejects.toThrow();
+	expect(cameras).toEqual([]);
+});
+it("preserves unrelated concurrent edits", async () => {
+	const first = await createCamera(input),
+		second = await createCamera(input);
+	await Promise.all([
+		updateCamera(first.id, { ...input, name: "A" }),
+		updateCamera(second.id, { ...input, name: "B" }),
+	]);
+	expect(cameras.map((c) => c.name)).toEqual(["A", "B"]);
+});
+it("checks independent HD and SD with a retained password", async () => {
+	const { id } = await createCamera(input);
+	probe.mockResolvedValueOnce({ ok: false, reason: "timeout" });
+	const result = await testCameraInput({ ...input, password: "", lowQualityUrl: "rtsp://CAM:554/sd" }, id);
+	expect(probe).toHaveBeenCalledTimes(2);
+	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/hd");
+	expect(result.ok).toBe(false);
+	expect(result.message).toMatch(/SD.*tempo/i);
+});
+it("deduplicates identical sources", async () => {
+	await testCameraInput({ ...input, highQualityUrl: "" });
+	expect(probe).toHaveBeenCalledTimes(1);
+});
+it.each([
+	{ username: "other" },
+	{ lowQualityUrl: "rtsp://cam:551/sd" },
+	{ highQualityUrl: "rtsp://else/hd" },
+	{ xaddrs: "xm://cam:554/:1" },
+])("blocks reuse at changed destination %o", async (change) => {
+	const { id } = await createCamera(input);
+	const edit = { ...input, password: "", ...change };
+	expect((await testCameraInput(edit, id)).ok).toBe(false);
+	await expect(updateCamera(id, edit)).rejects.toThrow(/senha/i);
+	expect(probe).not.toHaveBeenCalled();
+});
+it("changes only the affected stream and invalidates both on restore", async () => {
+	const cam = await createCamera(input),
+		before = toViewModel(cam);
+	const after = toViewModel(await updateCamera(cam.id, { ...input, highQualityUrl: "rtsp://cam/new" }));
+	expect(after.lowStreamName).toBe(before.lowStreamName);
+	expect(after.highStreamName).not.toBe(before.highStreamName);
+	invalidateCameraSources();
+	expect(toViewModel(cameras[0]).lowStreamName).not.toBe(after.lowStreamName);
+});
+it("reports committed media-pending creation and retries without duplicate", async () => {
+	registerCameraHandlers();
+	sync.mockRejectedValueOnce(new Error("offline"));
+	const result = await handlers.get("cameras:create")({}, input);
+	expect(result).toMatchObject({ state: "pending", id: cameras[0].id });
+	expect(await handlers.get("cameras:sync")({})).toBe(true);
+	expect(cameras).toHaveLength(1);
+});

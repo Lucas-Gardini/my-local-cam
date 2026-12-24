@@ -10,7 +10,12 @@ const api: MyLocalCamApi = {
 		update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.camerasUpdate, id, input),
 		setFitMode: (id, fitMode) => ipcRenderer.invoke(IPC_CHANNELS.camerasSetFitMode, id, fitMode),
 		remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRemove, id),
-		test: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasTest, input),
+		test: (input, id) => ipcRenderer.invoke(IPC_CHANNELS.camerasTest, input, id),
+		sync: () => ipcRenderer.invoke(IPC_CHANNELS.camerasSync),
+		discover: () => ipcRenderer.invoke(IPC_CHANNELS.camerasDiscover),
+		cancelDiscovery: () => ipcRenderer.invoke(IPC_CHANNELS.camerasCancelDiscovery),
+		ptzCapabilities: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzCapabilities, id),
+		ptz: (id, action) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtz, id, action),
 		reconnect: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasReconnect, id),
 	},
 
@@ -31,14 +36,27 @@ const api: MyLocalCamApi = {
 	},
 
 	settings: {
-		export: () => ipcRenderer.invoke(IPC_CHANNELS.settingsExport),
-		import: () => ipcRenderer.invoke(IPC_CHANNELS.settingsImport),
+		export: (password) => ipcRenderer.invoke(IPC_CHANNELS.settingsExport, password),
+		import: (password) => ipcRenderer.invoke(IPC_CHANNELS.settingsImport, password),
 		getPreferences: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetPreferences),
 		updatePreferences: (input) => ipcRenderer.invoke(IPC_CHANNELS.settingsUpdatePreferences, input),
-		setUnlockPassword: (password) => ipcRenderer.invoke(IPC_CHANNELS.settingsSetUnlockPassword, password),
-		verifyUnlockPassword: (password) => ipcRenderer.invoke(IPC_CHANNELS.settingsVerifyUnlockPassword, password),
+		setUnlockPassword: (password, current) =>
+			ipcRenderer.invoke(IPC_CHANNELS.settingsSetUnlockPassword, password, current),
+		verifyUnlockPassword: (password) =>
+			ipcRenderer.invoke(IPC_CHANNELS.settingsVerifyUnlockPassword, password),
 	},
 
+	session: {
+		state: () => ipcRenderer.invoke("session:state"),
+		report: (players) => ipcRenderer.invoke("session:report", players),
+		monitors: () => ipcRenderer.invoke("session:monitors"),
+		metrics: () => ipcRenderer.invoke("session:metrics"),
+		onChange(callback) {
+			const listener = (_: IpcRendererEvent, kind: string) => callback(kind);
+			ipcRenderer.on("session:change", listener);
+			return () => ipcRenderer.removeListener("session:change", listener);
+		},
+	},
 	window: {
 		minimize: () => ipcRenderer.invoke(IPC_CHANNELS.windowMinimize),
 		toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.windowToggleMaximize),

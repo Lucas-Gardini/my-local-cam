@@ -1,6 +1,6 @@
-import { type FormEvent, useState } from "react";
-import { Download, Pencil, Plus, PlugZap, RefreshCw, Trash2, Upload, X } from "lucide-react";
-import type { CameraInput } from "@shared/camera.types";
+import { type FormEvent, useState, useEffect, useRef } from "react";
+import { Pencil, Plus, PlugZap, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import type { CameraInput, CameraMutation } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import type { useCameras } from "../stores/cameraStore";
 
@@ -26,15 +26,54 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 	const [formError, setFormError] = useState<string | null>(null);
 
 	const [testing, setTesting] = useState(false);
-	const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+	const [testResult, setTestResult] = useState<{
+		ok: boolean;
+		message: string;
+	} | null>(null);
 
 	const [importText, setImportText] = useState("");
 	const [importOpen, setImportOpen] = useState(false);
 	const [importMessage, setImportMessage] = useState<string | null>(null);
 
-	const [backupBusy, setBackupBusy] = useState(false);
-	const [backupMessage, setBackupMessage] = useState<string | null>(null);
-
+	const [pending, setPending] = useState(false);
+	const [discovering, setDiscovering] = useState(false);
+	const [found, setFound] = useState<string[]>([]);
+	const [discoveryMessage, setDiscoveryMessage] = useState("");
+	const discoveryId = useRef(0);
+	useEffect(
+		() => () => {
+			discoveryId.current++;
+			void window.myLocalCam.cameras.cancelDiscovery().catch(() => {});
+		},
+		[],
+	);
+	async function discovery() {
+		const id = ++discoveryId.current;
+		setFound([]);
+		setDiscoveryMessage("");
+		if (discovering) {
+			setDiscovering(false);
+			await window.myLocalCam.cameras.cancelDiscovery().catch(() => {});
+			return;
+		}
+		setDiscovering(true);
+		try {
+			const devices = await window.myLocalCam.cameras.discover();
+			if (id !== discoveryId.current) return;
+			setFound(devices);
+			setDiscoveryMessage(
+				devices.length
+					? "Escolha um dispositivo e confirme os dados no formulário."
+					: "Nenhuma câmera ONVIF encontrada.",
+			);
+		} catch {
+			if (id === discoveryId.current) setDiscoveryMessage("Falha na descoberta ONVIF.");
+		} finally {
+			if (id === discoveryId.current) setDiscovering(false);
+		}
+	}
+	const [warning, setWarning] = useState("");
+	const [importing, setImporting] = useState(false);
 	const isXmEye = isXmAddress(form.xaddrs);
 	let xmAddress: { host: string; port: number; channel: number } | null = null;
 	let xmError: string | null = null;
@@ -70,11 +109,15 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 		setSaving(true);
 		setFormError(null);
 		try {
-			if (editingId) {
-				await window.myLocalCam.cameras.update(editingId, form);
-			} else {
-				await window.myLocalCam.cameras.create(form);
-			}
+			const result = editingId
+				? await window.myLocalCam.cameras.update(editingId, form)
+				: await window.myLocalCam.cameras.create(form);
+			if (!accept(result)) return;
+			setWarning(
+				testResult && !testResult.ok
+					? "Cadastro salvo. Há falhas no último teste.\n" + testResult.message
+					: "",
+			);
 			resetForm();
 			await refresh();
 		} catch (error) {
@@ -88,7 +131,7 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 		setTesting(true);
 		setTestResult(null);
 		try {
-			const result = await window.myLocalCam.cameras.test(form);
+			const result = await window.myLocalCam.cameras.test(form, editingId ?? undefined);
 			setTestResult({ ok: result.ok, message: result.message });
 		} catch (error) {
 			setTestResult({
@@ -100,51 +143,45 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 		}
 	}
 
-	async function handleExportSettings() {
-		setBackupBusy(true);
-		setBackupMessage(null);
+	function accept(result: CameraMutation) {
+		if (result.state === "rejected") {
+			setFormError(result.message);
+			return false;
+		}
+		setPending(result.state === "pending");
+		return true;
+	}
+
+	async function changeCamera(id: string, action: "remove" | "reconnect") {
+		setSaving(true);
+		setFormError(null);
 		try {
-			const result = await window.myLocalCam.settings.export();
-			setBackupMessage(result.ok ? `Configurações exportadas para ${result.path}` : (result.message ?? "Falha ao exportar."));
-		} catch (error) {
-			setBackupMessage(error instanceof Error ? error.message : String(error));
+			const result = await window.myLocalCam.cameras[action](id);
+			if (!accept(result)) return;
+			if (editingId === id && action === "remove") resetForm();
+			await refresh();
+		} catch {
+			setFormError("Não foi possível atualizar as câmeras.");
 		} finally {
-			setBackupBusy(false);
+			setSaving(false);
 		}
 	}
 
-	async function handleImportSettings() {
-		setBackupBusy(true);
-		setBackupMessage(null);
+	async function retrySync() {
+		setSaving(true);
 		try {
-			const result = await window.myLocalCam.settings.import();
-			if (result.ok) {
-				// Cameras, layouts and the selected layout were all replaced —
-				// reloading is simpler and safer than patching every store by hand.
-				window.location.reload();
-				return;
-			}
-			setBackupMessage(result.message ?? "Falha ao importar.");
-		} catch (error) {
-			setBackupMessage(error instanceof Error ? error.message : String(error));
+			setPending(!(await window.myLocalCam.cameras.sync()));
+			await refresh();
+		} catch {
+			setPending(true);
 		} finally {
-			setBackupBusy(false);
+			setSaving(false);
 		}
-	}
-
-	async function handleRemove(id: string) {
-		if (editingId === id) resetForm();
-		await window.myLocalCam.cameras.remove(id);
-		await refresh();
-	}
-
-	async function handleReconnect(id: string) {
-		await window.myLocalCam.cameras.reconnect(id);
-		await refresh();
 	}
 
 	async function handleImport() {
 		setImportMessage(null);
+		setImporting(true);
 		try {
 			const result = await window.myLocalCam.cameras.importJson(importText);
 			const errorsSuffix =
@@ -154,10 +191,13 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 			setImportMessage(
 				`${result.imported} câmera(s) importada(s), ${result.skipped} ignorada(s).${errorsSuffix}`,
 			);
+			if (result.imported) setPending(Boolean(result.pending));
 			setImportText("");
 			await refresh();
 		} catch (error) {
 			setImportMessage(error instanceof Error ? error.message : String(error));
+		} finally {
+			setImporting(false);
 		}
 	}
 
@@ -170,15 +210,14 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 						<li
 							key={camera.id}
 							className={`flex items-center justify-between rounded-lg border px-3 py-2 ${
-								editingId === camera.id
-									? "border-zinc-500 bg-zinc-800"
-									: "border-zinc-800 bg-zinc-900"
+								editingId === camera.id ? "border-zinc-500 bg-zinc-800" : "border-zinc-800 bg-zinc-900"
 							}`}
 						>
 							<span className="text-sm">{camera.name}</span>
 							<div className="flex items-center gap-1">
 								<button
 									type="button"
+									disabled={saving || testing}
 									title="Editar"
 									onClick={() => void handleEdit(camera.id)}
 									className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
@@ -187,16 +226,18 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 								</button>
 								<button
 									type="button"
+									disabled={saving || testing}
 									title="Reconectar"
-									onClick={() => void handleReconnect(camera.id)}
+									onClick={() => void changeCamera(camera.id, "reconnect")}
 									className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
 								>
 									<RefreshCw className="h-3.5 w-3.5" />
 								</button>
 								<button
 									type="button"
+									disabled={saving || testing}
 									title="Remover"
-									onClick={() => void handleRemove(camera.id)}
+									onClick={() => void changeCamera(camera.id, "remove")}
 									className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
 								>
 									<Trash2 className="h-3.5 w-3.5" />
@@ -210,34 +251,19 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 				</ul>
 			</section>
 
-			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-				<h2 className="mb-2 text-sm font-semibold text-zinc-300">Backup</h2>
-				<p className="mb-2 text-xs text-zinc-500">
-					Exporta ou restaura câmeras e layouts. Credenciais continuam criptografadas no arquivo, então só
-					funcionam de volta na mesma conta do Windows que gerou o backup.
+			{warning && (
+				<p role="status" className="whitespace-pre-line text-xs text-amber-400">
+					{warning}
 				</p>
-				<div className="flex items-center gap-2">
-					<button
-						type="button"
-						onClick={() => void handleExportSettings()}
-						disabled={backupBusy}
-						className="flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
-					>
-						<Download className="h-3.5 w-3.5" />
-						Exportar configurações
-					</button>
-					<button
-						type="button"
-						onClick={() => void handleImportSettings()}
-						disabled={backupBusy}
-						className="flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
-					>
-						<Upload className="h-3.5 w-3.5" />
-						Importar configurações
+			)}
+			{pending && (
+				<div role="status" className="rounded-md border border-amber-700 p-3 text-sm text-amber-300">
+					Alterações salvas. Sincronização de vídeo pendente.{" "}
+					<button type="button" disabled={saving} onClick={() => void retrySync()} className="underline">
+						Tentar sincronizar
 					</button>
 				</div>
-				{backupMessage && <p className="mt-2 text-xs text-zinc-400">{backupMessage}</p>}
-			</section>
+			)}
 
 			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
 				<button
@@ -260,7 +286,7 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 						<button
 							type="button"
 							onClick={() => void handleImport()}
-							disabled={!importText.trim()}
+							disabled={importing || !importText.trim()}
 							className="self-start rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 disabled:opacity-40"
 						>
 							Importar
@@ -278,6 +304,7 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 					</h2>
 					{editingId && (
 						<button
+							disabled={saving || testing}
 							type="button"
 							onClick={resetForm}
 							title="Cancelar edição"
@@ -288,102 +315,161 @@ export function CamerasPage({ camerasState }: CamerasPageProps) {
 						</button>
 					)}
 				</div>
-				<form onSubmit={handleSubmit} className="grid grid-cols-2 gap-2">
-					<input
-						required
-						placeholder="Nome"
-						value={form.name}
-						onChange={(event) => setForm({ ...form, name: event.target.value })}
-						className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-					/>
-					<input
-						required
-						placeholder="xaddrs (http://..., xm://... ou vazio)"
-						value={form.xaddrs}
-						onChange={(event) => setForm({ ...form, xaddrs: event.target.value })}
-						className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-					/>
-					<input
-						placeholder="Usuário"
-						value={form.username}
-						onChange={(event) => setForm({ ...form, username: event.target.value })}
-						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-					/>
-					<input
-						placeholder={editingId ? "Senha (deixe em branco para manter)" : "Senha"}
-						type="password"
-						value={form.password}
-						onChange={(event) => setForm({ ...form, password: event.target.value })}
-						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-					/>
-
-					{isXmEye ? (
-						<div className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 p-2 text-xs text-zinc-300">
-							{xmAddress ? (
-								<dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-									<dt className="text-zinc-500">Tipo</dt>
-									<dd>XMEye / DVR-IP</dd>
-									<dt className="text-zinc-500">DVR</dt>
-									<dd>
-										{xmAddress.host}:{xmAddress.port}
-									</dd>
-									<dt className="text-zinc-500">Canal</dt>
-									<dd>{xmAddress.channel}</dd>
-									<dt className="text-zinc-500">Qualidade</dt>
-									<dd>Automática pelo DVR</dd>
-								</dl>
-							) : (
-								<p className="whitespace-pre-line text-red-400">{xmError}</p>
-							)}
-						</div>
-					) : (
-						<>
-							<input
-								placeholder="URL baixa qualidade (rtsp://...)"
-								value={form.lowQualityUrl}
-								onChange={(event) => setForm({ ...form, lowQualityUrl: event.target.value })}
-								className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-							/>
-							<input
-								placeholder="URL alta qualidade (rtsp://...)"
-								value={form.highQualityUrl}
-								onChange={(event) => setForm({ ...form, highQualityUrl: event.target.value })}
-								className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-							/>
-						</>
-					)}
-
-					<div className="col-span-2 flex items-center gap-2">
-						<button
-							type="submit"
-							disabled={saving}
-							className="rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 disabled:opacity-40"
-						>
-							{saving ? "Salvando…" : editingId ? "Salvar alterações" : "Adicionar câmera"}
-						</button>
+				{!editingId && (
+					<div className="mb-3 flex flex-col items-start gap-2 text-xs text-zinc-300">
 						<button
 							type="button"
-							onClick={() => void handleTest()}
-							disabled={testing || !form.xaddrs}
-							className="flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+							className="rounded border border-zinc-700 px-3 py-2 hover:bg-zinc-800"
+							disabled={saving || testing}
+							onClick={() => void discovery()}
 						>
-							<PlugZap className="h-3.5 w-3.5" />
-							{testing ? "Testando…" : "Testar conexão"}
+							{discovering ? "Cancelar busca" : "Buscar câmeras ONVIF na rede local"}
 						</button>
+						<span role="status">{discoveryMessage}</span>
+						{found.map((address) => (
+							<button
+								key={address}
+								type="button"
+								disabled={saving || testing}
+								className="break-all text-left underline"
+								onClick={() => {
+									resetForm();
+									setForm({
+										...emptyForm,
+										xaddrs: address,
+										name: new URL(address).hostname,
+									});
+									setFound([]);
+									setDiscoveryMessage("");
+								}}
+							>
+								{address}
+							</button>
+						))}
 					</div>
+				)}
+				<form onSubmit={handleSubmit} onChange={() => setTestResult(null)}>
+					<fieldset disabled={saving || testing} className="grid grid-cols-2 gap-2">
+						<input
+							required
+							placeholder="Nome"
+							value={form.name}
+							onChange={(event) => setForm({ ...form, name: event.target.value })}
+							className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+						/>
+						<input
+							placeholder="Endereço ONVIF ou xm://… (opcional para RTSP)"
+							value={form.xaddrs}
+							onChange={(event) =>
+								setForm({
+									...form,
+									xaddrs: event.target.value,
+									authorizedRtspHost: "",
+								})
+							}
+							className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+						/>
+						<input
+							placeholder="Usuário"
+							value={form.username}
+							onChange={(event) => setForm({ ...form, username: event.target.value })}
+							className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+						/>
+						<input
+							placeholder={editingId ? "Senha (deixe em branco para manter)" : "Senha"}
+							type="password"
+							value={form.password}
+							onChange={(event) => setForm({ ...form, password: event.target.value })}
+							className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+						/>
 
-					{formError && <p className="col-span-2 text-xs text-red-400">{formError}</p>}
-					{testResult && (
-						<p
-							className={`col-span-2 whitespace-pre-line rounded-md border p-2 text-xs ${
-								testResult.ok
-									? "border-emerald-800 bg-emerald-950/40 text-emerald-300"
-									: "border-red-800 bg-red-950/40 text-red-300"
-							}`}
-						>
-							{testResult.message}
-						</p>
-					)}
+						{!form.lowQualityUrl && !form.highQualityUrl && /^https?:\/\//i.test(form.xaddrs) && (
+							<details className="col-span-2 text-xs text-zinc-400">
+								<summary className="cursor-pointer">Autorizar outro host RTSP indicado pelo ONVIF</summary>
+								<p className="my-2">
+									Digite apenas um host que você verificou. Ele poderá receber a senha da câmera.
+								</p>
+								<input
+									className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+									placeholder="Host RTSP autorizado (opcional)"
+									value={form.authorizedRtspHost ?? ""}
+									onChange={(event) =>
+										setForm({
+											...form,
+											authorizedRtspHost: event.target.value,
+										})
+									}
+								/>
+							</details>
+						)}
+						{isXmEye ? (
+							<div className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 p-2 text-xs text-zinc-300">
+								{xmAddress ? (
+									<dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+										<dt className="text-zinc-500">Tipo</dt>
+										<dd>XMEye / DVR-IP</dd>
+										<dt className="text-zinc-500">DVR</dt>
+										<dd>
+											{xmAddress.host}:{xmAddress.port}
+										</dd>
+										<dt className="text-zinc-500">Canal</dt>
+										<dd>{xmAddress.channel}</dd>
+										<dt className="text-zinc-500">Qualidade</dt>
+										<dd>Automática pelo DVR</dd>
+									</dl>
+								) : (
+									<p className="whitespace-pre-line text-red-400">{xmError}</p>
+								)}
+							</div>
+						) : (
+							<>
+								<input
+									placeholder="URL baixa qualidade (rtsp://...)"
+									value={form.lowQualityUrl}
+									onChange={(event) => setForm({ ...form, lowQualityUrl: event.target.value })}
+									className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+								/>
+								<input
+									placeholder="URL alta qualidade (rtsp://...)"
+									value={form.highQualityUrl}
+									onChange={(event) => setForm({ ...form, highQualityUrl: event.target.value })}
+									className="col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
+								/>
+							</>
+						)}
+
+						<div className="col-span-2 flex items-center gap-2">
+							<button
+								type="submit"
+								disabled={saving}
+								className="rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 disabled:opacity-40"
+							>
+								{saving ? "Salvando…" : editingId ? "Salvar alterações" : "Adicionar câmera"}
+							</button>
+							<button
+								type="button"
+								onClick={() => void handleTest()}
+								disabled={testing || !(form.xaddrs || form.lowQualityUrl || form.highQualityUrl)}
+								className="flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+							>
+								<PlugZap className="h-3.5 w-3.5" />
+								{testing ? "Testando…" : "Testar conexão"}
+							</button>
+						</div>
+
+						{formError && <p className="col-span-2 text-xs text-red-400">{formError}</p>}
+						{testResult && (
+							<p
+								className={`col-span-2 whitespace-pre-line rounded-md border p-2 text-xs ${
+									testResult.ok
+										? "border-emerald-800 bg-emerald-950/40 text-emerald-300"
+										: "border-red-800 bg-red-950/40 text-red-300"
+								}`}
+							>
+								{testResult.message}
+							</p>
+						)}
+					</fieldset>
 				</form>
 			</section>
 		</div>

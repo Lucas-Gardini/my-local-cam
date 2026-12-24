@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { ipcMain } from "electron";
+import { guarded as ipcMain } from "./guard";
+import { validateReferences } from "../storage/references";
 import type { CameraLayout, CameraLayoutTile, CreateLayoutInput } from "@shared/layout.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { cameraLayoutSchema, createLayoutInputSchema } from "@shared/schemas";
@@ -73,6 +74,7 @@ export function registerLayoutHandlers(): void {
 			throw new Error(`Layout "${updated.id}" não encontrado.`);
 		}
 		layouts[index] = { ...updated, updatedAt: nowIso() };
+		validateReferences(listCameras(), layouts, null);
 		applicationStore.setLayouts(layouts);
 	});
 
@@ -82,9 +84,11 @@ export function registerLayoutHandlers(): void {
 		if (applicationStore.getSelectedLayoutId() === id) {
 			applicationStore.setSelectedLayoutId(remaining[0]?.id ?? null);
 		}
+		ensureDefaultLayout();
 	});
 
 	ipcMain.handle(IPC_CHANNELS.layoutsSelect, (_event, id: string): void => {
+		validateReferences(listCameras(), applicationStore.getLayouts(), id);
 		applicationStore.setSelectedLayoutId(id);
 	});
 

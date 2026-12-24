@@ -19,10 +19,10 @@ export function buildGo2rtcInlineConfig(): string {
 	return JSON.stringify({
 		api: {
 			listen: `${GO2RTC_HOST}:${GO2RTC_PORT}`,
-			// file:// renderers send Origin: null. Loopback binding keeps this
-			// API local while allowing the vendored WebRTC client to connect.
-			origin: "*",
+			// Electron supplies a same-origin header for trusted viewers.
 		},
+		rtsp: { listen: "" },
+		webrtc: { listen: "127.0.0.1:8555", candidates: ["127.0.0.1:8555"] },
 		log: { level: "warn" },
 	});
 }
@@ -34,13 +34,14 @@ export function buildGo2rtcLaunchArguments(): string[] {
 export function buildStreamRegistrations(
 	baseUrl: string,
 	cameras: ResolvedCamera[],
-): Array<{ name: string; url: string }> {
+): Array<{ name: string; source: string; url: string }> {
 	return cameras.flatMap((camera) =>
 		[
 			[camera.lowStreamName, camera.lowSource],
 			[camera.highStreamName, camera.highSource],
 		].map(([name, source]) => ({
 			name,
+			source,
 			url: `${baseUrl}/api/streams?name=${encodeURIComponent(name)}&src=${encodeURIComponent(source)}`,
 		})),
 	);

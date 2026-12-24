@@ -61,7 +61,10 @@ npm run dev
 ## Interface
 
 - Janela sem bordas nativas do Windows — barra de título própria (arrastar, minimizar, maximizar, fechar).
-- Grade abre sempre na melhor qualidade (HD); cada câmera tem um botão **HD/SD** próprio pra trocar de qualidade individualmente.
+- A grade usa a qualidade configurada. O modo adaptativo opcional usa SD na grade e HD ao ampliar. O botão HD/SD permite ajustar a câmera.
+- Com o cartão em foco, use M para som e S para salvar uma captura PNG. O som começa desligado. Apenas um player por janela pode emitir áudio.
+- O botão de atividade abre diagnóstico, reconexão de vídeos offline, relatório local sem nomes de câmeras, rotação de layouts e janelas por monitor. Configure a rotação em cada janela. Fechar a janela principal encerra todas.
+- Na página Câmeras, a descoberta ONVIF consulta a rede local sob demanda. Confirme o cadastro manualmente. O controle PTZ requer dispositivo compatível. Cada comando tem limite de 1,5 segundo.
 - Cada câmera também pode alternar entre **Preencher** (padrão, ocupa toda a área e pode cortar as bordas) e **Exibir inteira** (preserva toda a imagem, com barras quando necessário). A escolha fica salva por câmera.
 - Duplo clique numa câmera amplia num modal; `Esc` fecha, `F11` alterna tela cheia.
 - Editor de layout: criar, renomear, duplicar, excluir, arrastar e redimensionar câmeras livremente (sem grades fixas 2×2/3×3).
@@ -105,19 +108,17 @@ Também dá pra adicionar/editar uma câmera por vez no formulário da página C
 
 ## Backup
 
-**Exportar configurações** / **Importar configurações** salvam ou restauram câmeras, conexões, layouts e a seleção atual num arquivo `.json` versionado (`format: "mylocalcam-backup"`, `version: 1`) via diálogo nativo do Windows.
+Em **Configurações → Backup e restauração**, defina uma senha de pelo menos dez caracteres para exportar um arquivo portátil protegido com scrypt e AES-256-GCM. Guarde a senha separadamente. Deixe o campo vazio para gerar JSON v1 com credenciais legíveis após confirmação. O backup inclui câmeras, layouts, seleção, tema e qualidade. A senha de abertura e o início com Windows permanecem locais.
 
-O backup é portátil e, por isso, contém endereços, usuários, senhas e URLs das câmeras em texto legível. Antes de abrir o diálogo de salvamento, o app exige uma confirmação explícita sobre esse risco. Guarde o arquivo como uma credencial: qualquer pessoa que conseguir lê-lo poderá acessar esses dados.
-
-O importador valida o arquivo inteiro antes de alterar os dados atuais. Ele aceita o formato versionado, a mesma estrutura em texto simples sem cabeçalho e backups legados do MyLocalCam 0.5; estes últimos só podem ser descriptografados pela mesma conta do Windows que os criou.
+Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arquivo**. Confira as contagens antes de substituir os dados. Limite de 32 MB. O leitor aceita o formato v1 e backups antigos compatíveis, incluindo o legado criptografado pela mesma conta do Windows.
 
 ## Configurações
 
-Na aba **Config** dá pra ajustar:
+Escolha tema, qualidade, inicialização com Windows e senha de abertura. O bloqueio por inatividade do Windows é opcional e exige senha. Ele encerra a reprodução em todas as janelas até o desbloqueio. Não há recuperação automática da senha.
 
-- **Iniciar com o Windows** — desligado por padrão; liga/desliga o registro de login-item do Windows.
-- **Qualidade padrão ao abrir** — HD ou SD; define o estado inicial do botão HD/SD de cada câmera (o botão continua podendo trocar por câmera, independente do padrão).
-- **Senha de desbloqueio** (opcional) — se definida, o app pede essa senha toda vez que abre (só na abertura, não tranca de novo depois). Fica salva como hash (`scrypt`), nunca em texto puro. Sem recuperação automática: esquecer a senha exige remover os dados locais do app pra resetar.
+## Validação local
+
+Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais 39184 e 39555 e uma janela oculta. Procure a mensagem SMOKE PASS. O teste de senha incorreta gera um erro esperado no console.
 
 ## Segurança
 
@@ -125,9 +126,9 @@ Na aba **Config** dá pra ajustar:
 - Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.
 - Na primeira abertura da versão 0.6, câmeras do formato anterior são migradas de forma atômica. Se qualquer entrada não puder ser descriptografada, o arquivo original não é parcialmente sobrescrito e o bridge não inicia.
 - O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.
-- O renderer nunca recebe URLs de stream ou credenciais — apenas nomes de stream (`lowStreamName`/`highStreamName`).
+- O player recebe nomes temporários de stream. O formulário de edição recebe dados sem a senha armazenada.
 - `contextIsolation`, `sandbox` e `nodeIntegration: false` estão habilitados na janela principal.
-- Backups exportados são a exceção consciente à proteção em disco: usam texto simples para permitir restauração em outra máquina e exigem confirmação antes de serem salvos.
+- A exportação legível exige confirmação. Prefira o formato protegido por senha.
 
 Essa proteção reduz a exposição por leitura ou cópia casual do arquivo local e vincula os dados
 criptografados à conta do Windows. Ela não protege contra malware ou um administrador executando

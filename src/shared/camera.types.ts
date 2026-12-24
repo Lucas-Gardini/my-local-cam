@@ -1,4 +1,5 @@
 export interface ImportedCamera {
+	authorizedRtspHost?: string;
 	name: string;
 	xaddrs: string;
 	username: string;
@@ -51,6 +52,7 @@ export type CameraStatus =
 
 /** View model sent to the renderer — never carries source URLs or credentials. */
 export interface CameraViewModel {
+	onvif?: boolean;
 	id: string;
 	name: string;
 	enabled: boolean;
@@ -60,6 +62,7 @@ export interface CameraViewModel {
 }
 
 export interface CameraInput {
+	authorizedRtspHost?: string;
 	name: string;
 	xaddrs: string;
 	username: string;
@@ -87,7 +90,13 @@ export interface CameraTestResult {
 }
 
 export interface ImportResult {
+	pending?: boolean;
 	imported: number;
 	skipped: number;
 	errors: Array<{ name: string; message: string }>;
 }
+
+export type CameraMutation =
+	{ state: "rejected"; message: string } | { state: "saved" | "pending"; id: string };
+
+export type PtzAction = "up" | "down" | "left" | "right" | "in" | "out" | "stop";

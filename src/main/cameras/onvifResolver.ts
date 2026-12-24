@@ -1,23 +1,33 @@
 import { Cam, type OnvifProfile } from "onvif";
 import type { ImportedCamera } from "@shared/camera.types";
 import { injectCredentials } from "./sourceUtils";
+import { CameraError, parseRtsp } from "./destinations";
 import type { ResolvedPair } from "./xmResolver";
 
-function parseXaddrs(xaddrs: string): { hostname: string; port: number; path: string } {
+function parseXaddrs(xaddrs: string): {
+	hostname: string;
+	port: number;
+	path: string;
+} {
 	const url = new URL(xaddrs);
 	return {
 		hostname: url.hostname,
 		port: url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80,
-		path: url.pathname || "/onvif/device_service",
+		path: url.pathname === "/" ? "/onvif/device_service" : url.pathname,
 	};
 }
 
-function connectCam(camera: ImportedCamera): Promise<Cam> {
+export function connectCam(camera: Pick<ImportedCamera, "xaddrs" | "username" | "password">): Promise<Cam> {
 	const { hostname, port, path } = parseXaddrs(camera.xaddrs);
+	const url = new URL(camera.xaddrs);
+	if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
+		throw new CameraError("Endereço ONVIF inválido.");
 	return new Promise((resolve, reject) => {
 		new Cam(
 			{
 				hostname,
+				preserveAddress: true,
+				useSecure: url.protocol === "https:",
 				port,
 				path,
 				username: camera.username,
@@ -39,9 +49,23 @@ function getStreamUri(cam: Cam, profileToken: string, camera: ImportedCamera): P
 				reject(err ?? new Error("Resposta vazia do ONVIF GetStreamUri."));
 				return;
 			}
-			// Device-reported URIs rarely embed credentials even though the RTSP
-			// server still requires them, so inject the same way as plan §7 Regra 1.
-			resolve(injectCredentials(stream.uri, camera.username, camera.password));
+			try {
+				const target = parseRtsp(stream.uri);
+				const host = target.hostname.toLowerCase();
+				if (
+					host !== new URL(camera.xaddrs).hostname.toLowerCase() &&
+					host !== camera.authorizedRtspHost?.trim().toLowerCase()
+				) {
+					throw new CameraError(
+						"O dispositivo indicou outro host RTSP. Confira e autorize explicitamente o host " + host + ".",
+					);
+				}
+				target.username = "";
+				target.password = "";
+				resolve(injectCredentials(target.toString(), camera.username, camera.password));
+			} catch (error) {
+				reject(error);
+			}
 		});
 	});
 }
@@ -65,8 +89,7 @@ export async function resolveOnvifCamera(camera: ImportedCamera): Promise<Resolv
 	const highProfile = sorted[sorted.length - 1];
 
 	const lowSource = await getStreamUri(cam, lowProfile.$.token, camera);
-	const highSource =
-		sorted.length > 1 ? await getStreamUri(cam, highProfile.$.token, camera) : lowSource;
+	const highSource = sorted.length > 1 ? await getStreamUri(cam, highProfile.$.token, camera) : lowSource;
 
 	return { lowSource, highSource };
 }

@@ -1,10 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { app } from "electron";
 import type { ResolvedCamera } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
-import { sanitizeSourceUrl } from "@shared/xmeye";
 import {
 	buildGo2rtcLaunchArguments,
 	buildStreamRegistrations,
@@ -14,34 +14,47 @@ import {
 } from "./go2rtcConfig";
 import { forceKillWindows } from "./processUtils";
 
-const READY_POLL_INTERVAL_MS = 300;
-const READY_TIMEOUT_MS = 15000;
-const STOP_GRACE_PERIOD_MS = 3000;
-const PROBE_TIMEOUT_MS = 6000;
+const RETRY_DELAYS = [1000, 2000, 4000, 8000, 16000];
+const PENDING = "Algumas transmissões estão pendentes. Tente sincronizar novamente.";
+const UNAVAILABLE = "O bridge local não está disponível.";
+const PORT_BUSY = "Porta 1984 indisponível. Feche o serviço que ocupa a porta e tente novamente.";
 
 export interface ProbeResult {
 	ok: boolean;
 	message: string;
+	reason?: "authentication" | "timeout" | "unavailable" | "unknown";
 }
-
-/** Replaces any raw occurrence of `rawSource` (which may embed credentials) in a go2rtc error string with its sanitized form. */
-function sanitizeProbeMessage(message: string, rawSource: string): string {
-	const sanitizedSource = sanitizeSourceUrl(rawSource);
-	return message
-		.split(rawSource)
-		.join(sanitizedSource)
-		.split(encodeURIComponent(rawSource))
-		.join(encodeURIComponent(sanitizedSource))
-		.replace(/\b(?:dvrip|rtsp):\/\/[^\s"'<>]+/gi, (source) => sanitizeSourceUrl(source));
+interface Producer {
+	url?: string;
+	id?: number;
+	medias?: string[];
 }
+type Streams = Record<string, { producers?: Producer[] }>;
 
-function sanitizeBridgeMessage(message: string, cameras: ResolvedCamera[]): string {
-	let sanitized = message;
-	for (const camera of cameras) {
-		sanitized = sanitizeProbeMessage(sanitized, camera.lowSource);
-		sanitized = sanitizeProbeMessage(sanitized, camera.highSource);
-	}
-	return sanitized;
+function probeFailure(detail: string): ProbeResult {
+	if (/401|403|unauthorized|forbidden|authentication|invalid password/i.test(detail))
+		return {
+			ok: false,
+			reason: "authentication",
+			message: "O dispositivo recusou as credenciais.",
+		};
+	if (/timeout|timed out|deadline exceeded/i.test(detail))
+		return {
+			ok: false,
+			reason: "timeout",
+			message: "Tempo de conexão esgotado.",
+		};
+	if (/refused|unreachable|dial tcp|no such host|connectex|fetch failed|offline/i.test(detail))
+		return {
+			ok: false,
+			reason: "unavailable",
+			message: "Câmera indisponível.",
+		};
+	return {
+		ok: false,
+		reason: "unknown",
+		message: "Não foi possível confirmar a conexão.",
+	};
 }
 
 function go2rtcExecutablePath(): string {
@@ -49,240 +62,297 @@ function go2rtcExecutablePath(): string {
 		? join(process.resourcesPath, "go2rtc", "go2rtc.exe")
 		: join(process.cwd(), "resources", "go2rtc", "go2rtc.exe");
 }
-
 export function go2rtcBaseUrl(): string {
 	return `http://${GO2RTC_HOST}:${GO2RTC_PORT}`;
+}
+
+function checkPort(): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const server = createServer();
+		server.once("error", () => reject(new Error(PORT_BUSY)));
+		server.listen({ host: GO2RTC_HOST, port: GO2RTC_PORT, exclusive: true }, () =>
+			server.close(() => resolve()),
+		);
+	});
 }
 
 class Go2rtcService {
 	private child: ChildProcess | null = null;
 	private state: BridgeState = "stopped";
-	private message: string | undefined;
+	private message?: string;
+	private queue = Promise.resolve();
+	private generation = 0;
+	private desired: ResolvedCamera[] = [];
+	private applied = new Map<string, string>();
+	private retry?: ReturnType<typeof setTimeout>;
+	private attempts = 0;
+	private readySince = 0;
+	private controller = new AbortController();
 
 	getStatus(): BridgeStatus {
-		return { state: this.state, baseUrl: go2rtcBaseUrl(), message: this.message };
+		return {
+			state: this.state,
+			baseUrl: go2rtcBaseUrl(),
+			message: this.message,
+		};
+	}
+	getPid() {
+		return this.child?.pid;
 	}
 
-	async start(cameras: ResolvedCamera[]): Promise<void> {
-		if (this.child) {
-			await this.stop();
-		}
+	private enqueue<T>(run: () => Promise<T>): Promise<T> {
+		const result = this.queue.then(run);
+		this.queue = result.then(
+			() => {},
+			() => {},
+		);
+		return result;
+	}
 
+	start(cameras: ResolvedCamera[]): Promise<void> {
+		if (this.state === "stopped") this.state = "starting";
+		this.desired = cameras;
+		const generation = this.generation;
+		return this.enqueue(async () => {
+			if (generation !== this.generation) throw new Error(UNAVAILABLE);
+			if (this.state === "ready") return this.reconcile(cameras);
+			this.cancelRetry();
+			await this.launch(generation);
+		});
+	}
+
+	sync(cameras: ResolvedCamera[]): Promise<void> {
+		if (this.state === "stopped") return Promise.reject(new Error(UNAVAILABLE));
+		this.desired = cameras;
+		const generation = this.generation;
+		return this.enqueue(async () => {
+			if (generation !== this.generation || this.state !== "ready") throw new Error(UNAVAILABLE);
+			await this.reconcile(cameras);
+		});
+	}
+
+	restart(cameras: ResolvedCamera[]): Promise<void> {
+		const stopped = this.stop();
 		this.state = "starting";
-		this.message = undefined;
-
-		await deleteLegacyGo2rtcConfig();
-		const executable = go2rtcExecutablePath();
-
-		this.child = spawn(executable, buildGo2rtcLaunchArguments(), {
-			windowsHide: true,
-			stdio: ["ignore", "pipe", "pipe"],
+		this.desired = cameras;
+		const generation = this.generation;
+		return this.enqueue(async () => {
+			await stopped;
+			await this.launch(generation);
 		});
-
-		this.child.on("exit", (code) => {
-			if (this.state !== "stopped") {
-				this.state = "error";
-				this.message = `go2rtc encerrou inesperadamente (código ${code ?? "desconhecido"}).`;
-			}
-			this.child = null;
-		});
-
-		try {
-			await this.waitUntilReady();
-			await this.waitUntilSchemesReady(cameras);
-			await this.registerStreams(cameras);
-			this.state = "ready";
-		} catch (error) {
-			const rawMessage = error instanceof Error ? error.message : String(error);
-			const safeMessage = sanitizeBridgeMessage(rawMessage, cameras);
-			await this.stop();
-			this.state = "error";
-			this.message = safeMessage;
-			throw new Error(safeMessage);
-		}
 	}
 
-	private async waitUntilReady(): Promise<void> {
-		const deadline = Date.now() + READY_TIMEOUT_MS;
-		while (Date.now() < deadline) {
-			try {
-				const response = await fetch(`${go2rtcBaseUrl()}/api`, { signal: AbortSignal.timeout(1000) });
-				if (response.ok) return;
-			} catch {
-				// go2rtc not accepting connections yet — keep polling.
-			}
-			await new Promise((resolve) => setTimeout(resolve, READY_POLL_INTERVAL_MS));
-		}
-		throw new Error("go2rtc não respondeu em 127.0.0.1:1984 dentro do tempo esperado.");
+	private cancelRetry() {
+		clearTimeout(this.retry);
+		this.retry = undefined;
+		this.attempts = 0;
 	}
 
-	private async waitUntilSchemesReady(cameras: ResolvedCamera[]): Promise<void> {
-		const required = new Set(
-			cameras
-				.flatMap((camera) => [camera.lowSource, camera.highSource])
-				.map((source) => source.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase())
-				.filter((scheme): scheme is string => Boolean(scheme)),
-		);
-		if (required.size === 0) return;
-
-		const deadline = Date.now() + READY_TIMEOUT_MS;
-		while (Date.now() < deadline) {
-			try {
-				const response = await fetch(`${go2rtcBaseUrl()}/api/schemes`, {
-					signal: AbortSignal.timeout(1000),
-				});
-				if (response.ok) {
-					const schemes: unknown = await response.json();
-					if (
-						Array.isArray(schemes) &&
-						[...required].every((scheme) => schemes.includes(scheme))
-					) {
-						return;
-					}
-				}
-			} catch {
-				// The API starts before all source modules are registered.
-			}
-			await new Promise((resolve) => setTimeout(resolve, READY_POLL_INTERVAL_MS));
-		}
-
-		throw new Error(
-			`O bridge local não carregou os protocolos necessários: ${[...required].join(", ")}.`,
-		);
-	}
-
-	private async registerStreams(cameras: ResolvedCamera[]): Promise<void> {
-		const base = go2rtcBaseUrl();
-		const streams = buildStreamRegistrations(base, cameras);
-
-		// Registration only begins after waitUntilReady. go2rtc can answer 400
-		// while still applying a PUT when it cannot persist an inline config, so
-		// the final GET is the authoritative verification.
-		// go2rtc applies a PUT before attempting to persist it. Those internal
-		// updates race when several requests arrive together and can overwrite
-		// one another, so register deterministically in sequence.
-		for (const [index, { name, url }] of streams.entries()) {
-			const putResponse = await fetch(url, {
-				method: "PUT",
-				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-			});
-			const verification = await fetch(`${base}/api/streams`, {
-				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-			});
-			if (!verification.ok) {
-				throw new Error(
-					`Não foi possível confirmar o stream ${index + 1} de ${streams.length} no bridge local.`,
-				);
-			}
-			const registered: unknown = await verification.json();
-			const registeredCount =
-				typeof registered === "object" && registered !== null
-					? Object.keys(registered).length
-					: 0;
-			const wasRegistered =
-				typeof registered === "object" && registered !== null && name in registered;
-			if (!wasRegistered) {
-				const detail = (await putResponse.text()).trim();
-				throw new Error(
-					`O bridge local rejeitou o stream ${index + 1} de ${streams.length} (HTTP ${putResponse.status}, ${registeredCount} registrado(s))${detail ? `: ${detail}` : "."}`,
-				);
-			}
-		}
-
-		if (streams.length === 0) return;
-		const response = await fetch(`${base}/api/streams`, {
-			signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-		});
-		if (!response.ok) {
-			throw new Error("Não foi possível confirmar os streams no bridge local.");
-		}
-		const registered: unknown = await response.json();
-		if (
-			typeof registered !== "object" ||
-			registered === null ||
-			streams.some(({ name }) => !(name in registered))
-		) {
-			throw new Error("O bridge local não registrou todos os streams solicitados.");
-		}
-	}
-
-	async restart(cameras: ResolvedCamera[]): Promise<void> {
-		await this.start(cameras);
-	}
-
-	/**
-	 * Attempts a real connection to `source` using the already-running go2rtc
-	 * instance — registers a throwaway stream, forces a connect via
-	 * `/api/preload` (which unlike a plain stream registration blocks until
-	 * the producer actually connects or fails), then always removes the
-	 * temporary stream again. Never spawns a second go2rtc process.
-	 */
-	async probe(source: string): Promise<ProbeResult> {
-		if (this.state !== "ready") {
-			return { ok: false, message: "O bridge go2rtc ainda não está pronto para testar conexões." };
-		}
-
-		const base = go2rtcBaseUrl();
-		const name = `probe_${randomBytes(4).toString("hex")}`;
-
-		try {
-			// go2rtc's PUT /api/streams reliably registers the stream even when
-			// it answers with an unrelated 400 (observed: it also tries to persist
-			// the change back to the loaded config file and that step can fail
-			// noisily on its own) — so registration success/failure isn't judged
-			// from this response. /api/preload is what actually connects, and its
-			// response is what's authoritative below.
-			await fetch(
-				`${base}/api/streams?name=${encodeURIComponent(name)}&src=${encodeURIComponent(source)}`,
-				{ method: "PUT", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) },
-			);
-
-			const connected = await fetch(`${base}/api/preload?src=${encodeURIComponent(name)}`, {
-				method: "PUT",
-				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-			});
-			if (!connected.ok) {
-				return { ok: false, message: sanitizeProbeMessage(await connected.text(), source) };
-			}
-
-			return { ok: true, message: "Conexão estabelecida." };
-		} catch (error) {
-			const text = error instanceof Error ? error.message : String(error);
-			return { ok: false, message: sanitizeProbeMessage(text, source) };
-		} finally {
-			await fetch(`${base}/api/streams?src=${encodeURIComponent(name)}`, {
-				method: "DELETE",
-				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-			}).catch(() => {});
-		}
-	}
-
-	async stop(): Promise<void> {
-		const child = this.child;
-		this.state = "stopped";
-		this.child = null;
-
-		if (!child || child.exitCode !== null) {
-			await deleteLegacyGo2rtcConfig();
+	private failed(message: string) {
+		this.state = "error";
+		this.message = message;
+		const delay = RETRY_DELAYS[this.attempts];
+		if (message === PORT_BUSY || !delay) {
+			if (!delay) this.message += " Reinicie o bridge manualmente.";
 			return;
 		}
+		this.attempts++;
+		const generation = this.generation;
+		this.retry = setTimeout(() => {
+			this.retry = undefined;
+			void this.enqueue(async () => {
+				if (generation === this.generation && this.state === "error") await this.launch(generation);
+			}).catch(() => {});
+		}, delay);
+	}
 
+	private async launch(generation: number) {
+		if (generation !== this.generation) throw new Error(UNAVAILABLE);
+		this.state = "starting";
+		this.message = undefined;
+		this.controller = new AbortController();
+		this.applied.clear();
+		try {
+			await deleteLegacyGo2rtcConfig();
+			await checkPort();
+			this.controller.signal.throwIfAborted();
+			const child = spawn(go2rtcExecutablePath(), buildGo2rtcLaunchArguments(), {
+				windowsHide: true,
+				stdio: "ignore",
+			});
+			this.child = child;
+			const lost = () => {
+				if (child !== this.child || generation !== this.generation || this.controller.signal.aborted) return;
+				this.controller.abort();
+				if (this.state === "starting") return; // launch handles startup failure once
+				if (Date.now() - this.readySince >= 30000) this.attempts = 0;
+				void this.enqueue(async () => {
+					if (this.child === child) await this.terminate();
+				});
+				this.failed("O go2rtc encerrou inesperadamente.");
+			};
+			child.on("error", lost);
+			child.once("exit", lost);
+			await this.waitUntilReady(this.desired);
+			this.controller.signal.throwIfAborted();
+		} catch (error) {
+			await this.terminate();
+			if (generation !== this.generation) throw new Error(UNAVAILABLE);
+			const message =
+				error instanceof Error && error.message === PORT_BUSY
+					? PORT_BUSY
+					: "Falha ao iniciar o go2rtc local.";
+			this.failed(message);
+			throw new Error(message);
+		}
+		this.state = "ready";
+		this.readySince = Date.now();
+		await this.reconcile(this.desired);
+	}
+
+	private request(url: string, method = "GET", timeout = 6000) {
+		const signal = this.controller.signal;
+		signal.throwIfAborted();
+		return fetch(url, {
+			method,
+			redirect: "error",
+			signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+		});
+	}
+
+	private async waitUntilReady(cameras: ResolvedCamera[]) {
+		const schemes = new Set(
+			cameras.flatMap((c) => [c.lowSource, c.highSource]).map((source) => source.split(":")[0].toLowerCase()),
+		);
+		const deadline = Date.now() + 15000;
+		while (Date.now() < deadline) {
+			this.controller.signal.throwIfAborted();
+			try {
+				const response = await this.request(go2rtcBaseUrl() + "/api", "GET", 1000);
+				await response.body?.cancel();
+				if (response.ok) {
+					if (!schemes.size) return;
+					const supported = await (await this.request(go2rtcBaseUrl() + "/api/schemes", "GET", 1000)).json();
+					if (Array.isArray(supported) && [...schemes].every((s) => supported.includes(s))) return;
+				}
+			} catch {
+				this.controller.signal.throwIfAborted();
+			}
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+		throw new Error(UNAVAILABLE);
+	}
+
+	private async streams(): Promise<Streams> {
+		const result = await this.request(go2rtcBaseUrl() + "/api/streams");
+		if (!result.ok) throw new Error(PENDING);
+		const data = await result.json();
+		if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(PENDING);
+		return data as Streams;
+	}
+
+	private async reconcile(cameras: ResolvedCamera[]) {
+		const base = go2rtcBaseUrl();
+		const registrations = buildStreamRegistrations(base, cameras);
+		const wanted = new Set(registrations.map((s) => s.name));
+		let pending = false;
+		// Inline config cannot be persisted. A PUT or DELETE can report 400 after
+		// applying the change. Always inspect the live registry, even on error.
+		for (const { name, url, source } of registrations) {
+			if (this.applied.get(name) === source) continue;
+			this.applied.set(name, ""); // retain uncertain PUTs for cleanup on removal
+			try {
+				const response = await this.request(url, "PUT");
+				await response.body?.cancel();
+				const producers = (await this.streams())[name]?.producers;
+				if (producers?.length !== 1 || producers[0].url !== source) throw new Error(PENDING);
+				this.applied.set(name, source);
+			} catch {
+				pending = true;
+			}
+		}
+		for (const name of this.applied.keys()) {
+			if (wanted.has(name)) continue;
+			try {
+				const response = await this.request(base + "/api/streams?src=" + encodeURIComponent(name), "DELETE");
+				await response.body?.cancel();
+				if (Object.hasOwn(await this.streams(), name)) throw new Error(PENDING);
+				this.applied.delete(name);
+			} catch {
+				pending = true;
+			}
+		}
+		this.controller.signal.throwIfAborted();
+		this.message = pending ? PENDING : undefined;
+		if (pending) throw new Error(PENDING);
+	}
+
+	probe(source: string): Promise<ProbeResult> {
+		const generation = this.generation;
+		return this.enqueue(async () => {
+			if (generation !== this.generation || this.state !== "ready")
+				return { ok: false, reason: "unavailable", message: UNAVAILABLE };
+			const base = go2rtcBaseUrl() + "/api/";
+			const name = "probe_" + randomBytes(12).toString("hex");
+			const stream = base + "streams?src=" + name;
+			const preload = base + "preload?src=" + name;
+			try {
+				const registration = await this.request(
+					base + "streams?name=" + name + "&src=" + encodeURIComponent(source),
+					"PUT",
+				);
+				await registration.body?.cancel();
+				const response = await this.request(preload, "PUT");
+				const detail = await response.text();
+				// Even a successful preload can return 500 (config file disabled).
+				const producer = (await this.streams())[name]?.producers?.[0];
+				if (producer?.id != null && producer.medias?.length)
+					return { ok: true, message: "Conexão estabelecida." };
+				return probeFailure(detail);
+			} catch (error) {
+				return probeFailure(error instanceof Error ? error.name + " " + error.message : "");
+			} finally {
+				for (const url of [preload, stream]) {
+					try {
+						const response = await this.request(url, "DELETE");
+						await response.body?.cancel();
+					} catch {
+						/* The child may already have exited. */
+					}
+				}
+			}
+		});
+	}
+
+	stop(): Promise<void> {
+		this.generation++;
+		this.cancelRetry();
+		this.controller.abort();
+		this.state = "stopped";
+		this.message = undefined;
+		this.desired = [];
+		return this.enqueue(async () => {
+			await this.terminate();
+			this.applied.clear();
+			await deleteLegacyGo2rtcConfig();
+		});
+	}
+
+	private async terminate() {
+		const child = this.child;
+		this.child = null;
+		if (!child || child.exitCode !== null || child.signalCode || !child.pid) return;
 		await new Promise<void>((resolve) => {
 			const timeout = setTimeout(() => {
 				if (child.pid) forceKillWindows(child.pid);
 				resolve();
-			}, STOP_GRACE_PERIOD_MS);
-
+			}, 3000);
 			child.once("exit", () => {
 				clearTimeout(timeout);
 				resolve();
 			});
-
 			child.kill();
 		});
-
-		await deleteLegacyGo2rtcConfig();
 	}
 }
-
 export const go2rtcService = new Go2rtcService();

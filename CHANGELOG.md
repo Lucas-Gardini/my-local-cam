@@ -6,6 +6,14 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.7.0 — 2026-12-24 (local)
+
+- Sincronização por câmera, testes de fontes HD/SD, recuperação do serviço e proteção contra edições concorrentes.
+- Suspensão de vídeo oculto, qualidade adaptativa opcional, áudio, captura PNG, diagnóstico, rotação, temas e janelas adicionais.
+- Descoberta ONVIF sob demanda e controles PTZ para dispositivos compatíveis.
+- Bloqueio de sessão no processo principal, backup portátil protegido e validação de referências.
+- Testes de integração locais e verificações de pull request no Windows.
+
 ## [0.6.1](https://github.com/Lucas-Gardini/my-local-cam/releases/tag/v0.6.1) - 2026-07-28
 
 ### Corrigido

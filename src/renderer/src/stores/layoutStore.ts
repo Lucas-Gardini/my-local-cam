@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CameraLayout } from "@shared/layout.types";
 
-export function useLayouts() {
+export function useLayouts(auxiliary = false) {
 	const [layouts, setLayouts] = useState<CameraLayout[]>([]);
 	const [selected, setSelected] = useState<CameraLayout | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -14,11 +14,11 @@ export function useLayouts() {
 				window.myLocalCam.layouts.getSelected(),
 			]);
 			setLayouts(list);
-			setSelected(current);
+			setSelected((prev) => (auxiliary && prev ? (list.find((l) => l.id === prev.id) ?? current) : current));
 		} finally {
 			setLoading(false);
 		}
-	}, []);
+	}, [auxiliary]);
 
 	useEffect(() => {
 		void refresh();
@@ -26,10 +26,12 @@ export function useLayouts() {
 
 	const selectLayout = useCallback(
 		async (id: string) => {
-			await window.myLocalCam.layouts.select(id);
-			await refresh();
+			if (!auxiliary) await window.myLocalCam.layouts.select(id);
+			const chosen = layouts.find((layout) => layout.id === id);
+			if (chosen) setSelected(chosen);
+			else await refresh();
 		},
-		[refresh],
+		[auxiliary, layouts, refresh],
 	);
 
 	const saveLayout = useCallback(async (layout: CameraLayout) => {

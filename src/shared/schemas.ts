@@ -14,20 +14,32 @@ export const importedCameraListSchema = z.array(importedCameraSchema);
 export const cameraQualitySchema = z.enum(["high", "low"]);
 export const cameraFitModeSchema = z.enum(["cover", "contain"]);
 
-export const updatePreferencesInputSchema = z.object({
+const visualPreferences = z.object({
+	adaptive: z.boolean().optional(),
+	theme: z.enum(["dark", "light"]).optional(),
+	defaultQuality: cameraQualitySchema.optional(),
+});
+export const updatePreferencesInputSchema = visualPreferences.extend({
+	idleMinutes: z.number().int().min(0).max(1440).optional(),
 	autostart: z.boolean().optional(),
 	defaultQuality: cameraQualitySchema.optional(),
 });
 
-export const cameraInputSchema = z.object({
-	name: z.string().min(1),
-	xaddrs: z.string().min(1),
-	username: z.string(),
-	password: z.string(),
-	lowQualityUrl: z.string(),
-	highQualityUrl: z.string(),
-	enabled: z.boolean().optional(),
-});
+export const cameraInputSchema = z
+	.object({
+		name: z.string().min(1),
+		xaddrs: z.string(),
+		authorizedRtspHost: z.string().max(255).optional(),
+		username: z.string(),
+		password: z.string(),
+		lowQualityUrl: z.string(),
+		highQualityUrl: z.string(),
+		enabled: z.boolean().optional(),
+	})
+	.refine(
+		(input) => Boolean(input.xaddrs.trim() || input.lowQualityUrl.trim() || input.highQualityUrl.trim()),
+		"Informe o endereço da câmera ou uma URL RTSP.",
+	);
 
 export const cameraLayoutTileSchema = z.object({
 	id: z.string(),
@@ -56,16 +68,18 @@ export const createLayoutInputSchema = z.object({
 
 const cameraSourceTypeSchema = z.enum(["rtsp", "onvif", "dvrip"]);
 
-export const storedCameraSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	sourceType: cameraSourceTypeSchema,
-	connectionEncrypted: z.string().min(1),
-	enabled: z.boolean(),
-	fitMode: cameraFitModeSchema.optional().default("cover"),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-}).passthrough();
+export const storedCameraSchema = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		sourceType: cameraSourceTypeSchema,
+		connectionEncrypted: z.string().min(1),
+		enabled: z.boolean(),
+		fitMode: cameraFitModeSchema.optional().default("cover"),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+	})
+	.passthrough();
 
 export const legacyStoredCameraSchema = z.object({
 	id: z.string(),
@@ -99,6 +113,7 @@ export const plaintextBackupCameraSchema = z.object({
 });
 
 const settingsBackupContentsSchema = z.object({
+	visual: visualPreferences.optional(),
 	cameras: z.array(plaintextBackupCameraSchema),
 	layouts: z.array(cameraLayoutSchema),
 	selectedLayoutId: z.string().nullable(),

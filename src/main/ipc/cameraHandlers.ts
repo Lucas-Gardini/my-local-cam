@@ -1,9 +1,13 @@
-import { ipcMain } from "electron";
+import { guarded as ipcMain } from "./guard";
+import { z } from "zod";
+import { cameraErrorMessage } from "../cameras/destinations";
+import { notify } from "./windowHandlers";
+import { discover, cancelDiscovery, ptz, ptzCapabilities } from "../cameras/devices";
 import type {
 	CameraEditableFields,
 	CameraFitMode,
 	CameraInput,
-	CameraTestResult,
+	CameraMutation,
 	CameraViewModel,
 } from "@shared/camera.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
@@ -19,55 +23,82 @@ import {
 	toViewModel,
 	updateCamera,
 } from "../cameras/cameraRepository";
-import { restartBridge } from "./bridgeHandlers";
+import { syncBridge } from "./bridgeHandlers";
 
+const cameraId = z.string().min(1).max(1024);
 function parseInput(raw: unknown): CameraInput {
 	return cameraInputSchema.parse(raw);
 }
 
+export async function synchronizeCameras() {
+	try {
+		notify("data");
+		await syncBridge();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function mutate(write: () => Promise<string>): Promise<CameraMutation> {
+	try {
+		const id = await write();
+		return { id, state: (await synchronizeCameras()) ? "saved" : "pending" };
+	} catch (error) {
+		return { state: "rejected", message: cameraErrorMessage(error) };
+	}
+}
+
 export function registerCameraHandlers(): void {
+	ipcMain.handle(IPC_CHANNELS.camerasDiscover, () => discover());
+	ipcMain.handle(IPC_CHANNELS.camerasCancelDiscovery, () => cancelDiscovery());
+	function camera(raw: unknown) {
+		const id = cameraId.parse(raw);
+		const entry = listCameras().find((candidate) => candidate.id === id);
+		if (!entry) throw new Error("Câmera não encontrada.");
+		return entry;
+	}
+	ipcMain.handle(IPC_CHANNELS.camerasPtzCapabilities, async (_event, id: unknown) => {
+		try {
+			return await ptzCapabilities(camera(id));
+		} catch {
+			throw new Error("Não foi possível consultar o PTZ.");
+		}
+	});
+	ipcMain.handle(IPC_CHANNELS.camerasPtz, async (_event, id: unknown, action: unknown) => {
+		try {
+			await ptz(camera(id), z.enum(["up", "down", "left", "right", "in", "out", "stop"]).parse(action));
+		} catch {
+			throw new Error("Falha no comando PTZ.");
+		}
+	});
 	ipcMain.handle(IPC_CHANNELS.camerasList, (): CameraViewModel[] => listCameras().map(toViewModel));
-
-	ipcMain.handle(IPC_CHANNELS.camerasCreate, async (_event, rawInput: unknown) => {
-		const camera = await createCamera(parseInput(rawInput));
-		await restartBridge();
-		return toViewModel(camera);
-	});
-
-	ipcMain.handle(IPC_CHANNELS.camerasGetEditable, (_event, id: string): CameraEditableFields =>
-		getEditableFields(id),
+	ipcMain.handle(IPC_CHANNELS.camerasCreate, (_event, input: unknown) =>
+		mutate(async () => (await createCamera(parseInput(input))).id),
 	);
-
-	ipcMain.handle(IPC_CHANNELS.camerasUpdate, async (_event, id: string, rawInput: unknown) => {
-		await updateCamera(id, parseInput(rawInput));
-		await restartBridge();
-	});
-
 	ipcMain.handle(
-		IPC_CHANNELS.camerasSetFitMode,
-		(_event, id: string, rawFitMode: unknown): CameraViewModel => {
-			const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
-			return toViewModel(setCameraFitMode(id, fitMode));
-		},
+		IPC_CHANNELS.camerasGetEditable,
+		(_event, id: unknown): CameraEditableFields => getEditableFields(cameraId.parse(id)),
 	);
-
-	ipcMain.handle(IPC_CHANNELS.camerasRemove, async (_event, id: string) => {
-		removeCamera(id);
-		await restartBridge();
+	ipcMain.handle(IPC_CHANNELS.camerasUpdate, (_event, id: unknown, input: unknown) =>
+		mutate(async () => (await updateCamera(cameraId.parse(id), parseInput(input))).id),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasSetFitMode, (_event, id: unknown, rawFitMode: unknown) => {
+		const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
+		return toViewModel(setCameraFitMode(cameraId.parse(id), fitMode));
 	});
-
-	ipcMain.handle(IPC_CHANNELS.camerasTest, async (_event, rawInput: unknown): Promise<CameraTestResult> => {
-		const input = parseInput(rawInput);
-		const result = await testCameraInput(input);
-		return {
-			ok: result.ok,
-			status: result.ok ? "online" : "invalid-source",
-			message: result.message,
-		};
-	});
-
-	ipcMain.handle(IPC_CHANNELS.camerasReconnect, async (_event, id: string) => {
-		await reconnectCamera(id);
-		await restartBridge();
-	});
+	ipcMain.handle(IPC_CHANNELS.camerasRemove, (_event, id: unknown) =>
+		mutate(async () => {
+			const key = cameraId.parse(id);
+			removeCamera(key);
+			return key;
+		}),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasTest, (_event, input: unknown, id?: unknown) =>
+		testCameraInput(parseInput(input), cameraId.optional().parse(id)),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasReconnect, (_event, id: unknown) =>
+		mutate(async () => (await reconnectCamera(cameraId.parse(id))).id),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasSync, () => synchronizeCameras());
 }

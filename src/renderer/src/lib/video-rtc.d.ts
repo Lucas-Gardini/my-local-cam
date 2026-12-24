@@ -9,4 +9,14 @@ export declare class VideoRTC extends HTMLElement {
 	play(): void;
 	oninit(): void;
 	onconnect(): boolean;
+	onclose(): boolean;
+	onopen(): string[];
+	ondisconnect(): void;
+	onmjpeg(): void;
+	ondata: (data: ArrayBuffer) => void;
+	pcConfig: RTCConfiguration;
+	wsState: number;
+	ws: WebSocket | null;
+	pc: RTCPeerConnection | null;
+	mseCodecs: string;
 }

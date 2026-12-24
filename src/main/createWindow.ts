@@ -1,3 +1,4 @@
+import { trust } from "./ipc/guard";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BrowserWindow } from "electron";
@@ -26,6 +27,9 @@ export function createMainWindow(bounds?: WindowBounds): BrowserWindow {
 		},
 	});
 
+	trust(window.webContents);
+	window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	window.webContents.on("will-navigate", (event) => event.preventDefault());
 	if (bounds?.maximized) {
 		window.maximize();
 	}

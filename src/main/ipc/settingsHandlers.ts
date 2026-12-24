@@ -1,5 +1,10 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { dialog, ipcMain } from "electron";
+import { readFile, writeFile, stat } from "node:fs/promises";
+import { dialog } from "electron";
+import { z } from "zod";
+import { guarded as ipcMain, assertUnlocked, isLocked, unlock } from "./guard";
+import { invalidateCameraSources } from "../cameras/cameraRepository";
+import { notify } from "./windowHandlers";
+const passwordInput = z.string().max(4096).optional();
 import type { SettingsExportResult, SettingsImportResult } from "@shared/ipc.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { updatePreferencesInputSchema } from "@shared/schemas";
@@ -16,14 +21,33 @@ import {
 	verifyUnlockPassword,
 } from "../settings/settingsService";
 import { applicationStore } from "../storage/applicationStore";
-import { restartBridge } from "./bridgeHandlers";
+import { ensureDefaultLayout } from "./layoutHandlers";
+import { syncBridge } from "./bridgeHandlers";
 
 const backupFiles: BackupFiles = {
-	read: (path) => readFile(path, "utf-8"),
-	write: (path, contents) => writeFile(path, contents, "utf-8"),
+	read: async (path) => {
+		if ((await stat(path)).size > 32 * 1024 * 1024) throw new Error("O arquivo de backup excede 32 MB.");
+		return readFile(path, "utf-8");
+	},
+	write: (path, contents) => {
+		assertUnlocked();
+		return writeFile(path, contents, "utf-8");
+	},
 };
 
 const backupDialogs: BackupDialogs = {
+	async confirmRestore(cameras, layouts) {
+		assertUnlocked();
+		const { response } = await dialog.showMessageBox({
+			type: "warning",
+			message: `Substituir os dados atuais por ${cameras} câmeras e ${layouts} layouts?`,
+			buttons: ["Restaurar", "Cancelar"],
+			defaultId: 1,
+			cancelId: 1,
+		});
+		assertUnlocked();
+		return response === 0;
+	},
 	async confirmPlaintextExport(): Promise<boolean> {
 		const { response } = await dialog.showMessageBox({
 			type: "warning",
@@ -57,18 +81,33 @@ const backupDialogs: BackupDialogs = {
 };
 
 export function registerSettingsHandlers(): void {
-	ipcMain.handle(IPC_CHANNELS.settingsExport, (): Promise<SettingsExportResult> =>
-		exportSettingsBackup(applicationStore, backupDialogs, backupFiles),
+	ipcMain.handle(
+		IPC_CHANNELS.settingsExport,
+		(_event, password): Promise<SettingsExportResult> =>
+			exportSettingsBackup(
+				applicationStore,
+				backupDialogs,
+				backupFiles,
+				new Date(),
+				passwordInput.parse(password),
+			),
 	);
 
-	ipcMain.handle(IPC_CHANNELS.settingsImport, async (): Promise<SettingsImportResult> => {
-		const result = await importSettingsBackup(applicationStore, backupDialogs, backupFiles);
+	ipcMain.handle(IPC_CHANNELS.settingsImport, async (_event, password): Promise<SettingsImportResult> => {
+		const result = await importSettingsBackup(
+			applicationStore,
+			backupDialogs,
+			backupFiles,
+			passwordInput.parse(password),
+		);
 		if (result.ok) {
 			try {
-				await restartBridge();
+				invalidateCameraSources();
+				ensureDefaultLayout();
+				notify("restore");
+				await syncBridge();
 			} catch {
-				// The fully validated import is already durable. A later reconnect
-				// or app restart can retry the media bridge.
+				result.message = "Dados restaurados. Sincronização de vídeo pendente.";
 			}
 		}
 		return result;
@@ -78,14 +117,27 @@ export function registerSettingsHandlers(): void {
 
 	ipcMain.handle(IPC_CHANNELS.settingsUpdatePreferences, (_event, rawInput: unknown) => {
 		const input = updatePreferencesInputSchema.parse(rawInput);
-		return updatePreferences(input);
+		const updated = updatePreferences(input);
+		notify("preferences");
+		return updated;
 	});
 
-	ipcMain.handle(IPC_CHANNELS.settingsSetUnlockPassword, (_event, password: string | null) => {
-		setUnlockPassword(password);
-	});
-
-	ipcMain.handle(IPC_CHANNELS.settingsVerifyUnlockPassword, (_event, password: string): boolean =>
-		verifyUnlockPassword(password),
+	ipcMain.handle(
+		IPC_CHANNELS.settingsSetUnlockPassword,
+		(_event, password: string | null, current: unknown) => {
+			if (getPreferences().hasUnlockPassword && !verifyUnlockPassword(passwordInput.parse(current) ?? ""))
+				throw new Error("Senha atual incorreta.");
+			setUnlockPassword(z.string().min(1).max(4096).nullable().parse(password));
+		},
 	);
+
+	ipcMain.handle(IPC_CHANNELS.settingsVerifyUnlockPassword, (_event, password: string): boolean => {
+		const ok = verifyUnlockPassword(z.string().max(4096).parse(password));
+		if (ok && isLocked()) {
+			unlock();
+			notify("session");
+			void syncBridge().catch(() => {});
+		}
+		return ok;
+	});
 }

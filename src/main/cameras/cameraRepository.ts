@@ -5,18 +5,21 @@ import type {
 	CameraFitMode,
 	CameraInput,
 	CameraViewModel,
+	CameraTestResult,
 	ImportedCamera,
 	ImportResult,
 	ResolvedCamera,
 } from "@shared/camera.types";
-import { parseXmAddress } from "@shared/xmeye";
+import { assertUnlocked } from "../ipc/guard";
+import { prepareInput, CameraError, cameraErrorMessage, retainRtspCredentials } from "./destinations";
 import { go2rtcService } from "../bridge/go2rtcService";
 import { applicationStore } from "../storage/applicationStore";
 import { resolveCameraSources, type ResolvedSources } from "./cameraResolver";
 import { slugify } from "./sourceUtils";
+import { cameraGeneration, invalidateController, stopCameraOperations } from "./devices";
 
 function makeCameraId(name: string): string {
-	const suffix = randomBytes(2).toString("hex");
+	const suffix = randomBytes(8).toString("hex");
 	const base = slugify(name) || "camera";
 	return `${base}-${suffix}`;
 }
@@ -25,17 +28,15 @@ function nowIso(): string {
 	return new Date().toISOString();
 }
 
-function toImportedShape(input: CameraInput | Camera): ImportedCamera {
-	const lowUrl = "lowQualityUrl" in input ? input.lowQualityUrl : (input.lowQualitySource ?? "");
-	const highUrl =
-		"highQualityUrl" in input ? input.highQualityUrl : (input.highQualitySource ?? "");
+function toImportedShape(input: CameraInput): ImportedCamera {
 	return {
+		authorizedRtspHost: input.authorizedRtspHost,
 		name: input.name,
 		xaddrs: input.xaddrs,
 		username: input.username,
 		password: input.password,
-		low_quality_url: lowUrl,
-		high_quality_url: highUrl,
+		low_quality_url: input.lowQualityUrl,
+		high_quality_url: input.highQualityUrl,
 	};
 }
 
@@ -43,13 +44,34 @@ export function listCameras(): Camera[] {
 	return applicationStore.getCameras();
 }
 
+const streams = new Map<string, { source: string | null; name: string }>();
+export function invalidateCameraSources() {
+	streams.clear();
+	void stopCameraOperations();
+}
+
+function streamName(camera: Camera, quality: "low" | "high") {
+	const key = "camera_" + camera.id + "_" + quality;
+	const source = quality === "low" ? camera.lowQualitySource : camera.highQualitySource;
+	const existing = streams.get(key);
+	if (existing?.source === source) return existing.name;
+	const name = key + "_" + randomBytes(10).toString("hex");
+	streams.set(key, { source, name });
+	return name;
+}
+
+function expireStreams(id: string) {
+	streams.delete("camera_" + id + "_low");
+	streams.delete("camera_" + id + "_high");
+}
+
 export function toResolvedCamera(camera: Camera): ResolvedCamera | null {
 	if (!camera.lowQualitySource || !camera.highQualitySource) return null;
 	return {
 		id: camera.id,
 		name: camera.name,
-		lowStreamName: `camera_${camera.id}_low`,
-		highStreamName: `camera_${camera.id}_high`,
+		lowStreamName: streamName(camera, "low"),
+		highStreamName: streamName(camera, "high"),
 		lowSource: camera.lowQualitySource,
 		highSource: camera.highQualitySource,
 	};
@@ -59,10 +81,11 @@ export function toViewModel(camera: Camera): CameraViewModel {
 	return {
 		id: camera.id,
 		name: camera.name,
+		onvif: camera.sourceType === "onvif",
 		enabled: camera.enabled,
 		fitMode: camera.fitMode,
-		lowStreamName: `camera_${camera.id}_low`,
-		highStreamName: `camera_${camera.id}_high`,
+		lowStreamName: streamName(camera, "low"),
+		highStreamName: streamName(camera, "high"),
 	};
 }
 
@@ -76,10 +99,15 @@ export function listResolvedCameras(): ResolvedCamera[] {
 }
 
 async function buildCamera(
-	base: { id: string; createdAt: string; enabled: boolean; fitMode: CameraFitMode },
-	input: CameraInput | Camera,
+	base: {
+		id: string;
+		createdAt: string;
+		enabled: boolean;
+		fitMode: CameraFitMode;
+	},
+	input: CameraInput,
 ): Promise<Camera> {
-	const resolved = await resolveCameraSources(toImportedShape(input));
+	const resolved = await resolveCameraSources(toImportedShape(prepareInput(input)));
 	return {
 		id: base.id,
 		name: input.name,
@@ -97,15 +125,21 @@ async function buildCamera(
 }
 
 export async function importCameras(imported: ImportedCamera[]): Promise<ImportResult> {
-	const existing = applicationStore.getCameras();
+	const start = cameraGeneration();
 	const result: ImportResult = { imported: 0, skipped: 0, errors: [] };
 	const added: Camera[] = [];
 
 	for (const camera of imported) {
+		checkEpoch(start);
 		try {
 			const timestamp = nowIso();
 			const resolved = await buildCamera(
-				{ id: makeCameraId(camera.name), createdAt: timestamp, enabled: true, fitMode: "cover" },
+				{
+					id: makeCameraId(camera.name),
+					createdAt: timestamp,
+					enabled: true,
+					fitMode: "cover",
+				},
 				{
 					name: camera.name,
 					xaddrs: camera.xaddrs,
@@ -121,21 +155,29 @@ export async function importCameras(imported: ImportedCamera[]): Promise<ImportR
 			result.skipped += 1;
 			result.errors.push({
 				name: camera.name,
-				message: error instanceof Error ? error.message : String(error),
+				message: cameraErrorMessage(error),
 			});
 		}
 	}
 
-	applicationStore.setCameras([...existing, ...added]);
+	checkEpoch(start);
+	if (added.length) applicationStore.setCameras([...listCameras(), ...added]);
 	return result;
 }
 
 export async function createCamera(input: CameraInput): Promise<Camera> {
+	const start = cameraGeneration();
 	const timestamp = nowIso();
 	const camera = await buildCamera(
-		{ id: makeCameraId(input.name), createdAt: timestamp, enabled: input.enabled ?? true, fitMode: "cover" },
+		{
+			id: makeCameraId(input.name),
+			createdAt: timestamp,
+			enabled: input.enabled ?? true,
+			fitMode: "cover",
+		},
 		input,
 	);
+	checkEpoch(start);
 	applicationStore.setCameras([...applicationStore.getCameras(), camera]);
 	return camera;
 }
@@ -147,9 +189,12 @@ function withoutCredentials(source: string | null): string {
 		const url = new URL(source);
 		url.username = "";
 		url.password = "";
+		for (const key of [...url.searchParams.keys()]) {
+			if (/pass(word|wd)?|pwd|token|secret|auth|api[_-]?key/i.test(key)) url.searchParams.delete(key);
+		}
 		return url.toString();
 	} catch {
-		return source;
+		return "";
 	}
 }
 
@@ -161,156 +206,148 @@ export function getEditableFields(id: string): CameraEditableFields {
 	// XMEye/DVR-IP sources are re-derived from `xaddrs` alone on every resolve
 	// (see resolveXmCamera) — showing the generated dvrip:// URL here would
 	// just confuse editing, since typing into it has no effect.
-	const isXmEye = camera.sourceType === "dvrip";
+	const generated = camera.sourceType !== "rtsp";
 	return {
 		name: camera.name,
-		xaddrs: camera.xaddrs,
+		xaddrs: /[@?]/.test(camera.xaddrs) ? withoutCredentials(camera.xaddrs) : camera.xaddrs,
 		username: camera.username,
-		lowQualityUrl: isXmEye ? "" : withoutCredentials(camera.lowQualitySource),
-		highQualityUrl: isXmEye ? "" : withoutCredentials(camera.highQualitySource),
+		lowQualityUrl: generated ? "" : withoutCredentials(camera.lowQualitySource),
+		highQualityUrl: generated ? "" : withoutCredentials(camera.highQualitySource),
 		enabled: camera.enabled,
 	};
 }
 
-export async function updateCamera(id: string, input: CameraInput): Promise<Camera> {
-	const cameras = applicationStore.getCameras();
-	const index = cameras.findIndex((camera) => camera.id === id);
-	if (index === -1) {
-		throw new Error(`Câmera "${id}" não encontrada.`);
-	}
+function checkEpoch(start: number) {
+	assertUnlocked();
+	if (start !== cameraGeneration()) throw new CameraError("Operação cancelada. Atualize a lista.");
+}
 
-	const current = cameras[index];
-	// Empty password from the edit form means "keep the current one" — the
-	// renderer never receives the stored password to prefill it with.
-	const effectiveInput: CameraInput = input.password ? input : { ...input, password: current.password };
-	const updated = await buildCamera(
-		{
-			id: current.id,
-			createdAt: current.createdAt,
-			enabled: input.enabled ?? current.enabled,
-			fitMode: current.fitMode,
+function findCamera(id: string) {
+	const current = listCameras().find((camera) => camera.id === id);
+	if (!current) throw new CameraError("Câmera não encontrada. Atualize a lista.");
+	return current;
+}
+
+function snapshot(id?: string) {
+	const start = cameraGeneration();
+	const revision = applicationStore.getCameraRevision();
+	const current = id ? findCamera(id) : undefined;
+	return {
+		current,
+		check() {
+			checkEpoch(start);
+			if (
+				current &&
+				revision !== applicationStore.getCameraRevision() &&
+				JSON.stringify(current) !== JSON.stringify(findCamera(current.id))
+			) {
+				throw new CameraError("Câmera alterada durante a operação. Atualize a lista.");
+			}
 		},
-		effectiveInput,
-	);
-	cameras[index] = updated;
-	applicationStore.setCameras(cameras);
+	};
+}
+
+function editInput(input: CameraInput, current?: Camera) {
+	const effective = prepareInput(input, current);
+	if (!current || current.sourceType !== "rtsp" || input.password || current.username !== input.username)
+		return effective;
+	// Preserve hidden query fields only on the exact URL. A path change must
+	// still pass the same user, protocol, host and port checks for userinfo.
+	const restore = (value: string, source: string | null) => {
+		if (!value || !source) return value;
+		if (value === withoutCredentials(source)) return source;
+		return retainRtspCredentials(value, source);
+	};
+	return {
+		...effective,
+		lowQualityUrl: restore(input.lowQualityUrl, current.lowQualitySource),
+		highQualityUrl: restore(input.highQualityUrl, current.highQualitySource),
+	};
+}
+
+export async function updateCamera(id: string, input: CameraInput, reconnect = false): Promise<Camera> {
+	const operation = snapshot(id);
+	const current = operation.current;
+	if (!current) throw new CameraError("Câmera não encontrada.");
+	const effective = editInput(input, current);
+	const fields = getEditableFields(id);
+	const unchanged =
+		!reconnect &&
+		current.lowQualitySource &&
+		current.highQualitySource &&
+		fields.xaddrs === input.xaddrs &&
+		fields.username === input.username &&
+		!input.password &&
+		fields.lowQualityUrl === input.lowQualityUrl &&
+		fields.highQualityUrl === input.highQualityUrl;
+	const base = { ...current, enabled: input.enabled ?? current.enabled };
+	const updated = unchanged
+		? { ...base, name: input.name, updatedAt: nowIso() }
+		: await buildCamera(base, effective);
+	operation.check();
+	applicationStore.setCameras(listCameras().map((camera) => (camera.id === id ? updated : camera)));
+	invalidateController(id);
+	if (reconnect || updated.enabled !== current.enabled) expireStreams(id);
 	return updated;
 }
 
 export function setCameraFitMode(id: string, fitMode: CameraFitMode): Camera {
-	const cameras = applicationStore.getCameras();
-	const index = cameras.findIndex((camera) => camera.id === id);
-	if (index === -1) {
-		throw new Error(`Câmera "${id}" não encontrada.`);
-	}
-	const updated = { ...cameras[index], fitMode, updatedAt: nowIso() };
-	cameras[index] = updated;
-	applicationStore.setCameras(cameras);
+	const updated = { ...findCamera(id), fitMode, updatedAt: nowIso() };
+	applicationStore.setCameras(listCameras().map((camera) => (camera.id === id ? updated : camera)));
 	return updated;
 }
 
-export function removeCamera(id: string): void {
-	applicationStore.setCameras(applicationStore.getCameras().filter((camera) => camera.id !== id));
+export function removeCamera(id: string) {
+	findCamera(id);
+	applicationStore.removeCamera(id);
+	invalidateController(id);
+	expireStreams(id);
 }
 
-export async function reconnectCamera(id: string): Promise<Camera> {
-	const cameras = applicationStore.getCameras();
-	const index = cameras.findIndex((camera) => camera.id === id);
-	if (index === -1) {
-		throw new Error(`Câmera "${id}" não encontrada.`);
-	}
-
-	const current = cameras[index];
-	const updated = await buildCamera(
-		{
-			id: current.id,
-			createdAt: current.createdAt,
-			enabled: current.enabled,
-			fitMode: current.fitMode,
-		},
-		current,
-	);
-	cameras[index] = updated;
-	applicationStore.setCameras(cameras);
-	return updated;
+export function reconnectCamera(id: string) {
+	return updateCamera(id, { ...getEditableFields(id), password: "" }, true);
 }
 
-/** Real dual-subtype probe for XMEye/DVR-IP — tries low (subtype=1) then high (subtype=0) separately via go2rtc's own API. */
-async function testXmEyeConnection(
-	xaddrs: string,
-	resolved: ResolvedSources,
-): Promise<{ ok: boolean; message: string }> {
-	const address = parseXmAddress(xaddrs);
-	const dvr = `${address.host}:${address.port}`;
+const failureMessages = {
+	authentication: "autenticação recusada",
+	timeout: "tempo de conexão esgotado",
+	unavailable: "indisponível",
+	unknown: "falha desconhecida",
+};
 
-	const low = await go2rtcService.probe(resolved.lowSource);
-	const high = await go2rtcService.probe(resolved.highSource);
-
-	if (low.ok && high.ok) {
-		return {
-			ok: true,
-			message: [
-				"Conexão realizada.",
-				"",
-				"Protocolo: XMEye / DVR-IP",
-				`DVR: ${dvr}`,
-				`Canal: ${address.channel}`,
-				"Baixa qualidade: disponível",
-				"Alta qualidade: disponível",
-			].join("\n"),
-		};
-	}
-
-	if (low.ok !== high.ok) {
-		const failed = low.ok ? high : low;
-		const lines = low.ok
-			? ["Baixa qualidade: disponível", "Alta qualidade: indisponível"]
-			: ["Baixa qualidade: indisponível", "Alta qualidade: disponível"];
-		return {
-			ok: true,
-			message: [
-				"Conexão parcial.",
-				"",
-				...lines,
-				"",
-				"A câmera continuará funcionando com a qualidade secundária.",
-				failed.message,
-			].join("\n"),
-		};
-	}
-
-	return {
-		ok: false,
-		message: [
-			`Não foi possível abrir o canal ${address.channel} do DVR.`,
-			`DVR: ${dvr}`,
-			"Confira o endereço, a porta, o usuário e a senha.",
-			"",
-			low.message,
-		].join("\n"),
-	};
-}
-
-export async function testCameraInput(
-	input: CameraInput,
-): Promise<{ ok: boolean; message: string }> {
-	let resolved: ResolvedSources;
+async function probe(source: string) {
 	try {
-		resolved = await resolveCameraSources(toImportedShape(input));
+		const result = await go2rtcService.probe(source);
+		return result.ok ? "online" : (result.reason ?? "unknown");
+	} catch {
+		return "unavailable";
+	}
+}
+
+export async function testCameraInput(input: CameraInput, id?: string): Promise<CameraTestResult> {
+	try {
+		const operation = snapshot(id);
+		const resolved: ResolvedSources = await resolveCameraSources(
+			toImportedShape(editInput(input, operation.current)),
+		);
+		operation.check();
+		const low = await probe(resolved.lowSource);
+		operation.check();
+		const high = resolved.lowSource === resolved.highSource ? low : await probe(resolved.highSource);
+		operation.check();
+		const ok = low === "online" && high === "online";
+		const describe = (value: Awaited<ReturnType<typeof probe>>) =>
+			value === "online" ? "conectada" : failureMessages[value];
+		return {
+			ok,
+			status: ok ? "online" : [low, high].includes("authentication") ? "authentication-error" : "offline",
+			message: "SD — " + describe(low) + "\nHD — " + describe(high),
+		};
 	} catch (error) {
-		return { ok: false, message: error instanceof Error ? error.message : String(error) };
+		return {
+			ok: false,
+			status: "invalid-source",
+			message: cameraErrorMessage(error),
+		};
 	}
-
-	if (resolved.sourceType === "dvrip") {
-		try {
-			return await testXmEyeConnection(input.xaddrs, resolved);
-		} catch (error) {
-			return { ok: false, message: error instanceof Error ? error.message : String(error) };
-		}
-	}
-
-	// RTSP/ONVIF: unchanged from before — resolving without throwing already
-	// proves the format/credentials are usable (ONVIF's resolver performs a
-	// real device handshake; RTSP is a direct URL with no discovery step).
-	return { ok: true, message: "Fonte resolvida com sucesso." };
 }

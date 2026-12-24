@@ -2,6 +2,8 @@ import type {
 	CameraEditableFields,
 	CameraFitMode,
 	CameraInput,
+	CameraMutation,
+	PtzAction,
 	CameraTestResult,
 	CameraViewModel,
 	ImportResult,
@@ -34,13 +36,18 @@ export interface MyLocalCamApi {
 	cameras: {
 		list(): Promise<CameraViewModel[]>;
 		importJson(json: string): Promise<ImportResult>;
-		create(input: CameraInput): Promise<CameraViewModel>;
+		create(input: CameraInput): Promise<CameraMutation>;
 		getEditable(id: string): Promise<CameraEditableFields>;
-		update(id: string, input: CameraInput): Promise<void>;
+		update(id: string, input: CameraInput): Promise<CameraMutation>;
 		setFitMode(id: string, fitMode: CameraFitMode): Promise<CameraViewModel>;
-		remove(id: string): Promise<void>;
-		test(input: CameraInput): Promise<CameraTestResult>;
-		reconnect(id: string): Promise<void>;
+		remove(id: string): Promise<CameraMutation>;
+		test(input: CameraInput, id?: string): Promise<CameraTestResult>;
+		reconnect(id: string): Promise<CameraMutation>;
+		sync(): Promise<boolean>;
+		discover(): Promise<string[]>;
+		cancelDiscovery(): Promise<void>;
+		ptzCapabilities(id: string): Promise<{ panTilt: boolean; zoom: boolean }>;
+		ptz(id: string, action: PtzAction): Promise<void>;
 	};
 
 	layouts: {
@@ -60,14 +67,27 @@ export interface MyLocalCamApi {
 	};
 
 	settings: {
-		export(): Promise<SettingsExportResult>;
-		import(): Promise<SettingsImportResult>;
+		export(password?: string): Promise<SettingsExportResult>;
+		import(password?: string): Promise<SettingsImportResult>;
 		getPreferences(): Promise<AppPreferences>;
 		updatePreferences(input: UpdatePreferencesInput): Promise<AppPreferences>;
-		setUnlockPassword(password: string | null): Promise<void>;
+		setUnlockPassword(password: string | null, current?: string): Promise<void>;
 		verifyUnlockPassword(password: string): Promise<boolean>;
 	};
 
+	session: {
+		state(): Promise<{ locked: boolean; auxiliary: boolean }>;
+		onChange(callback: (kind: string) => void): () => void;
+		monitors(): Promise<number>;
+		report(players: { status: string; attempts: number; resolution: string | null }[]): Promise<void>;
+		metrics(): Promise<{
+			uptime: number;
+			appCpu: number;
+			appMemory: number;
+			bridgeCpu: number | null;
+			bridgeMemory: number | null;
+		}>;
+	};
 	window: {
 		minimize(): Promise<void>;
 		toggleMaximize(): Promise<void>;
@@ -88,6 +108,11 @@ export const IPC_CHANNELS = {
 	camerasRemove: "cameras:remove",
 	camerasTest: "cameras:test",
 	camerasReconnect: "cameras:reconnect",
+	camerasSync: "cameras:sync",
+	camerasDiscover: "cameras:discover",
+	camerasCancelDiscovery: "cameras:cancelDiscovery",
+	camerasPtzCapabilities: "cameras:ptzCapabilities",
+	camerasPtz: "cameras:ptz",
 
 	layoutsList: "layouts:list",
 	layoutsGetSelected: "layouts:getSelected",

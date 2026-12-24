@@ -9,6 +9,10 @@ declare module "onvif" {
 	}
 
 	export interface OnvifProfile {
+		PTZConfiguration?: {
+			defaultContinuousPanTiltVelocitySpace?: string;
+			defaultContinuousZoomVelocitySpace?: string;
+		};
 		$: { token: string; fixed?: boolean };
 		name?: string;
 		videoEncoderConfiguration?: OnvifVideoEncoderConfiguration;
@@ -19,6 +23,8 @@ declare module "onvif" {
 	}
 
 	export interface CamOptions {
+		useSecure?: boolean;
+		preserveAddress?: boolean;
 		hostname: string;
 		port?: number;
 		path?: string;
@@ -34,6 +40,22 @@ declare module "onvif" {
 	}
 
 	export class Cam {
+		continuousMove(
+			options: {
+				profileToken: string;
+				timeout: number;
+				x: number;
+				y: number;
+				zoom: number;
+				onlySendPanTilt: boolean;
+				onlySendZoom: boolean;
+			},
+			callback: (error?: Error) => void,
+		): void;
+		stop(
+			options: { profileToken: string; panTilt: boolean; zoom: boolean },
+			callback: (error?: Error) => void,
+		): void;
 		constructor(options: CamOptions, callback: (this: Cam, err: Error | null) => void);
 		profiles: OnvifProfile[];
 		connect(callback: (this: Cam, err: Error | null) => void): void;
