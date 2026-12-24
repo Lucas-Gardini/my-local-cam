@@ -1,34 +1,92 @@
 import { useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import {
+	ArrowDown,
+	ArrowUp,
+	Columns3,
+	Copy,
+	LayoutGrid as GridIcon,
+	PanelLeft,
+	Plus,
+	Trash2,
+	X,
+} from "lucide-react";
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { LayoutGrid } from "../components/LayoutGrid";
+import {
+	applyLayoutPreset,
+	detectLayoutPreset,
+	type LayoutPreset,
+	sortTilesByReadingOrder,
+	swapTilePositions,
+} from "../lib/layoutPresets";
+import type { PlayerState } from "../lib/player";
 import type { useLayouts } from "../stores/layoutStore";
 
 interface LayoutEditorPageProps {
 	layoutsState: ReturnType<typeof useLayouts>;
 	cameras: CameraViewModel[];
+	cameraStatuses: Record<string, PlayerState>;
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	onStatusChange?: (cameraId: string, state: PlayerState) => void;
+	onDone: () => void;
 }
+
+const presetMeta: Array<{
+	id: LayoutPreset;
+	label: string;
+	description: string;
+	Icon: typeof PanelLeft;
+}> = [
+	{
+		id: "focus",
+		label: "Foco",
+		description: "Uma câmera em destaque e as outras ao lado.",
+		Icon: PanelLeft,
+	},
+	{
+		id: "grid",
+		label: "Grade",
+		description: "Todas as câmeras distribuídas em grade equilibrada.",
+		Icon: GridIcon,
+	},
+	{
+		id: "strip",
+		label: "Tira",
+		description: "Todas as câmeras lado a lado em faixas verticais.",
+		Icon: Columns3,
+	},
+];
 
 export function LayoutEditorPage({
 	layoutsState,
 	cameras,
+	cameraStatuses,
 	baseUrl,
 	defaultQuality,
 	onFitModeChange,
+	onStatusChange,
+	onDone,
 }: LayoutEditorPageProps) {
-	const { layouts, selected, saveLayout, createLayout, duplicateLayout, removeLayout, selectLayout } =
-		layoutsState;
-	const [newLayoutName, setNewLayoutName] = useState("");
+	const { layouts, selected, saveLayout, duplicateLayout, removeLayout } = layoutsState;
 	const [addCameraId, setAddCameraId] = useState("");
 
 	if (!selected) {
-		return <p className="text-sm text-zinc-500">Nenhum layout selecionado.</p>;
+		return (
+			<div className="flex h-full items-center justify-center text-sm text-zinc-500">
+				Nenhum layout selecionado.
+			</div>
+		);
 	}
+
+	const activePreset = detectLayoutPreset(selected.tiles, selected.columns);
+	const orderedTiles = sortTilesByReadingOrder(selected.tiles);
+	const availableCameras = cameras.filter(
+		(camera) => !selected.tiles.some((tile) => tile.cameraId === camera.id),
+	);
 
 	function handleTilesChange(tiles: CameraLayoutTile[]) {
 		if (!selected) return;
@@ -42,7 +100,14 @@ export function LayoutEditorPage({
 
 	function handleColumnsChange(columns: number) {
 		if (!selected) return;
-		void saveLayout({ ...selected, columns });
+		const clamped = Math.max(1, Math.min(24, columns || 1));
+		void saveLayout({ ...selected, columns: clamped });
+	}
+
+	function handleApplyPreset(preset: LayoutPreset) {
+		if (!selected) return;
+		const next = applyLayoutPreset(selected.tiles, preset);
+		void saveLayout({ ...selected, columns: next.columns, tiles: next.tiles });
 	}
 
 	function handleAddCamera() {
@@ -53,111 +118,42 @@ export function LayoutEditorPage({
 			cameraId: addCameraId,
 			x: 0,
 			y: maxY,
-			width: 6,
+			width: Math.min(6, selected.columns),
 			height: 4,
 		};
-		void saveLayout({ ...selected, tiles: [...selected.tiles, tile] });
+		const nextTiles = [...selected.tiles, tile];
+		if (activePreset) {
+			const arranged = applyLayoutPreset(nextTiles, activePreset);
+			void saveLayout({ ...selected, columns: arranged.columns, tiles: arranged.tiles });
+		} else {
+			void saveLayout({ ...selected, tiles: nextTiles });
+		}
 		setAddCameraId("");
 	}
 
 	function handleRemoveTile(tileId: string) {
 		if (!selected) return;
-		void saveLayout({ ...selected, tiles: selected.tiles.filter((tile) => tile.id !== tileId) });
+		const nextTiles = selected.tiles.filter((tile) => tile.id !== tileId);
+		if (activePreset && nextTiles.length > 0) {
+			const arranged = applyLayoutPreset(nextTiles, activePreset);
+			void saveLayout({ ...selected, columns: arranged.columns, tiles: arranged.tiles });
+		} else {
+			void saveLayout({ ...selected, tiles: nextTiles });
+		}
 	}
 
-	const availableCameras = cameras.filter(
-		(camera) => !selected.tiles.some((tile) => tile.cameraId === camera.id),
-	);
+	function handleMove(index: number, delta: -1 | 1) {
+		if (!selected) return;
+		const target = index + delta;
+		const next = swapTilePositions(selected.tiles, index, target);
+		void saveLayout({ ...selected, tiles: next });
+	}
+
+	const activeMeta = presetMeta.find((item) => item.id === activePreset);
 
 	return (
-		<div className="flex h-full flex-col gap-3">
-			<div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-				<input
-					value={selected.name}
-					onChange={(event) => handleRename(event.target.value)}
-					className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100"
-				/>
-
-				<label className="flex items-center gap-1.5 text-xs text-zinc-400">
-					Colunas
-					<input
-						type="number"
-						min={1}
-						max={24}
-						value={selected.columns}
-						onChange={(event) => handleColumnsChange(Number(event.target.value) || 1)}
-						className="w-16 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100"
-					/>
-				</label>
-
-				<select
-					value={addCameraId}
-					onChange={(event) => setAddCameraId(event.target.value)}
-					className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100"
-				>
-					<option value="">Adicionar câmera…</option>
-					{availableCameras.map((camera) => (
-						<option key={camera.id} value={camera.id}>
-							{camera.name}
-						</option>
-					))}
-				</select>
-				<button
-					type="button"
-					onClick={handleAddCamera}
-					disabled={!addCameraId}
-					className="flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-900 disabled:opacity-40"
-				>
-					<Plus className="h-3.5 w-3.5" />
-					Adicionar
-				</button>
-
-				<button
-					type="button"
-					onClick={() => void duplicateLayout(selected.id)}
-					className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-				>
-					<Copy className="h-3.5 w-3.5" />
-					Duplicar
-				</button>
-
-				<button
-					type="button"
-					onClick={() => {
-						if (layouts.length <= 1) return;
-						void removeLayout(selected.id);
-					}}
-					disabled={layouts.length <= 1}
-					className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-400 hover:bg-zinc-800 disabled:opacity-40"
-				>
-					<Trash2 className="h-3.5 w-3.5" />
-					Excluir
-				</button>
-
-				<div className="ml-auto flex items-center gap-2">
-					<input
-						value={newLayoutName}
-						onChange={(event) => setNewLayoutName(event.target.value)}
-						placeholder="Nome do novo layout"
-						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100"
-					/>
-					<button
-						type="button"
-						onClick={() => {
-							const name = newLayoutName.trim();
-							if (!name) return;
-							void createLayout(name).then((layout) => selectLayout(layout.id));
-							setNewLayoutName("");
-						}}
-						className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-					>
-						<Plus className="h-3.5 w-3.5" />
-						Criar layout
-					</button>
-				</div>
-			</div>
-
-			<div className="flex-1 overflow-auto">
+		<div className="flex h-full min-h-0">
+			<div className="min-w-0 flex-1 overflow-auto p-1.5">
 				<LayoutGrid
 					layout={selected}
 					cameras={cameras}
@@ -167,28 +163,204 @@ export function LayoutEditorPage({
 					onExpand={() => {}}
 					onFitModeChange={onFitModeChange}
 					onTilesChange={handleTilesChange}
+					onStatusChange={onStatusChange}
 				/>
 			</div>
 
-			{selected.tiles.length > 0 && (
-				<div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-2">
-					{selected.tiles.map((tile) => {
-						const camera: CameraViewModel | undefined = cameras.find((c) => c.id === tile.cameraId);
-						return (
-							<button
-								key={tile.id}
-								type="button"
-								onClick={() => handleRemoveTile(tile.id)}
-								className="flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 hover:border-red-500 hover:text-red-400"
-								title="Remover do layout"
-							>
-								{camera?.name ?? tile.cameraId}
-								<Trash2 className="h-3 w-3" />
-							</button>
-						);
-					})}
+			<aside className="flex w-80 shrink-0 flex-col border-l border-zinc-800/90 bg-zinc-950">
+				<div className="flex items-start justify-between border-b border-zinc-800/90 px-5 py-4">
+					<div>
+						<div className="eyebrow">Composição</div>
+						<h2 className="mt-0.5 text-base font-semibold text-zinc-100">Editar layout</h2>
+					</div>
+					<button
+						type="button"
+						onClick={onDone}
+						title="Fechar editor (Esc)"
+						aria-label="Voltar para as câmeras"
+						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+					>
+						<X className="h-4 w-4" />
+					</button>
 				</div>
-			)}
+
+				<div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+					<div>
+						<label htmlFor="layout-name" className="mb-1.5 block text-xs font-medium text-zinc-300">
+							Nome do layout
+						</label>
+						<input
+							id="layout-name"
+							value={selected.name}
+							onChange={(event) => handleRename(event.target.value)}
+							className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-zinc-100 focus:border-zinc-500 focus:outline-none"
+						/>
+					</div>
+
+					<div>
+						<div className="mb-2 text-xs font-medium text-zinc-300">Composição</div>
+						<div className="grid grid-cols-3 gap-2">
+							{presetMeta.map(({ id, label, Icon }) => {
+								const active = activePreset === id;
+								return (
+									<button
+										key={id}
+										type="button"
+										aria-pressed={active}
+										onClick={() => handleApplyPreset(id)}
+										className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-medium transition-colors ${
+											active
+												? "border-white bg-white text-zinc-950"
+												: "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+										}`}
+									>
+										<Icon className="h-4 w-4" strokeWidth={active ? 2.2 : 1.7} />
+										{label}
+									</button>
+								);
+							})}
+						</div>
+						<p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+							{activeMeta
+								? activeMeta.description
+								: "Disposição livre. Arraste ou redimensione as câmeras diretamente na grade."}
+						</p>
+					</div>
+
+					<div>
+						<div className="mb-2 flex items-center justify-between">
+							<span className="text-xs font-medium text-zinc-300">Câmeras no layout</span>
+							<span className="font-mono text-[11px] tabular-nums text-zinc-500">
+								{selected.tiles.length}/{cameras.length}
+							</span>
+						</div>
+						{activePreset === "focus" && orderedTiles.length > 0 && (
+							<p className="mb-2.5 text-[11px] text-zinc-500">
+								No modo Foco, a primeira câmera ocupa o destaque.
+							</p>
+						)}
+
+						<ul className="flex flex-col gap-1.5">
+							{orderedTiles.map((tile, index) => {
+								const camera = cameras.find((c) => c.id === tile.cameraId);
+								const online = cameraStatuses[tile.cameraId]?.status === "online";
+								return (
+									<li
+										key={tile.id}
+										className="flex items-center gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/50 px-2.5 py-2"
+									>
+										<span className="font-mono text-[10px] tabular-nums text-zinc-500">
+											{String(index + 1).padStart(2, "0")}
+										</span>
+										<span
+											className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+												online ? "bg-zinc-100" : "border border-zinc-500"
+											}`}
+										/>
+										<span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-100">
+											{camera?.name ?? "Câmera removida"}
+										</span>
+										<div className="flex items-center gap-0.5">
+											<button
+												type="button"
+												disabled={index === 0}
+												onClick={() => handleMove(index, -1)}
+												title="Mover para cima"
+												className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-25"
+											>
+												<ArrowUp className="h-3 w-3" />
+											</button>
+											<button
+												type="button"
+												disabled={index === orderedTiles.length - 1}
+												onClick={() => handleMove(index, 1)}
+												title="Mover para baixo"
+												className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-25"
+											>
+												<ArrowDown className="h-3 w-3" />
+											</button>
+											<button
+												type="button"
+												onClick={() => handleRemoveTile(tile.id)}
+												title="Remover do layout"
+												className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-red-400"
+											>
+												<X className="h-3 w-3" />
+											</button>
+										</div>
+									</li>
+								);
+							})}
+						</ul>
+
+						{availableCameras.length > 0 && (
+							<div className="mt-3 flex items-center gap-2">
+								<select
+									value={addCameraId}
+									onChange={(event) => setAddCameraId(event.target.value)}
+									className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+								>
+									<option value="">Adicionar câmera…</option>
+									{availableCameras.map((camera) => (
+										<option key={camera.id} value={camera.id}>
+											{camera.name}
+										</option>
+									))}
+								</select>
+								<button
+									type="button"
+									onClick={handleAddCamera}
+									disabled={!addCameraId}
+									title="Adicionar câmera ao layout"
+									className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-950 transition-colors hover:bg-zinc-200 disabled:opacity-35"
+								>
+									<Plus className="h-4 w-4" />
+								</button>
+							</div>
+						)}
+					</div>
+
+					<details className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 px-3 py-2.5 text-xs text-zinc-400">
+						<summary className="cursor-pointer select-none font-medium text-zinc-300">
+							Ajuste avançado da grade
+						</summary>
+						<label className="mt-3 flex items-center justify-between gap-2">
+							<span>Colunas</span>
+							<input
+								type="number"
+								min={1}
+								max={24}
+								value={selected.columns}
+								onChange={(event) => handleColumnsChange(Number(event.target.value))}
+								className="w-16 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-right font-mono text-xs text-zinc-100"
+							/>
+						</label>
+					</details>
+				</div>
+
+				<div className="flex items-center gap-2 border-t border-zinc-800/90 px-5 py-3.5">
+					<button
+						type="button"
+						onClick={() => void duplicateLayout(selected.id)}
+						className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-900"
+					>
+						<Copy className="h-3.5 w-3.5" />
+						Duplicar
+					</button>
+					<button
+						type="button"
+						onClick={() => {
+							if (layouts.length <= 1) return;
+							void removeLayout(selected.id);
+						}}
+						disabled={layouts.length <= 1}
+						className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-800 px-3 py-2 text-xs font-medium text-zinc-400 transition-colors hover:border-red-900 hover:bg-red-950/30 hover:text-red-400 disabled:opacity-35"
+					>
+						<Trash2 className="h-3.5 w-3.5" />
+						Excluir
+					</button>
+				</div>
+			</aside>
 		</div>
 	);
 }

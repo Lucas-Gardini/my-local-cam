@@ -1,22 +1,54 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Camera, Copy, Maximize, Minus, Pencil, Settings as SettingsIcon, Square, X } from "lucide-react";
+import {
+	Check,
+	Columns3,
+	Copy,
+	LayoutGrid,
+	Maximize,
+	Minus,
+	PanelLeft,
+	Pencil,
+	Square,
+	X,
+} from "lucide-react";
 import type { CameraLayout } from "@shared/layout.types";
+import type { LayoutPreset } from "../lib/layoutPresets";
 import { LayoutSelector } from "./LayoutSelector";
-
-export type TopBarPage = "viewer" | "cameras" | "editor" | "settings";
+import type { AppPage } from "./Sidebar";
 
 interface TopBarProps {
 	tools?: React.ReactNode;
 	auxiliary?: boolean;
+	activePage: AppPage;
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
+	activePreset: LayoutPreset | null;
 	onSelectLayout: (id: string) => void;
-	activePage: TopBarPage;
-	onBack: () => void;
+	onCreateLayout?: (name: string) => Promise<void>;
+	onSelectPreset?: (preset: LayoutPreset) => void;
 	onToggleEditing: () => void;
-	onOpenCameras: () => void;
-	onOpenSettings: () => void;
 	onToggleFullscreen: () => void;
+}
+
+function LiveClock() {
+	const [now, setNow] = useState(() => new Date());
+
+	useEffect(() => {
+		const timer = window.setInterval(() => setNow(new Date()), 1000);
+		return () => window.clearInterval(timer);
+	}, []);
+
+	const day = String(now.getDate()).padStart(2, "0");
+	const month = String(now.getMonth() + 1).padStart(2, "0");
+	const hours = String(now.getHours()).padStart(2, "0");
+	const minutes = String(now.getMinutes()).padStart(2, "0");
+	const seconds = String(now.getSeconds()).padStart(2, "0");
+
+	return (
+		<span className="hidden select-none font-mono text-[11px] tabular-nums tracking-wider text-zinc-500 sm:inline">
+			{day}/{month} · {hours}:{minutes}:{seconds}
+		</span>
+	);
 }
 
 export function WindowControls() {
@@ -33,7 +65,7 @@ export function WindowControls() {
 				type="button"
 				onClick={() => void window.myLocalCam.window.minimize()}
 				title="Minimizar"
-				className="rounded-md p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+				className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 			>
 				<Minus className="h-3.5 w-3.5" />
 			</button>
@@ -41,7 +73,7 @@ export function WindowControls() {
 				type="button"
 				onClick={() => void window.myLocalCam.window.toggleMaximize()}
 				title={maximized ? "Restaurar" : "Maximizar"}
-				className="rounded-md p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+				className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 			>
 				{maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
 			</button>
@@ -49,7 +81,7 @@ export function WindowControls() {
 				type="button"
 				onClick={() => void window.myLocalCam.window.close()}
 				title="Fechar"
-				className="rounded-md p-2 text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
+				className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-red-600 hover:text-white"
 			>
 				<X className="h-3.5 w-3.5" />
 			</button>
@@ -57,98 +89,110 @@ export function WindowControls() {
 	);
 }
 
+const presets: Array<{ id: LayoutPreset; label: string; Icon: typeof PanelLeft }> = [
+	{ id: "focus", label: "Foco", Icon: PanelLeft },
+	{ id: "grid", label: "Grade", Icon: LayoutGrid },
+	{ id: "strip", label: "Tira", Icon: Columns3 },
+];
+
 export function TopBar({
 	tools,
 	auxiliary,
+	activePage,
 	layouts,
 	selectedLayoutId,
+	activePreset,
 	onSelectLayout,
-	activePage,
-	onBack,
+	onCreateLayout,
+	onSelectPreset,
 	onToggleEditing,
-	onOpenCameras,
-	onOpenSettings,
 	onToggleFullscreen,
 }: TopBarProps) {
-	function navButtonClass(page: TopBarPage) {
-		return `flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors ${
-			activePage === page
-				? "bg-zinc-100 text-zinc-900"
-				: "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
-		}`;
-	}
+	const isCanvas = activePage === "viewer" || activePage === "editor";
+	const editing = activePage === "editor";
 
 	return (
 		<header
-			className="drag-region flex h-11 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950 pl-3"
+			className={`drag-region flex shrink-0 items-center justify-between border-b border-zinc-800/90 bg-zinc-950 pl-3 pr-1.5 ${
+				isCanvas ? "h-12" : "h-10"
+			}`}
 			onDoubleClick={() => void window.myLocalCam.window.toggleMaximize()}
 		>
-			<div className="no-drag flex items-center gap-3">
-				<div className="flex items-center gap-1.5">
-					{activePage !== "viewer" && (
-						<button
-							type="button"
-							onClick={onBack}
-							title="Voltar para as câmeras (Esc)"
-							aria-label="Voltar para as câmeras"
-							className="rounded-md p-1.5 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
-						>
-							<ArrowLeft className="h-4 w-4" />
-						</button>
-					)}
-					<span className="text-sm font-semibold tracking-tight text-zinc-100">MyLocalCam</span>
-				</div>
-				<LayoutSelector layouts={layouts} selectedId={selectedLayoutId} onSelect={onSelectLayout} />
+			<div className="no-drag flex items-center gap-2.5">
+				{isCanvas ? (
+					<>
+						<LayoutSelector
+							layouts={layouts}
+							selectedId={selectedLayoutId}
+							onSelect={onSelectLayout}
+							onCreateLayout={!auxiliary ? onCreateLayout : undefined}
+						/>
+						{!auxiliary && onSelectPreset && (
+							<div
+								role="group"
+								aria-label="Composição rápida"
+								className="flex items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-0.5"
+							>
+								{presets.map(({ id, label, Icon }) => {
+									const active = activePreset === id;
+									return (
+										<button
+											key={id}
+											type="button"
+											title={label}
+											aria-label={label}
+											aria-pressed={active}
+											onClick={() => onSelectPreset(id)}
+											className={`rounded-lg p-1.5 transition-colors ${
+												active
+													? "bg-white text-zinc-950"
+													: "text-zinc-500 hover:text-zinc-100"
+											}`}
+										>
+											<Icon className="h-3.5 w-3.5" />
+										</button>
+									);
+								})}
+							</div>
+						)}
+					</>
+				) : (
+					<span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500">
+						MyLocalCam
+					</span>
+				)}
 			</div>
 
-			<div className="no-drag flex items-center gap-1.5 pr-1.5">
+			<div className="no-drag flex items-center gap-2">
+				<LiveClock />
 				{tools}
-				{!auxiliary && (
-					<>
-						<button
-							type="button"
-							onClick={onToggleEditing}
-							title="Editar layout"
-							aria-current={activePage === "editor" ? "page" : undefined}
-							className={navButtonClass("editor")}
-						>
-							<Pencil className="h-3.5 w-3.5" />
-							Editar
-						</button>
-
-						<button
-							type="button"
-							onClick={onOpenCameras}
-							title="Câmeras"
-							aria-current={activePage === "cameras" ? "page" : undefined}
-							className={navButtonClass("cameras")}
-						>
-							<Camera className="h-3.5 w-3.5" />
-							Câmeras
-						</button>
-
-						<button
-							type="button"
-							onClick={onOpenSettings}
-							title="Configurações"
-							aria-current={activePage === "settings" ? "page" : undefined}
-							className={navButtonClass("settings")}
-						>
-							<SettingsIcon className="h-3.5 w-3.5" />
-							Config
-						</button>
-					</>
-				)}
 				<button
 					type="button"
 					onClick={onToggleFullscreen}
 					title="Tela cheia (F11)"
-					className="rounded-md p-1.5 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+					className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 				>
 					<Maximize className="h-3.5 w-3.5" />
 				</button>
 
-				<div className="mx-1 h-5 w-px bg-zinc-800" />
+				{!auxiliary && isCanvas && (
+					<button
+						type="button"
+						onClick={onToggleEditing}
+						title="Editar layout"
+						aria-current={editing ? "page" : undefined}
+						className={
+							editing
+								? "flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500"
+								: "flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-zinc-200"
+						}
+					>
+						{editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+						{editing ? "Concluir" : "Editar layout"}
+					</button>
+				)}
+
+				<div className="mx-0.5 h-5 w-px bg-zinc-800/90" />
 
 				<WindowControls />
 			</div>

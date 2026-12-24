@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Download, Upload } from "lucide-react";
 import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
+import { Toggle } from "./Toggle";
 
 export function DataSettings({
 	preferences: p,
@@ -11,6 +13,7 @@ export function DataSettings({
 	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
+
 	async function backup(action: "import" | "export") {
 		setBusy(true);
 		setMessage("");
@@ -31,57 +34,147 @@ export function DataSettings({
 			setPassword("");
 		}
 	}
+
 	return (
 		<>
-			<section className="grid gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-sm">
-				<label className="flex justify-between">
-					Tema claro
-					<input
-						type="checkbox"
-						checked={p.theme === "light"}
-						onChange={(e) => void update({ theme: e.target.checked ? "light" : "dark" })}
-					/>
-				</label>
-				<label className="flex justify-between">
-					Qualidade adaptativa · SD na grade e HD ao ampliar
-					<input
-						type="checkbox"
-						checked={!!p.adaptive}
-						onChange={(e) => void update({ adaptive: e.target.checked })}
-					/>
-				</label>
-			</section>
-			<section className="grid gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-sm">
-				<h2 className="font-semibold">Backup e restauração</h2>
-				<p className="text-xs text-zinc-400">
-					Use uma senha de pelo menos 10 caracteres para proteger o arquivo. Sem senha, as credenciais ficam
-					legíveis. Para restaurar um arquivo protegido, digite a senha dele antes de importar.
-				</p>
-				<input
-					className="rounded border border-zinc-700 bg-zinc-950 p-2"
-					placeholder="Senha do arquivo (opcional)"
-					type="password"
-					autoComplete="off"
-					value={password}
-					onChange={(e) => setPassword(e.target.value)}
-				/>
-				<div className="flex gap-2">
-					<button
-						className="settings-primary"
-						disabled={busy}
-						onClick={() => void backup("export")}
-					>
-						{password ? "Exportar protegido" : "Exportar sem senha"}
-					</button>
-					<button
-						className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
-						disabled={busy}
-						onClick={() => void backup("import")}
-					>
-						Restaurar arquivo
-					</button>
+			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Aparência</h2>
+					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+						O painel usa só preto, branco e cinzas. O tema escuro é o padrão.
+					</p>
 				</div>
-				<span role="status">{message}</span>
+				<div className="flex items-center justify-between gap-4">
+					<div>
+						<div className="text-sm font-medium text-zinc-100">Tema claro</div>
+						<p className="mt-0.5 text-xs text-zinc-500">
+							Inverte o painel para fundo claro. As transmissões continuam escuras.
+						</p>
+					</div>
+					<Toggle
+						checked={p.theme === "light"}
+						label="Tema claro"
+						onChange={(checked) => void update({ theme: checked ? "light" : "dark" })}
+					/>
+				</div>
+			</section>
+
+			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Reprodução</h2>
+					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+						Qualidade das transmissões exibidas nas câmeras.
+					</p>
+				</div>
+				<div className="flex flex-col gap-5">
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<div className="text-sm font-medium text-zinc-100">Qualidade padrão</div>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								Usada ao abrir uma câmera ampliada.
+							</p>
+						</div>
+						<div
+							role="group"
+							aria-label="Qualidade padrão"
+							className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-0.5"
+						>
+							<button
+								type="button"
+								aria-pressed={p.defaultQuality === "high"}
+								onClick={() => void update({ defaultQuality: "high" })}
+								className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+									p.defaultQuality === "high"
+										? "bg-white text-zinc-950"
+										: "text-zinc-400 hover:text-zinc-100"
+								}`}
+							>
+								HD
+							</button>
+							<button
+								type="button"
+								aria-pressed={p.defaultQuality === "low"}
+								onClick={() => void update({ defaultQuality: "low" })}
+								className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+									p.defaultQuality === "low"
+										? "bg-white text-zinc-950"
+										: "text-zinc-400 hover:text-zinc-100"
+								}`}
+							>
+								SD
+							</button>
+						</div>
+					</div>
+
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<div className="text-sm font-medium text-zinc-100">Qualidade adaptativa</div>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								SD na grade e HD ao ampliar uma câmera.
+							</p>
+						</div>
+						<Toggle
+							checked={!!p.adaptive}
+							label="Qualidade adaptativa"
+							onChange={(checked) => void update({ adaptive: checked })}
+						/>
+					</div>
+				</div>
+			</section>
+
+			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Backup e restauração</h2>
+					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+						Use uma senha de pelo menos 10 caracteres para proteger o arquivo. Sem senha, as
+						credenciais ficam legíveis. Para restaurar um arquivo protegido, digite a senha antes
+						de importar.
+					</p>
+				</div>
+				<div className="flex flex-col gap-3">
+					<div>
+						<label
+							htmlFor="backup-password"
+							className="mb-1.5 block text-xs font-medium text-zinc-300"
+						>
+							Senha do arquivo (opcional)
+						</label>
+						<input
+							id="backup-password"
+							className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+							placeholder="Mínimo de 10 caracteres"
+							type="password"
+							autoComplete="off"
+							value={password}
+							onChange={(e) => setPassword(e.target.value)}
+						/>
+					</div>
+					<div className="flex flex-wrap items-center gap-2.5 pt-1">
+						<button
+							type="button"
+							className="settings-primary flex items-center gap-1.5"
+							disabled={busy}
+							onClick={() => void backup("export")}
+						>
+							<Download className="h-3.5 w-3.5" />
+							{password ? "Exportar protegido" : "Exportar sem senha"}
+						</button>
+						<button
+							type="button"
+							className="settings-secondary flex items-center gap-1.5"
+							disabled={busy}
+							onClick={() => void backup("import")}
+						>
+							<Upload className="h-3.5 w-3.5" />
+							Restaurar arquivo
+						</button>
+					</div>
+					{message && (
+						<span role="status" className="text-xs text-zinc-400">
+							{message}
+						</span>
+					)}
+				</div>
 			</section>
 		</>
 	);

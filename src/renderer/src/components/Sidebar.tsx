@@ -1,0 +1,123 @@
+import { Cctv, LayoutGrid, SlidersHorizontal } from "lucide-react";
+
+export type AppPage = "viewer" | "cameras" | "editor" | "settings";
+
+interface SidebarProps {
+	activePage: AppPage;
+	auxiliary: boolean;
+	onlineCount: number;
+	totalCount: number;
+	onNavigate: (page: AppPage) => void;
+}
+
+export function Sidebar({ activePage, auxiliary, onlineCount, totalCount, onNavigate }: SidebarProps) {
+	const viewerActive = activePage === "viewer" || activePage === "editor";
+	const barCount = Math.min(Math.max(totalCount, 0), 8);
+
+	function itemClasses() {
+		return "group flex w-full flex-col items-center gap-1.5 rounded-xl py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40";
+	}
+
+	function iconBoxClasses(active: boolean) {
+		return `flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+			active
+				? "bg-white text-zinc-950 shadow-sm"
+				: "text-zinc-500 group-hover:bg-zinc-900 group-hover:text-zinc-100"
+		}`;
+	}
+
+	function labelClasses(active: boolean) {
+		return `font-mono text-[9px] font-medium uppercase tracking-[0.12em] transition-colors ${
+			active ? "text-zinc-100" : "text-zinc-500 group-hover:text-zinc-300"
+		}`;
+	}
+
+	return (
+		<aside className="flex w-[72px] shrink-0 select-none flex-col items-center border-r border-zinc-800/90 bg-zinc-950 pb-4 pt-3">
+			<button
+				type="button"
+				onClick={() => onNavigate("viewer")}
+				title="MyLocalCam — Ao vivo"
+				aria-label={viewerActive ? "MyLocalCam" : "Voltar para as câmeras"}
+				className="drag-region mb-6 flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold tracking-tight text-zinc-950 transition-transform hover:scale-[1.03] active:scale-[0.98]"
+			>
+				<span className="no-drag">ML</span>
+			</button>
+
+			<nav aria-label="Navegação principal" className="flex w-full flex-col items-center gap-3 px-2">
+				<button
+					type="button"
+					onClick={() => onNavigate("viewer")}
+					title="Ao vivo"
+					aria-current={viewerActive ? "page" : undefined}
+					className={itemClasses()}
+				>
+					<span className={iconBoxClasses(viewerActive)}>
+						<LayoutGrid className="h-[18px] w-[18px]" strokeWidth={viewerActive ? 2.2 : 1.7} />
+					</span>
+					<span className={labelClasses(viewerActive)}>Ao vivo</span>
+				</button>
+
+				{!auxiliary && (
+					<>
+						<button
+							type="button"
+							onClick={() => onNavigate("cameras")}
+							title="Câmeras"
+							aria-current={activePage === "cameras" ? "page" : undefined}
+							className={itemClasses()}
+						>
+							<span className={iconBoxClasses(activePage === "cameras")}>
+								<Cctv
+									className="h-[18px] w-[18px]"
+									strokeWidth={activePage === "cameras" ? 2.2 : 1.7}
+								/>
+							</span>
+							<span className={labelClasses(activePage === "cameras")}>Câmeras</span>
+						</button>
+
+						<button
+							type="button"
+							onClick={() => onNavigate("settings")}
+							title="Configurações"
+							aria-current={activePage === "settings" ? "page" : undefined}
+							className={itemClasses()}
+						>
+							<span className={iconBoxClasses(activePage === "settings")}>
+								<SlidersHorizontal
+									className="h-[18px] w-[18px]"
+									strokeWidth={activePage === "settings" ? 2.2 : 1.7}
+								/>
+							</span>
+							<span className={labelClasses(activePage === "settings")}>Ajustes</span>
+						</button>
+					</>
+				)}
+			</nav>
+
+			<div
+				className="mt-auto flex flex-col items-center gap-1.5 pt-4"
+				title={`${onlineCount} de ${totalCount} câmera(s) ao vivo`}
+			>
+				{barCount > 0 && (
+					<div className="flex items-end gap-[3px]">
+						{Array.from({ length: barCount }, (_, i) => {
+							const active = i < onlineCount;
+							return (
+								<span
+									key={i}
+									className={`h-3.5 w-[3px] rounded-full transition-colors ${
+										active ? "sidebar-bar-active bg-zinc-100" : "sidebar-bar-inactive bg-zinc-800"
+									}`}
+								/>
+							);
+						})}
+					</div>
+				)}
+				<span className="font-mono text-[10px] tabular-nums text-zinc-500">
+					{onlineCount}/{totalCount}
+				</span>
+			</div>
+		</aside>
+	);
+}

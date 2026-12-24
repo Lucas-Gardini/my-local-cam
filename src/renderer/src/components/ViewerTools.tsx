@@ -1,33 +1,40 @@
-import { useState, useEffect, useRef } from "react";
-import { Activity } from "lucide-react";
-import { getPlayerDiagnostics, retryOffline } from "../lib/player";
+import { useEffect, useRef, useState } from "react";
+import { Activity, X } from "lucide-react";
+import type { CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
+import { getPlayerDiagnostics, type PlayerState, retryOffline } from "../lib/player";
 
-const labels = {
-	online: "Online",
-	offline: "Offline",
+const labels: Record<PlayerState["status"], string> = {
+	online: "Ao vivo",
+	offline: "Sem sinal",
 	connecting: "Conectando",
 	reconnecting: "Reconectando",
-	stalled: "Parado",
+	stalled: "Vídeo parado",
 	idle: "Suspenso",
 };
+
 function usage(cpu: number | null, bytes: number | null) {
 	return cpu === null || bytes === null
 		? "Indisponível"
-		: cpu.toFixed(1) + "% CPU · " + Math.round(bytes / 1048576) + " MB";
+		: `${cpu.toFixed(1)}% CPU · ${Math.round(bytes / 1048576)} MB`;
 }
+
 export function ViewerTools({
 	layouts,
 	selected,
 	select,
 	paused,
 	auxiliary,
+	cameras = [],
+	cameraStatuses = {},
 }: {
 	layouts: CameraLayout[];
 	selected?: string;
 	select: (id: string) => Promise<void>;
 	paused: boolean;
 	auxiliary: boolean;
+	cameras?: CameraViewModel[];
+	cameraStatuses?: Record<string, PlayerState>;
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [visible, show] = useState(false);
@@ -37,7 +44,9 @@ export function ViewerTools({
 	const [players, setPlayers] = useState(getPlayerDiagnostics);
 	const [bridge, setBridge] = useState("");
 	const [detail, setDetail] = useState("");
-	const [metrics, setMetrics] = useState<Awaited<ReturnType<typeof window.myLocalCam.session.metrics>>>();
+	const [metrics, setMetrics] =
+		useState<Awaited<ReturnType<typeof window.myLocalCam.session.metrics>>>();
+
 	useEffect(() => {
 		const ids = layouts.map((l) => l.id).filter((id) => !skip.includes(id));
 		if (paused || visible || seconds < 1 || ids.length < 2) return;
@@ -47,6 +56,7 @@ export function ViewerTools({
 		);
 		return () => clearTimeout(timer);
 	}, [seconds, layouts, skip, selected, paused, visible, select]);
+
 	useEffect(() => {
 		if (!visible) return;
 		let active = true;
@@ -73,6 +83,7 @@ export function ViewerTools({
 			clearInterval(timer);
 		};
 	}, [visible]);
+
 	async function run(fn: () => Promise<unknown>) {
 		try {
 			setMessage(String((await fn()) ?? ""));
@@ -80,97 +91,181 @@ export function ViewerTools({
 			setMessage("Operação indisponível.");
 		}
 	}
+
+	const namedStatuses = cameras
+		.map((camera) => ({ camera, state: cameraStatuses[camera.id] }))
+		.filter((entry): entry is { camera: CameraViewModel; state: PlayerState } => !!entry.state);
+
 	return (
 		<>
 			<button
-				className="flex items-center gap-1 rounded p-2 text-xs text-zinc-300 hover:bg-zinc-800"
+				type="button"
+				className="flex items-center gap-1 rounded-lg p-1.5 font-mono text-[11px] text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 				title="Diagnóstico e rotação"
 				onClick={() => {
 					dialog.current?.showModal();
 					show(true);
 				}}
 			>
-				<Activity size={16} />
-				{seconds ? seconds + "s" : ""}
+				<Activity className="h-3.5 w-3.5" />
+				{seconds ? `${seconds}s` : ""}
 			</button>
+
 			<dialog
 				ref={dialog}
 				onClose={() => show(false)}
-				className="w-[540px] rounded-xl border border-zinc-700 bg-zinc-900 p-5 text-sm text-zinc-100 backdrop:bg-black/60"
+				className="w-[540px] rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-sm text-zinc-100 shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm"
 			>
-				<div className="flex justify-between">
-					<h2 className="text-base font-semibold">Diagnóstico local</h2>
-					<button onClick={() => dialog.current?.close()}>Fechar</button>
-				</div>
-				<div className="my-4 grid gap-2 rounded-lg bg-zinc-950 p-3 text-xs">
+				<div className="flex items-start justify-between">
 					<div>
-						Aplicativo · {metrics ? usage(metrics.appCpu, metrics.appMemory) : "…"} ·{" "}
-						{metrics ? Math.floor(metrics.uptime / 60) : 0} min
+						<div className="eyebrow">Sistema</div>
+						<h2 className="mt-0.5 text-lg font-semibold tracking-tight text-zinc-100">
+							Diagnóstico local
+						</h2>
 					</div>
-					<div>
-						go2rtc · {bridge} · {metrics ? usage(metrics.bridgeCpu, metrics.bridgeMemory) : "…"}
-					</div>
-					{detail && <p role="status">{detail}</p>}
-					{players.length === 0 && <div>Abra o visualizador para acompanhar os vídeos.</div>}
-					{players.map((p, i) => (
-						<div key={i}>
-							Vídeo {i + 1} · {labels[p.status]} · {p.resolution ?? "—"}{" "}
-							{p.lastFailure && " · Última falha — " + p.lastFailure}
-						</div>
-					))}
+					<button
+						type="button"
+						onClick={() => dialog.current?.close()}
+						title="Fechar"
+						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+					>
+						<X className="h-4 w-4" />
+					</button>
 				</div>
-				<div className="flex flex-wrap gap-3 text-xs text-blue-400">
-					<button onClick={() => setMessage("Tentativas iniciadas — " + retryOffline())}>
+
+				<div className="my-5 grid gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4 font-mono text-[11px]">
+					<div className="flex justify-between gap-2 text-zinc-300">
+						<span className="text-zinc-500">Aplicativo</span>
+						<span>
+							{metrics ? usage(metrics.appCpu, metrics.appMemory) : "…"} ·{" "}
+							{metrics ? Math.floor(metrics.uptime / 60) : 0} min
+						</span>
+					</div>
+					<div className="flex justify-between gap-2 text-zinc-300">
+						<span className="text-zinc-500">go2rtc</span>
+						<span>
+							{bridge || "…"} · {metrics ? usage(metrics.bridgeCpu, metrics.bridgeMemory) : "…"}
+						</span>
+					</div>
+					{detail && (
+						<p role="status" className="text-zinc-400">
+							{detail}
+						</p>
+					)}
+
+					<div className="mt-2 border-t border-zinc-800 pt-2.5">
+						{namedStatuses.length > 0 ? (
+							<div className="grid gap-1.5">
+								{namedStatuses.map(({ camera, state }) => (
+									<div key={camera.id} className="flex items-center justify-between gap-2">
+										<span className="flex min-w-0 items-center gap-2 text-zinc-200">
+											<span
+												className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+													state.status === "online" ? "bg-zinc-100" : "border border-zinc-500"
+												}`}
+											/>
+											<span className="truncate">{camera.name}</span>
+										</span>
+										<span className="shrink-0 text-zinc-400">
+											{labels[state.status]} · {state.resolution ?? "—"}
+											{state.lastFailure ? ` · ${state.lastFailure}` : ""}
+										</span>
+									</div>
+								))}
+							</div>
+						) : players.length === 0 ? (
+							<div className="text-zinc-500">Abra o visualizador para acompanhar os vídeos.</div>
+						) : (
+							players.map((p, i) => (
+								<div key={i} className="text-zinc-300">
+									Vídeo {i + 1} · {labels[p.status]} · {p.resolution ?? "—"}
+									{p.lastFailure && ` · Última falha — ${p.lastFailure}`}
+								</div>
+							))
+						)}
+					</div>
+				</div>
+
+				<div className="flex flex-wrap gap-2">
+					<button
+						type="button"
+						className="settings-secondary"
+						onClick={() => setMessage(`Tentativas iniciadas — ${retryOffline()}`)}
+					>
 						Reconectar offline
 					</button>
-					<button onClick={() => void run(() => window.myLocalCam.session.report(players))}>
+					<button
+						type="button"
+						className="settings-secondary"
+						onClick={() => void run(() => window.myLocalCam.session.report(players))}
+					>
 						Salvar relatório
 					</button>
 					{bridge === "error" && (
-						<button onClick={() => void run(() => window.myLocalCam.bridge.restart())}>
+						<button
+							type="button"
+							className="settings-primary"
+							onClick={() => void run(() => window.myLocalCam.bridge.restart())}
+						>
 							Reiniciar go2rtc
 						</button>
 					)}
 					{!auxiliary && (
 						<button
+							type="button"
+							className="settings-secondary"
 							onClick={() =>
-								void run(async () => "Janelas adicionais — " + (await window.myLocalCam.session.monitors()))
+								void run(
+									async () =>
+										`Janelas adicionais — ${await window.myLocalCam.session.monitors()}`,
+								)
 							}
 						>
 							Abrir nos outros monitores
 						</button>
 					)}
 				</div>
-				<p role="status" className="my-3 text-xs">
-					{message}
-				</p>
-				<label className="flex justify-between border-t border-zinc-700 py-3">
-					Rotação nesta janela
-					<select
-						value={seconds}
-						className="rounded bg-zinc-800 px-2"
-						onChange={(e) => setSeconds(+e.target.value)}
-					>
-						{[0, 5, 10, 30, 60, 120].map((n) => (
-							<option key={n} value={n}>
-								{n ? n + " s" : "Desligada"}
-							</option>
-						))}
-					</select>
-				</label>
-				{layouts.map((l) => (
-					<label key={l.id} className="mr-4 inline-flex items-center gap-2">
-						<input
-							type="checkbox"
-							checked={!skip.includes(l.id)}
-							onChange={(e) => setSkip(e.target.checked ? skip.filter((x) => x !== l.id) : [...skip, l.id])}
-						/>
-						{l.name}
+
+				{message && (
+					<p role="status" className="my-3 text-xs text-zinc-400">
+						{message}
+					</p>
+				)}
+
+				<div className="mt-5 border-t border-zinc-800 pt-4">
+					<label className="flex items-center justify-between text-sm text-zinc-200">
+						Rotação nesta janela
+						<select
+							value={seconds}
+							className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+							onChange={(e) => setSeconds(+e.target.value)}
+						>
+							{[0, 5, 10, 30, 60, 120].map((n) => (
+								<option key={n} value={n}>
+									{n ? `${n} s` : "Desligada"}
+								</option>
+							))}
+						</select>
 					</label>
-				))}
-				<p className="mt-3 text-xs text-zinc-400">
-					Selecione pelo menos dois layouts. A rotação pausa ao ampliar, editar ou abrir este painel.
-				</p>
+					<div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-300">
+						{layouts.map((l) => (
+							<label key={l.id} className="inline-flex cursor-pointer items-center gap-2">
+								<input
+									type="checkbox"
+									checked={!skip.includes(l.id)}
+									onChange={(e) =>
+										setSkip(e.target.checked ? skip.filter((x) => x !== l.id) : [...skip, l.id])
+									}
+								/>
+								{l.name}
+							</label>
+						))}
+					</div>
+					<p className="mt-3 text-[11px] text-zinc-500">
+						Selecione pelo menos dois layouts. A rotação pausa ao ampliar, editar ou abrir este
+						painel.
+					</p>
+				</div>
 			</dialog>
 		</>
 	);

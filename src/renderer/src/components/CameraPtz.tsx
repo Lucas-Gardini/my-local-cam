@@ -56,7 +56,7 @@ export function CameraPtz({ id }: { id: string }) {
 		<>
 			<button
 				type="button"
-				className="rounded-full bg-black/60 px-2 py-1 text-[11px]"
+				className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 				disabled={busy}
 				aria-expanded={!!caps}
 				onClick={toggle}

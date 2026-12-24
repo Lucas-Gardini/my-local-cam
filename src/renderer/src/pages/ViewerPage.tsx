@@ -4,8 +4,7 @@ import type { CameraQuality } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
 import { LayoutGrid } from "../components/LayoutGrid";
-
-import { chooseQuality } from "../lib/player";
+import { chooseQuality, type PlayerState } from "../lib/player";
 
 interface ViewerPageProps {
 	adaptive?: boolean;
@@ -15,6 +14,7 @@ interface ViewerPageProps {
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	onStatusChange?: (cameraId: string, state: PlayerState) => void;
 }
 
 export function ViewerPage({
@@ -25,6 +25,7 @@ export function ViewerPage({
 	adaptive = false,
 	onExpandedChange,
 	onFitModeChange,
+	onStatusChange,
 }: ViewerPageProps) {
 	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -37,14 +38,16 @@ export function ViewerPage({
 		return () => window.removeEventListener("keydown", handleKeydown);
 	}, []);
 
-	const expandedCamera = cameras.find((camera) => camera.id === expandedId) ?? null;
+	const expandedIndex = cameras.findIndex((camera) => camera.id === expandedId);
+	const expandedCamera = expandedIndex >= 0 ? cameras[expandedIndex] : null;
 
 	useEffect(() => {
 		onExpandedChange?.(!!expandedCamera);
 	}, [onExpandedChange, expandedCamera]);
 	useEffect(() => () => onExpandedChange?.(false), [onExpandedChange]);
+
 	return (
-		<div className="h-full">
+		<div className="h-full p-1.5">
 			<LayoutGrid
 				layout={layout}
 				cameras={cameras}
@@ -59,17 +62,20 @@ export function ViewerPage({
 				}}
 				onFitModeChange={onFitModeChange}
 				onTilesChange={() => {}}
+				onStatusChange={onStatusChange}
 			/>
 
 			{expandedCamera && (
 				<div className="fixed inset-0 z-50 bg-black">
 					<CameraCard
 						camera={expandedCamera}
+						channelIndex={expandedIndex + 1}
 						baseUrl={baseUrl}
 						onExpand={() => setExpandedId(null)}
 						quality={chooseQuality(defaultQuality, adaptive, true, expandedQuality)}
 						onQualityChange={setExpandedQuality}
 						onFitModeChange={onFitModeChange}
+						onStatusChange={onStatusChange}
 						fullscreen
 					/>
 				</div>

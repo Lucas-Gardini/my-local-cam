@@ -1,5 +1,6 @@
-import { DataSettings } from "../components/DataSettings";
 import { type FormEvent, useRef, useState } from "react";
+import { DataSettings } from "../components/DataSettings";
+import { Toggle } from "../components/Toggle";
 import type { useSettings } from "../stores/settingsStore";
 
 interface SettingsPageProps {
@@ -22,6 +23,7 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 	const passwordsMismatch = newPassword !== confirmPassword;
 	const minutes = preferences.hasUnlockPassword ? (preferences.idleMinutes ?? 0) : pendingMinutes;
 	const needsPassword = !preferences.hasUnlockPassword && minutes > 0;
+
 	async function changeInterval(value: number) {
 		setPasswordMessage(null);
 		if (!preferences?.hasUnlockPassword) {
@@ -77,129 +79,148 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 		}
 	}
 
-	return (
-		<div className="mx-auto flex max-w-3xl flex-col gap-6 pb-8 text-zinc-100">
-			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-				<h2 className="mb-2 text-sm font-semibold text-zinc-300">Geral</h2>
-				<label className="flex items-center justify-between gap-2 text-sm">
-					Iniciar com o Windows
-					<input
-						type="checkbox"
-						checked={preferences.autostart}
-						onChange={(event) => void updatePreferences({ autostart: event.target.checked })}
-					/>
-				</label>
-			</section>
-			<DataSettings preferences={preferences} update={updatePreferences} />
+	const inputClasses =
+		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none";
 
-			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-				<h2 className="mb-2 text-sm font-semibold text-zinc-300">Câmeras</h2>
-				<p className="mb-2 text-xs text-zinc-500">Qualidade padrão ao abrir uma câmera.</p>
-				<div className="flex gap-2">
-					<button
-						type="button"
-						onClick={() => void updatePreferences({ defaultQuality: "high" })}
-						className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-							preferences.defaultQuality === "high"
-								? "bg-zinc-100 text-zinc-900"
-								: "border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-						}`}
-					>
-						HD
-					</button>
-					<button
-						type="button"
-						onClick={() => void updatePreferences({ defaultQuality: "low" })}
-						className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-							preferences.defaultQuality === "low"
-								? "bg-zinc-100 text-zinc-900"
-								: "border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-						}`}
-					>
-						SD
-					</button>
+	return (
+		<div className="mx-auto flex w-full max-w-4xl flex-col px-6 py-8 pb-12 text-zinc-100">
+			<header className="pb-7">
+				<div className="eyebrow">Preferências</div>
+				<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">Configurações</h1>
+				<p className="mt-1.5 max-w-md text-sm text-zinc-400">
+					Comportamento do app, qualidade das transmissões, backup e desbloqueio. Tudo fica salvo
+					nesta máquina.
+				</p>
+			</header>
+
+			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Geral</h2>
+					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+						Como o MyLocalCam se comporta quando o Windows inicia.
+					</p>
+				</div>
+				<div className="flex items-center justify-between gap-4">
+					<div>
+						<div className="text-sm font-medium text-zinc-100">Iniciar com o Windows</div>
+						<p className="mt-0.5 text-xs text-zinc-500">
+							Abre junto com o sistema, direto no layout padrão.
+						</p>
+					</div>
+					<Toggle
+						checked={preferences.autostart}
+						label="Iniciar com o Windows"
+						onChange={(checked) => void updatePreferences({ autostart: checked })}
+					/>
 				</div>
 			</section>
 
-			<section className="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-				<h2 className="mb-2 text-sm font-semibold text-zinc-300">Segurança</h2>
-				<label className="flex items-center justify-between gap-2 text-sm">
-					Bloqueio por inatividade
-					<select
-						id="idle-minutes"
-						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs"
-						disabled={passwordBusy}
-						value={minutes}
-						onChange={(e) => void changeInterval(Number(e.target.value))}
-					>
-						{[0, 1, 5, 10, 15, 30, 60].map((n) => (
-							<option key={n} value={n}>
-								{n ? `Após ${n} min` : "Desligado"}
-							</option>
-						))}
-					</select>
-				</label>
-				<p className="mt-1 mb-4 text-xs text-zinc-400">
-					O app oculta as câmeras e pede a senha quando você volta a usar o computador.
-				</p>
-				<h3 className="mb-1 text-sm font-medium">Senha de desbloqueio</h3>
-				<p id="password-help" aria-live="polite" className="mb-2 text-xs text-zinc-400">
-					{needsPassword
-						? `Para ativar o bloqueio após ${minutes} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.`
-						: preferences.hasUnlockPassword
-							? "O app pede a senha ao abrir. Remover a senha também desliga o bloqueio por inatividade."
-							: "Você pode criar uma senha para abrir o app ou escolher um tempo de bloqueio acima."}
-				</p>
-				<form onSubmit={handlePasswordSubmit} className="flex flex-col gap-2">
-					{preferences.hasUnlockPassword && (
-						<input
-							type="password"
-							required
-							placeholder="Senha atual"
-							value={currentPassword}
-							onChange={(event) => setCurrentPassword(event.target.value)}
-							className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-						/>
-					)}
-					<input
-						type="password"
-						ref={passwordField}
-						aria-describedby="password-help"
-						required={!preferences.hasUnlockPassword}
-						placeholder={
-							preferences.hasUnlockPassword ? "Nova senha (deixe em branco para remover)" : "Crie uma senha"
-						}
-						value={newPassword}
-						onChange={(event) => setNewPassword(event.target.value)}
-						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-					/>
-					<input
-						type="password"
-						placeholder="Confirmar nova senha"
-						value={confirmPassword}
-						onChange={(event) => setConfirmPassword(event.target.value)}
-						className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
-					/>
-					{passwordsMismatch && <p className="text-xs text-red-400">As senhas não coincidem.</p>}
-					<button
-						type="submit"
-						disabled={
-							passwordBusy || passwordsMismatch || (!preferences.hasUnlockPassword && !newPassword.trim())
-						}
-						className="settings-primary self-start"
-					>
-						{passwordBusy
-							? "Salvando…"
-							: needsPassword
-								? "Salvar senha e ativar bloqueio"
+			<DataSettings preferences={preferences} update={updatePreferences} />
+
+			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Segurança</h2>
+					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+						O app oculta as câmeras e pede a senha quando você volta a usar o computador.
+					</p>
+				</div>
+
+				<div className="flex flex-col gap-5">
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<label htmlFor="idle-minutes" className="text-sm font-medium text-zinc-100">
+								Bloqueio por inatividade
+							</label>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								Tempo ocioso antes de exigir a senha novamente.
+							</p>
+						</div>
+						<select
+							id="idle-minutes"
+							className="shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+							disabled={passwordBusy}
+							value={minutes}
+							onChange={(e) => void changeInterval(Number(e.target.value))}
+						>
+							{[0, 1, 5, 10, 15, 30, 60].map((n) => (
+								<option key={n} value={n}>
+									{n ? `Após ${n} min` : "Desligado"}
+								</option>
+							))}
+						</select>
+					</div>
+
+					<div className="border-t border-zinc-800/70 pt-5">
+						<h3 className="text-sm font-medium text-zinc-100">Senha de desbloqueio</h3>
+						<p id="password-help" aria-live="polite" className="mb-3 mt-1 text-xs text-zinc-500">
+							{needsPassword
+								? `Para ativar o bloqueio após ${minutes} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.`
 								: preferences.hasUnlockPassword
-									? newPassword
-										? "Atualizar senha"
-										: "Remover senha"
-									: "Definir senha"}
-					</button>
-					{passwordMessage && <p className="text-xs text-zinc-400">{passwordMessage}</p>}
-				</form>
+									? "O app pede a senha ao abrir. Remover a senha também desliga o bloqueio por inatividade."
+									: "Você pode criar uma senha para abrir o app ou escolher um tempo de bloqueio acima."}
+						</p>
+						<form onSubmit={handlePasswordSubmit} className="flex flex-col gap-2.5">
+							{preferences.hasUnlockPassword && (
+								<input
+									type="password"
+									required
+									placeholder="Senha atual"
+									value={currentPassword}
+									onChange={(event) => setCurrentPassword(event.target.value)}
+									className={inputClasses}
+								/>
+							)}
+							<input
+								type="password"
+								ref={passwordField}
+								aria-describedby="password-help"
+								required={!preferences.hasUnlockPassword}
+								placeholder={
+									preferences.hasUnlockPassword
+										? "Nova senha (deixe em branco para remover)"
+										: "Crie uma senha"
+								}
+								value={newPassword}
+								onChange={(event) => setNewPassword(event.target.value)}
+								className={inputClasses}
+							/>
+							<input
+								type="password"
+								placeholder="Confirmar nova senha"
+								value={confirmPassword}
+								onChange={(event) => setConfirmPassword(event.target.value)}
+								className={inputClasses}
+							/>
+							{passwordsMismatch && (
+								<p className="text-xs text-red-400">As senhas não coincidem.</p>
+							)}
+							<div className="pt-1">
+								<button
+									type="submit"
+									disabled={
+										passwordBusy ||
+										passwordsMismatch ||
+										(!preferences.hasUnlockPassword && !newPassword.trim())
+									}
+									className="settings-primary"
+								>
+									{passwordBusy
+										? "Salvando…"
+										: needsPassword
+											? "Salvar senha e ativar bloqueio"
+											: preferences.hasUnlockPassword
+												? newPassword
+													? "Atualizar senha"
+													: "Remover senha"
+												: "Definir senha"}
+								</button>
+							</div>
+							{passwordMessage && (
+								<p className="text-xs text-zinc-400">{passwordMessage}</p>
+							)}
+						</form>
+					</div>
+				</div>
 			</section>
 		</div>
 	);

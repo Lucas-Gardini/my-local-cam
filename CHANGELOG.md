@@ -6,6 +6,17 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.9.0 — 2026-12-24
+
+- Interface redesenhada com visual monocromático e barra lateral para Ao vivo, Câmeras e Ajustes.
+- Arranjos rápidos Foco, Grade e Tira, disponíveis na barra superior e no editor de layouts.
+- Editor de layouts com grade ao vivo e painel lateral para reordenar, adicionar e remover câmeras.
+- Seletor de layouts com contagem de câmeras e criação direta de novos layouts.
+- Tela de câmeras com lista e formulário lado a lado e status de cada câmera.
+- Cartões com canal, horário e aviso de sinal interrompido com opção de tentar novamente.
+- A altura da grade se ajusta à janela e o diagnóstico mostra os nomes das câmeras.
+- Botão para voltar às câmeras a partir das demais telas.
+
 ## 0.8.0 — 2026-12-24
 
 - Novo ícone do MyLocalCam com casa e lente para o Windows.

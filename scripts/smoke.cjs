@@ -35,7 +35,8 @@ app.on("browser-window-created", (_, win) => {
 		try {
 			const run = (code) => win.webContents.executeJavaScript(code);
 			await wait(700);
-			assert.match(await run("document.body.innerText"), /MyLocalCam/);
+			assert.equal(await run("document.title"), "MyLocalCam");
+			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Navegação principal\"]'))"), true);
 			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
 			assert.equal(
 				await run(`new Promise(resolve=>{
@@ -46,19 +47,30 @@ app.on("browser-window-created", (_, win) => {
  })`),
 				true,
 			);
-			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), false);
-			for (const selector of ["[title='Editar layout']", "[title=Câmeras]", "[title=Configurações]"]) {
+			for (const selector of ["[title=Câmeras]", "[title=Configurações]"]) {
 				await run(`document.querySelector(${JSON.stringify(selector)}).click()`);
 				await wait(120);
-				assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
 				assert.equal(
 					await run(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-current')`),
 					"page",
 				);
-				await run("document.querySelector('[aria-label=\"Voltar para as câmeras\"]').click()");
+				assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
+				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await wait(120);
-				assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), false);
+				assert.equal(
+					await run("document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current')"),
+					"page",
+				);
 			}
+			await run("document.querySelector('[title=\"Editar layout\"]').click()");
+			await wait(120);
+			assert.equal(
+				await run("document.querySelector('[title=\"Editar layout\"]').getAttribute('aria-current')"),
+				"page",
+			);
+			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
+			await run("document.querySelector('[aria-label=\"Voltar para as câmeras\"]').click()");
+			await wait(120);
 			await run("document.querySelector('[title=Configurações]').click()");
 			await wait(250);
 			assert.match(await run("document.body.innerText"), /Backup e restauração/);
