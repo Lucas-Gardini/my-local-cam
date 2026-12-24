@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.13.0 — 2026-12-24
+
+- Zoom digital de até 8× em qualquer câmera, com a roda do mouse ou `+`, `-` e `0`. Arraste para mover a imagem.
+- Com zoom, salvar ou copiar a imagem guarda só a parte visível.
+
 ## 0.12.0 — 2026-12-24
 
 - Câmeras ao vivo mostram só o nome e o ponto de status. Canal, resolução e controles aparecem ao passar o mouse ou navegar pelo teclado.

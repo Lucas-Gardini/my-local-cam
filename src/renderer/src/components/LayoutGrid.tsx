@@ -123,6 +123,7 @@ export function LayoutGrid({
 									key={camera.id}
 									channelIndex={channelIndexById.get(camera.id)}
 									covered={!!expandedId}
+									layoutId={layout.id}
 									camera={camera}
 									baseUrl={baseUrl}
 									onExpand={editable ? undefined : () => onExpand(camera.id, manual[camera.id])}

@@ -14,6 +14,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copyFrame } from "../lib/capture";
 import { type PlayerState, toggleAudio } from "../lib/player";
 import { createReveal } from "../lib/reveal";
+import { useZoom } from "../lib/useZoom";
+import { formatZoom, visibleRect } from "../lib/zoom";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
 import { CameraStatus, StatusDot } from "./CameraStatus";
@@ -26,6 +28,8 @@ interface CameraCardProps {
 	onExpand?: () => void;
 	fullscreen?: boolean;
 	covered?: boolean;
+	/** Changing it, as when another layout opens, resets the digital zoom. */
+	layoutId?: string;
 	quality: CameraQuality;
 	onQualityChange: (quality: CameraQuality) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
@@ -44,6 +48,7 @@ export function CameraCard({
 	onExpand,
 	fullscreen = false,
 	covered = false,
+	layoutId = "",
 	quality,
 	onQualityChange,
 	onFitModeChange,
@@ -64,6 +69,9 @@ export function CameraCard({
 	const [muted, setMuted] = useState(true);
 	const card = useRef<HTMLButtonElement>(null);
 	const streamName = quality === "high" ? camera.highStreamName : camera.lowStreamName;
+	const area = useRef<HTMLFieldSetElement>(null);
+	// Without onExpand this is the layout editor, where dragging moves the tile.
+	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered, layoutId);
 	const live = video && state.status === "online" && !covered;
 	const showOfflineOverlay = state.status === "offline" || state.status === "stalled";
 
@@ -107,11 +115,22 @@ export function CameraCard({
 		setCopied(false);
 		try {
 			const canvas = document.createElement("canvas");
-			canvas.width = video.videoWidth;
-			canvas.height = video.videoHeight;
+			const part = visibleRect(zoom.view, zoom.frame());
+			canvas.width = part.width;
+			canvas.height = part.height;
 			const context = canvas.getContext("2d");
 			if (!context || !canvas.width || !canvas.height) throw new Error();
-			context.drawImage(video, 0, 0);
+			context.drawImage(
+				video,
+				part.x,
+				part.y,
+				part.width,
+				part.height,
+				0,
+				0,
+				part.width,
+				part.height,
+			);
 			canvas.toBlob(async (blob) => {
 				if (!video.isConnected) return;
 				if (!blob) {
@@ -148,6 +167,7 @@ export function CameraCard({
 
 	return (
 		<fieldset
+			ref={area}
 			aria-label={camera.name}
 			className={`camera-card relative h-full w-full min-w-0 overflow-hidden bg-black ${
 				fullscreen ? "" : "rounded-md border border-zinc-800/80"
@@ -162,32 +182,46 @@ export function CameraCard({
 			onKeyDown={(event) => {
 				reveal.wake();
 				if (
-					event.repeat ||
 					event.altKey ||
 					event.ctrlKey ||
 					event.metaKey ||
-					!live ||
 					(event.target as HTMLElement).closest("input,textarea,select,[contenteditable]")
 				)
 					return;
+				if (!showOfflineOverlay && zoom.key(event.key)) {
+					event.preventDefault();
+					return;
+				}
+				if (event.repeat || !live) return;
 				if (event.key.toLowerCase() === "m" && audio) toggleAudio(video);
 				else if (event.key.toLowerCase() === "s") capture();
 				else return;
 				event.preventDefault();
 			}}
 		>
-			<CameraPlayer
-				key={reload}
-				cameraId={camera.id}
-				baseUrl={baseUrl}
-				streamName={streamName}
-				fitMode={camera.fitMode}
-				covered={covered}
-				onState={setState}
-				onMedia={setVideo}
-				onAudio={setAudio}
-				onMuted={setMuted}
-			/>
+			<div
+				className="h-full w-full origin-top-left"
+				style={
+					zoom.zoomed
+						? {
+								transform: `translate(${zoom.view.x * 100}%, ${zoom.view.y * 100}%) scale(${zoom.view.scale})`,
+							}
+						: undefined
+				}
+			>
+				<CameraPlayer
+					key={reload}
+					cameraId={camera.id}
+					baseUrl={baseUrl}
+					streamName={streamName}
+					fitMode={camera.fitMode}
+					covered={covered}
+					onState={setState}
+					onMedia={setVideo}
+					onAudio={setAudio}
+					onMuted={setMuted}
+				/>
+			</div>
 
 			{showOfflineOverlay && (
 				<div className="camera-offline-hatch pointer-events-auto absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
@@ -219,11 +253,18 @@ export function CameraCard({
 				type="button"
 				ref={card}
 				aria-label={camera.name}
-				aria-keyshortcuts="M S"
+				aria-keyshortcuts="M S + - 0"
 				className={`absolute inset-0 z-[5] h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 ${
 					onExpand && !showOfflineOverlay ? "" : "pointer-events-none"
+				} ${
+					zoom.zoomed
+						? `touch-none ${zoom.dragging ? "cursor-grabbing" : "cursor-grab"}`
+						: "cursor-default"
 				}`}
-				onDoubleClick={onExpand}
+				{...zoom.drag}
+				onDoubleClick={() => {
+					if (!zoom.dragged()) onExpand?.();
+				}}
 				onClick={(event) => {
 					if (event.detail === 0) onExpand?.();
 				}}
@@ -283,6 +324,17 @@ export function CameraCard({
 						<span className="truncate">{camera.name}</span>
 						{live && audio && !muted && (
 							<Volume2 size={13} role="img" aria-label="Áudio ligado" className="shrink-0" />
+						)}
+						{zoom.zoomed && (
+							<button
+								type="button"
+								title="Zoom digital: voltar ao normal (0)"
+								aria-label={`Zoom digital ${formatZoom(zoom.view.scale)}, voltar ao normal`}
+								onClick={zoom.reset}
+								className="pointer-events-auto shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-100 transition-colors hover:bg-black/85"
+							>
+								{formatZoom(zoom.view.scale)}
+							</button>
 						)}
 					</div>
 				</div>

@@ -77,6 +77,7 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - Duplo clique amplia a câmera e `Esc` volta. `F11` alterna a tela cheia. Nos dois casos, os detalhes e o cursor somem após 3 segundos sem mover o mouse.
 - O botão HD/SD troca a qualidade da câmera. O modo adaptativo, opcional, usa SD na grade e HD ao ampliar.
 - Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. O som começa desligado e só uma câmera por janela pode tocar.
+- A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-` e `0` para voltar ao normal. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
