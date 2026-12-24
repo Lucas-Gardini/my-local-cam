@@ -1,3 +1,4 @@
+import logo from "../assets/logo.png";
 import { type FormEvent, useState } from "react";
 import { Lock } from "lucide-react";
 import { WindowControls } from "./TopBar";
@@ -37,9 +38,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
 			</div>
 
 			<div className="flex flex-1 flex-col items-center justify-center gap-5 px-6">
-				<div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-base font-bold tracking-tight text-zinc-950">
-					ML
-				</div>
+				<img src={logo} alt="" className="h-16 w-16" />
 				<div className="text-center">
 					<div className="eyebrow flex items-center justify-center gap-1.5">
 						<Lock className="h-3 w-3" />

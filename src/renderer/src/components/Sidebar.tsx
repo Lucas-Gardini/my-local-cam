@@ -1,3 +1,4 @@
+import logo from "../assets/logo.png";
 import { Cctv, LayoutGrid, SlidersHorizontal } from "lucide-react";
 
 export type AppPage = "viewer" | "cameras" | "editor" | "settings";
@@ -39,9 +40,9 @@ export function Sidebar({ activePage, auxiliary, onlineCount, totalCount, onNavi
 				onClick={() => onNavigate("viewer")}
 				title="MyLocalCam — Ao vivo"
 				aria-label={viewerActive ? "MyLocalCam" : "Voltar para as câmeras"}
-				className="drag-region mb-6 flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold tracking-tight text-zinc-950 transition-transform hover:scale-[1.03] active:scale-[0.98]"
+				className="no-drag mb-5 h-12 w-12 rounded-xl transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 active:scale-[0.98]"
 			>
-				<span className="no-drag">ML</span>
+				<img src={logo} alt="" draggable={false} className="h-full w-full" />
 			</button>
 
 			<nav aria-label="Navegação principal" className="flex w-full flex-col items-center gap-3 px-2">

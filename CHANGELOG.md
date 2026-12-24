@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.9.1 — 2026-12-24
+
+- O logo do MyLocalCam substitui o monograma ML na barra lateral, na abertura e na tela de bloqueio.
+
 ## 0.9.0 — 2026-12-24
 
 - Interface redesenhada com visual monocromático e barra lateral para Ao vivo, Câmeras e Ajustes.

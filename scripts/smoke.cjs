@@ -37,6 +37,7 @@ app.on("browser-window-created", (_, win) => {
 			await wait(700);
 			assert.equal(await run("document.title"), "MyLocalCam");
 			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Navegação principal\"]'))"), true);
+			assert.equal(await run("document.querySelector('aside img').naturalWidth > 0"), true);
 			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
 			assert.equal(
 				await run(`new Promise(resolve=>{

@@ -23,6 +23,11 @@ try {
 		return data;
 	});
 	fs.writeFileSync(path.join(dir, "icon.ico"), Buffer.concat([header, ...entries]));
+	// Logo shown inside the app: 4x the sidebar size, so it stays sharp on scaled displays.
+	fs.writeFileSync(
+		path.resolve(__dirname, "../src/renderer/src/assets/logo.png"),
+		image.resize({ width: 192, height: 192, quality: "best" }).toPNG(),
+	);
 	app.exit(0);
 } catch (error) {
 	console.error(error);

@@ -1,3 +1,4 @@
+import logo from "./assets/logo.png";
 import { useCallback, useEffect, useState } from "react";
 import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
@@ -116,9 +117,7 @@ function Workspace({ auxiliary }: { auxiliary: boolean }) {
 	if (!baseUrl || settingsState.loading) {
 		return (
 			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#050506] text-zinc-500">
-				<div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold tracking-tight text-zinc-950">
-					ML
-				</div>
+				<img src={logo} alt="" className="h-12 w-12" />
 				<span className="font-mono text-[11px] uppercase tracking-[0.14em]">
 					MyLocalCam · Preparando câmeras…
 				</span>
