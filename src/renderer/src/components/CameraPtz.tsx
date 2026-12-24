@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bindPtz, type Direction } from "../lib/ptz";
 
 const actions: Record<Direction, string> = {
@@ -18,7 +18,13 @@ const names: Record<Direction, string> = {
 	out: "Afastar",
 };
 
-export function CameraPtz({ id }: { id: string }) {
+export function CameraPtz({
+	id,
+	onOpenChange,
+}: {
+	id: string;
+	onOpenChange: (open: boolean) => void;
+}) {
 	const [caps, setCaps] = useState<{ panTilt: boolean; zoom: boolean }>();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -32,6 +38,18 @@ export function CameraPtz({ id }: { id: string }) {
 		ptz.current = control;
 		return () => control.dispose();
 	}, [id]);
+
+	const open = !!caps || !!error;
+	useEffect(() => {
+		if (!open) return;
+		onOpenChange(true);
+		return () => onOpenChange(false);
+	}, [open, onOpenChange]);
+	useEffect(() => {
+		if (!error) return;
+		const timer = window.setTimeout(() => setError(""), 5000);
+		return () => window.clearTimeout(timer);
+	}, [error]);
 
 	async function toggle() {
 		setError("");
@@ -56,15 +74,15 @@ export function CameraPtz({ id }: { id: string }) {
 		<>
 			<button
 				type="button"
-				className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
+				className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 				disabled={busy}
 				aria-expanded={!!caps}
 				onClick={toggle}
 			>
 				{busy ? "…" : "PTZ"}
 			</button>
-			{(caps || error) && (
-				<div className="absolute bottom-full left-0 mb-1 flex flex-wrap gap-1 rounded-lg bg-black/75 p-1 text-xs">
+			{open && (
+				<div className="absolute bottom-full right-3 mb-1 flex flex-wrap gap-1 rounded-lg bg-black/75 p-1 text-xs text-zinc-100">
 					{caps &&
 						(Object.keys(actions) as Direction[])
 							.filter((key) =>

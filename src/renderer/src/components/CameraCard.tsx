@@ -13,9 +13,10 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copyFrame } from "../lib/capture";
 import { type PlayerState, toggleAudio } from "../lib/player";
+import { createReveal } from "../lib/reveal";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
-import { CameraStatus } from "./CameraStatus";
+import { CameraStatus, StatusDot } from "./CameraStatus";
 import { OutageTime } from "./OutageTime";
 
 interface CameraCardProps {
@@ -34,15 +35,7 @@ interface CameraCardProps {
 const iconButton =
 	"rounded-full p-1.5 text-zinc-200 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-35";
 
-function formatTimestamp(date: Date) {
-	const y = date.getFullYear();
-	const m = String(date.getMonth() + 1).padStart(2, "0");
-	const d = String(date.getDate()).padStart(2, "0");
-	const hh = String(date.getHours()).padStart(2, "0");
-	const mm = String(date.getMinutes()).padStart(2, "0");
-	const ss = String(date.getSeconds()).padStart(2, "0");
-	return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
-}
+const fade = "transition-opacity duration-200 motion-reduce:transition-none";
 
 export function CameraCard({
 	camera,
@@ -69,7 +62,6 @@ export function CameraCard({
 	const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 	const [audio, setAudio] = useState(false);
 	const [muted, setMuted] = useState(true);
-	const [timestamp, setTimestamp] = useState(() => formatTimestamp(new Date()));
 	const card = useRef<HTMLButtonElement>(null);
 	const streamName = quality === "high" ? camera.highStreamName : camera.lowStreamName;
 	const live = video && state.status === "online" && !covered;
@@ -79,11 +71,20 @@ export function CameraCard({
 		onStatusChange?.(camera.id, state);
 	}, [camera.id, state, onStatusChange]);
 
+	const [details, setDetails] = useState(false);
+	const isFullscreen = useRef(fullscreen);
+	isFullscreen.current = fullscreen;
+	const [reveal] = useState(() =>
+		createReveal(setDetails, () => isFullscreen.current || !!document.fullscreenElement),
+	);
 	useEffect(() => {
-		if (!live) return;
-		const timer = window.setInterval(() => setTimestamp(formatTimestamp(new Date())), 1000);
-		return () => window.clearInterval(timer);
-	}, [live]);
+		document.addEventListener("fullscreenchange", reveal.wake);
+		return () => {
+			document.removeEventListener("fullscreenchange", reveal.wake);
+			reveal.dispose();
+		};
+	}, [reveal]);
+	const shown = details ? "opacity-100" : "opacity-0";
 
 	useLayoutEffect(() => {
 		if (fullscreen) card.current?.focus();
@@ -148,10 +149,18 @@ export function CameraCard({
 	return (
 		<fieldset
 			aria-label={camera.name}
-			className={`camera-card group relative h-full w-full min-w-0 overflow-hidden bg-black ${
+			className={`camera-card relative h-full w-full min-w-0 overflow-hidden bg-black ${
 				fullscreen ? "" : "rounded-md border border-zinc-800/80"
-			}`}
+			} ${details ? "" : "cursor-none [&_*]:cursor-none"}`}
+			onPointerMove={(event) => reveal.pointer(true, event.pointerType === "touch")}
+			onPointerDown={(event) => reveal.pointer(true, event.pointerType === "touch")}
+			onPointerLeave={(event) => reveal.pointer(false, event.pointerType === "touch")}
+			onFocus={(event) => reveal.focus(event.target.matches(":focus-visible"))}
+			onBlur={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget)) reveal.focus(false);
+			}}
 			onKeyDown={(event) => {
+				reveal.wake();
 				if (
 					event.repeat ||
 					event.altKey ||
@@ -220,35 +229,32 @@ export function CameraCard({
 				}}
 			/>
 
-			{/* Subtle viewfinder corner brackets */}
-			{!fullscreen && (
-				<>
-					<span className="pointer-events-none absolute left-2 top-2 z-20 h-2.5 w-2.5 border-l border-t border-white/35" />
-					<span className="pointer-events-none absolute right-2 top-2 z-20 h-2.5 w-2.5 border-r border-t border-white/35" />
-					<span className="pointer-events-none absolute bottom-2 left-2 z-20 h-2.5 w-2.5 border-b border-l border-white/35" />
-					<span className="pointer-events-none absolute bottom-2 right-2 z-20 h-2.5 w-2.5 border-b border-r border-white/35" />
-				</>
-			)}
+			{/* Gradients and corner brackets, only along with the details */}
+			<div className={`pointer-events-none absolute inset-0 z-20 ${fade} ${shown}`}>
+				<div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 to-transparent" />
+				<div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+				{!fullscreen && (
+					<>
+						<span className="absolute left-2 top-2 h-2.5 w-2.5 border-l border-t border-white/35" />
+						<span className="absolute right-2 top-2 h-2.5 w-2.5 border-r border-t border-white/35" />
+						<span className="absolute bottom-2 left-2 h-2.5 w-2.5 border-b border-l border-white/35" />
+						<span className="absolute bottom-2 right-2 h-2.5 w-2.5 border-b border-r border-white/35" />
+					</>
+				)}
+			</div>
 
-			{/* Top overlay scrim */}
-			<div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between bg-gradient-to-b from-black/75 via-black/30 to-transparent px-3.5 pb-6 pt-3">
-				<div className="min-w-0 pr-2">
-					<div className="truncate text-sm font-semibold leading-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-						{camera.name}
-					</div>
-					<div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-300/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-						{channelLabel ? `${channelLabel} · ${qualityLabel}` : qualityLabel}
-					</div>
-				</div>
+			{/* Anything other than live stays visible */}
+			<div
+				className={`pointer-events-none absolute right-3.5 top-3 z-20 flex ${fade} ${
+					state.status === "online" ? shown : "opacity-100"
+				}`}
+			>
 				<CameraStatus {...state} />
 			</div>
 
-			{/* Bottom overlay scrim */}
-			<div
-				className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-end justify-between gap-2 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3.5 pb-2.5 pt-8 transition-opacity ${
-					showOfflineOverlay ? "pointer-events-none opacity-0" : "opacity-100"
-				}`}
-			>
+			{/* The name sits at the bottom, away from the date most cameras burn in at the top.
+			    When space is short the controls wrap above it, so the name never moves. */}
+			<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-wrap-reverse items-end justify-between gap-x-3 gap-y-1.5 px-3.5 pb-3">
 				{copied && (
 					<span
 						role="status"
@@ -258,15 +264,38 @@ export function CameraCard({
 					</span>
 				)}
 				{error && (
-					<span className="w-full rounded-md bg-black/85 px-2 py-1 text-[10px] text-red-300">
+					<span
+						role="alert"
+						className="absolute inset-x-3 bottom-full mb-1 rounded-md bg-black/85 px-2 py-1 text-[10px] text-red-300"
+					>
 						{error}
 					</span>
 				)}
 
-				<div className="flex items-center gap-2">
-					<span className="hidden font-mono text-[10px] tabular-nums tracking-wider text-zinc-300/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] sm:inline">
-						{timestamp}
-					</span>
+				<div className="min-w-0 max-w-full">
+					<div
+						className={`camera-label truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-200 ${fade} ${shown}`}
+					>
+						{channelLabel ? `${channelLabel} · ${qualityLabel}` : qualityLabel}
+					</div>
+					<div className="camera-label mt-0.5 flex items-center gap-1.5 text-sm font-semibold leading-tight text-white">
+						<StatusDot status={state.status} />
+						<span className="truncate">{camera.name}</span>
+						{live && audio && !muted && (
+							<Volume2 size={13} role="img" aria-label="Áudio ligado" className="shrink-0" />
+						)}
+					</div>
+				</div>
+
+				<div
+					className={`flex flex-wrap items-center justify-end gap-2 ${fade} ${
+						showOfflineOverlay
+							? "invisible"
+							: details
+								? "pointer-events-auto opacity-100"
+								: "opacity-0"
+					}`}
+				>
 					<button
 						type="button"
 						title={quality === "high" ? "Trocar para SD" : "Trocar para HD"}
@@ -276,66 +305,65 @@ export function CameraCard({
 						{quality === "high" ? "HD" : "SD"}
 					</button>
 					{camera.onvif && state.status === "online" && !covered && (
-						<CameraPtz key={streamName} id={camera.id} />
+						<CameraPtz key={streamName} id={camera.id} onOpenChange={reveal.hold} />
 					)}
-				</div>
-
-				<div className="flex items-center gap-0.5 rounded-full bg-black/45 px-1 py-0.5 opacity-75 backdrop-blur-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-					<button
-						type="button"
-						className={iconButton}
-						title={muted ? "Ativar áudio (M)" : "Silenciar (M)"}
-						disabled={!live || !audio}
-						onClick={() => video && toggleAudio(video)}
-					>
-						{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-					</button>
-					<button
-						type="button"
-						title="Salvar quadro PNG (S)"
-						className={iconButton}
-						disabled={!live}
-						onClick={() => capture()}
-					>
-						<Camera size={14} />
-					</button>
-					<button
-						type="button"
-						title="Copiar imagem para a área de transferência"
-						aria-label="Copiar imagem para a área de transferência"
-						className={iconButton}
-						disabled={!live}
-						onClick={() => capture("clipboard")}
-					>
-						<Copy size={14} />
-					</button>
-					<button
-						type="button"
-						className={iconButton}
-						title={
-							camera.fitMode === "cover"
-								? "Exibir imagem inteira"
-								: "Preencher área (pode cortar as bordas)"
-						}
-						disabled={fitBusy}
-						onClick={() => {
-							setFitBusy(true);
-							setError("");
-							void onFitModeChange(camera.id, camera.fitMode === "cover" ? "contain" : "cover")
-								.catch(() => setError("Não foi possível salvar o enquadramento."))
-								.finally(() => setFitBusy(false));
-						}}
-					>
-						{camera.fitMode === "cover" ? <Minimize size={14} /> : <Maximize size={14} />}
-					</button>
-					<button
-						type="button"
-						className={iconButton}
-						title="Recarregar"
-						onClick={() => setReload((key) => key + 1)}
-					>
-						<RefreshCw size={14} />
-					</button>
+					<div className="flex items-center gap-0.5 rounded-full bg-black/45 px-1 py-0.5 backdrop-blur-sm">
+						<button
+							type="button"
+							className={iconButton}
+							title={muted ? "Ativar áudio (M)" : "Silenciar (M)"}
+							disabled={!live || !audio}
+							onClick={() => video && toggleAudio(video)}
+						>
+							{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+						</button>
+						<button
+							type="button"
+							title="Salvar quadro PNG (S)"
+							className={iconButton}
+							disabled={!live}
+							onClick={() => capture()}
+						>
+							<Camera size={14} />
+						</button>
+						<button
+							type="button"
+							title="Copiar imagem para a área de transferência"
+							aria-label="Copiar imagem para a área de transferência"
+							className={iconButton}
+							disabled={!live}
+							onClick={() => capture("clipboard")}
+						>
+							<Copy size={14} />
+						</button>
+						<button
+							type="button"
+							className={iconButton}
+							title={
+								camera.fitMode === "cover"
+									? "Exibir imagem inteira"
+									: "Preencher área (pode cortar as bordas)"
+							}
+							disabled={fitBusy}
+							onClick={() => {
+								setFitBusy(true);
+								setError("");
+								void onFitModeChange(camera.id, camera.fitMode === "cover" ? "contain" : "cover")
+									.catch(() => setError("Não foi possível salvar o enquadramento."))
+									.finally(() => setFitBusy(false));
+							}}
+						>
+							{camera.fitMode === "cover" ? <Minimize size={14} /> : <Maximize size={14} />}
+						</button>
+						<button
+							type="button"
+							className={iconButton}
+							title="Recarregar"
+							onClick={() => setReload((key) => key + 1)}
+						>
+							<RefreshCw size={14} />
+						</button>
+					</div>
 				</div>
 			</div>
 		</fieldset>

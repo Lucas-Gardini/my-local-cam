@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.12.0 — 2026-12-24
+
+- Câmeras ao vivo mostram só o nome e o ponto de status. Canal, resolução e controles aparecem ao passar o mouse ou navegar pelo teclado.
+- O nome fica embaixo, longe da data gravada por muitas câmeras. O relógio do computador saiu do vídeo.
+- Com a câmera ampliada ou em tela cheia, os detalhes e o cursor somem após 3 segundos sem mover o mouse.
+- Um ícone ao lado do nome indica quando o áudio da câmera está ligado.
+
 ## 0.11.0 — 2026-12-24
 
 - A importação em lote aceita um arquivo `.json`, escolhido ou arrastado, além do JSON colado.
