@@ -12,16 +12,12 @@
 	.eyebrow {
 		@apply font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-500;
 	}
-	/* Readable over bright video without darkening the image. */
+	/* One soft shadow: stacked ones read as a dark box and distort the letters. */
 	.camera-label {
-		text-shadow:
-			0 0 1px #000,
-			0 0 2px #000,
-			0 0 4px rgba(0, 0, 0, 0.9),
-			0 0 8px rgba(0, 0, 0, 0.7);
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 	}
 	.camera-label svg {
-		filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+		filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
 	}
 	.camera-offline-hatch {
 		background-image: repeating-linear-gradient(
@@ -162,6 +158,17 @@ html[data-theme="light"] :is(input, textarea, select, option) {
 	background-color: #ffffff;
 	color: #18181b;
 	border-color: #d4d4d8;
+}
+/* The native arrow ignores padding and sticks to the right edge. */
+select {
+	appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-position: right 0.75rem center;
+	background-repeat: no-repeat;
+	background-size: 0.875rem;
+}
+select:not([multiple]) {
+	padding-right: 2.125rem !important;
 }
 html[data-theme="light"] .sidebar-bar-active {
 	background-color: #18181b;

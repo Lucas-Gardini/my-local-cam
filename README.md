@@ -73,7 +73,7 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 
 <img src="docs/images/detalhes.png" alt="Câmera com o mouse em cima, mostrando canal, qualidade e botões" width="720">
 
-- Em repouso, cada câmera mostra só o nome e o ponto de status. Canal, resolução e botões aparecem ao passar o mouse ou navegar pelo teclado. Problemas de conexão aparecem sempre.
+- Em repouso, cada câmera mostra só o nome. Status, canal, resolução e botões aparecem ao passar o mouse ou navegar pelo teclado. Problemas de conexão aparecem sempre.
 - Duplo clique amplia a câmera e `Esc` volta. `F11` alterna a tela cheia. Nos dois casos, os detalhes e o cursor somem após 3 segundos sem mover o mouse.
 - O botão HD/SD troca a qualidade da câmera. O modo adaptativo, opcional, usa SD na grade e HD ao ampliar.
 - Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. O som começa desligado e só uma câmera por janela pode tocar.

@@ -12,10 +12,10 @@ const labels: Record<Status, string> = {
 const isDown = (status: Status) =>
 	status === "offline" || status === "stalled" || status === "idle";
 
-export function StatusDot({ status }: { status: Status }) {
+function StatusDot({ status }: { status: Status }) {
 	return (
 		<span
-			className={`h-1.5 w-1.5 shrink-0 rounded-full shadow-[0_0_4px_1px_rgba(0,0,0,0.85)] ${
+			className={`h-1.5 w-1.5 shrink-0 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${
 				status === "online"
 					? "bg-white"
 					: isDown(status)
@@ -28,7 +28,8 @@ export function StatusDot({ status }: { status: Status }) {
 
 export function CameraStatus({ status, attempts }: Pick<PlayerState, "status" | "attempts">) {
 	return (
-		<span className="camera-label shrink-0 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-100">
+		<span className="camera-label flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-100">
+			<StatusDot status={status} />
 			{labels[status]}
 			{attempts > 0 && !isDown(status) && ` (${attempts})`}
 		</span>

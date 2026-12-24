@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.13.1 — 2026-12-24
+
+- O ponto de status volta para o lado do texto "Ao vivo" e sai do nome da câmera.
+- Nome da câmera com sombra leve, sem o fundo escuro em volta das letras.
+- A seta das listas de opções fica com a mesma margem do texto.
+
 ## 0.13.0 — 2026-12-24
 
 - Zoom digital de até 8× em qualquer câmera, com a roda do mouse ou `+`, `-` e `0`. Arraste para mover a imagem.

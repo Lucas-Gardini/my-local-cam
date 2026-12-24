@@ -18,7 +18,7 @@ import { useZoom } from "../lib/useZoom";
 import { formatZoom, visibleRect } from "../lib/zoom";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
-import { CameraStatus, StatusDot } from "./CameraStatus";
+import { CameraStatus } from "./CameraStatus";
 import { OutageTime } from "./OutageTime";
 
 interface CameraCardProps {
@@ -320,7 +320,6 @@ export function CameraCard({
 						{channelLabel ? `${channelLabel} · ${qualityLabel}` : qualityLabel}
 					</div>
 					<div className="camera-label mt-0.5 flex items-center gap-1.5 text-sm font-semibold leading-tight text-white">
-						<StatusDot status={state.status} />
 						<span className="truncate">{camera.name}</span>
 						{live && audio && !muted && (
 							<Volume2 size={13} role="img" aria-label="Áudio ligado" className="shrink-0" />
