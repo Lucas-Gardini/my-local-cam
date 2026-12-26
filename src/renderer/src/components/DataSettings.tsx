@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Download, Upload } from "lucide-react";
 import type { AdaptiveMode, AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
+import { useUnsaved } from "../lib/unsaved";
 import { Toggle } from "./Toggle";
 
 const adaptiveModes: { value: AdaptiveMode; label: string }[] = [
@@ -19,6 +20,7 @@ export function DataSettings({
 	// A backup from Windows can bring "auto" to a system that can't read the GPU, where it does nothing.
 	const adaptive = p.adaptive === "auto" && !p.gpuReadable ? false : (p.adaptive ?? false);
 	const [password, setPassword] = useState("");
+	useUnsaved(!!password);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 

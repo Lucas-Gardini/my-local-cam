@@ -1,19 +1,24 @@
 import logo from "./assets/logo.png";
 import { useCallback, useEffect, useState } from "react";
+import { useDiscardDialog } from "./components/DiscardDialog";
 import { FloatingNotice } from "./components/FloatingNotice";
 import { StorageNotice } from "./components/StorageNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
 import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
+import { useUndo } from "./components/UndoNotice";
 import { applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
 import type { SessionState } from "@shared/ipc.types";
+import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
 import { adaptiveNow, type PlayerState } from "./lib/player";
+import { escapeAction } from "./lib/unsaved";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ViewerPage } from "./pages/ViewerPage";
 import { useCameras } from "./stores/cameraStore";
+import { useChecks } from "./stores/checkStore";
 import { useRemote } from "./stores/remoteStore";
 import { useLayouts } from "./stores/layoutStore";
 import { useSettings } from "./stores/settingsStore";
@@ -65,23 +70,21 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const camerasState = useCameras();
 	const layoutsState = useLayouts(auxiliary);
 	const settingsState = useSettings();
+	const checks = useChecks(camerasState.cameras);
 	const remoteWatchers = useRemote()?.devices.filter((device) => device.watching).length ?? 0;
 
-	const handleStatusChange = useCallback((cameraId: string, state: PlayerState) => {
-		setCameraStatuses((prev) => {
-			const current = prev[cameraId];
-			if (
-				current &&
-				current.status === state.status &&
-				current.attempts === state.attempts &&
-				current.resolution === state.resolution &&
-				current.lastFailure === state.lastFailure
-			) {
-				return prev;
-			}
-			return { ...prev, [cameraId]: state };
-		});
+	const handleStatusChange = useCallback((cameraId: string, state: PlayerState | null) => {
+		setCameraStatuses((prev) => trackStatus(prev, cameraId, state));
 	}, []);
+
+	const discard = useDiscardDialog();
+	const { confirm: confirmDiscard } = discard;
+	const navigate = useCallback(
+		async (next: AppPage) => {
+			if (next !== page && (await confirmDiscard())) setPage(next);
+		},
+		[page, confirmDiscard],
+	);
 
 	useEffect(() => {
 		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
@@ -90,6 +93,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const { refresh: fetchCameras } = camerasState;
 	const { refresh: fetchLayouts } = layoutsState;
 	const { silentRefresh } = settingsState;
+	const undo = useUndo(() => Promise.all([fetchCameras(), fetchLayouts()]));
 	useEffect(
 		() =>
 			window.myLocalCam.session.onChange((kind) => {
@@ -112,12 +116,19 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 				toggleFullscreen();
 			}
 			if (event.key === "Escape") {
-				setPage((current) => (current === "viewer" ? current : "viewer"));
+				const focused = document.activeElement;
+				const action = escapeAction({
+					focused,
+					dialogOpen: !!document.querySelector("dialog[open]"),
+					handled: event.defaultPrevented,
+				});
+				if (action === "blur") (focused as HTMLElement).blur();
+				if (action === "leave") void navigate("viewer");
 			}
 		}
 		window.addEventListener("keydown", handleKeydown);
 		return () => window.removeEventListener("keydown", handleKeydown);
-	}, []);
+	}, [navigate]);
 
 	if (!baseUrl || settingsState.loading) {
 		return (
@@ -130,9 +141,13 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		);
 	}
 
-	const onlineCount = camerasState.cameras.filter(
-		(camera) => cameraStatuses[camera.id]?.status === "online",
-	).length;
+	const signals: Record<string, CameraSignal> = Object.fromEntries(
+		camerasState.cameras.map((camera) => [
+			camera.id,
+			cameraSignal(cameraStatuses[camera.id], checks.resultOf(camera)),
+		]),
+	);
+	const count = countSignals(Object.values(signals));
 	const adaptive = adaptiveNow(settingsState.preferences);
 	const activePreset = layoutsState.selected
 		? detectLayoutPreset(layoutsState.selected.tiles, layoutsState.selected.columns)
@@ -158,9 +173,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			<Sidebar
 				activePage={page}
 				auxiliary={auxiliary}
-				onlineCount={onlineCount}
-				totalCount={camerasState.cameras.length}
-				onNavigate={setPage}
+				count={count}
+				onNavigate={(next) => void navigate(next)}
 				remoteWatchers={remoteWatchers}
 			/>
 
@@ -187,14 +201,14 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 					onCreateLayout={handleCreateLayout}
 					onSelectPreset={handleSelectPreset}
 					onToggleEditing={() =>
-						setPage((current) => (current === "editor" ? "viewer" : "editor"))
+						void navigate(page === "editor" ? "viewer" : "editor")
 					}
 					onToggleFullscreen={toggleFullscreen}
 				/>
 
 				{!auxiliary && weakStorage && <StorageNotice />}
 				{!auxiliary && page !== "settings" && (
-					<FloatingNotice onOpenSettings={() => setPage("settings")} />
+					<FloatingNotice onOpenSettings={() => void navigate("settings")} />
 				)}
 
 				<main className="min-h-0 flex-1 overflow-y-auto bg-[#050506]">
@@ -214,20 +228,30 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 						<LayoutEditorPage
 							layoutsState={layoutsState}
 							cameras={camerasState.cameras}
-							cameraStatuses={cameraStatuses}
+							signals={signals}
+							onRemoved={undo.offer}
 							baseUrl={baseUrl}
 							defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
 							onFitModeChange={camerasState.setFitMode}
 							onStatusChange={handleStatusChange}
-							onDone={() => setPage("viewer")}
+							onDone={() => void navigate("viewer")}
 						/>
 					)}
 					{page === "cameras" && (
-						<CamerasPage camerasState={camerasState} cameraStatuses={cameraStatuses} />
+						<CamerasPage
+							camerasState={camerasState}
+							signals={signals}
+							count={count}
+							checks={checks}
+							confirmDiscard={confirmDiscard}
+							onRemoved={undo.offer}
+						/>
 					)}
 					{page === "settings" && <SettingsPage settingsState={settingsState} />}
 				</main>
 			</div>
+			{discard.element}
+			{undo.element}
 		</div>
 	);
 }

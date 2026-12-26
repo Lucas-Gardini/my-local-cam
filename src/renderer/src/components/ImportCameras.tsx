@@ -1,6 +1,7 @@
 import type { ImportResult } from "@shared/camera.types";
 import { checkImportFile, failedOnly, parseCameraImport } from "@shared/cameraImport";
 import { FileJson, Upload, X } from "lucide-react";
+import { useUnsaved } from "../lib/unsaved";
 import { type DragEvent, useRef, useState } from "react";
 
 interface ImportCamerasProps {
@@ -17,6 +18,7 @@ export function ImportCameras({ onClose, onImported }: ImportCamerasProps) {
 	const [dragging, setDragging] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+	useUnsaved(!!file || !!text.trim());
 	const picker = useRef<HTMLInputElement>(null);
 
 	function fail(error: unknown) {

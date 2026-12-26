@@ -20,7 +20,7 @@ interface LayoutGridProps {
 	onExpand: (cameraId: string, manual?: CameraQuality) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onTilesChange: (tiles: CameraLayoutTile[]) => void;
-	onStatusChange?: (cameraId: string, state: PlayerState) => void;
+	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 }
 
 export function LayoutGrid({

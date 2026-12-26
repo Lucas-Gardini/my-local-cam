@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.20.0 — 2026-12-26
+
+- DVR ou NVR por ONVIF: SD e HD saem sempre do mesmo canal, o primeiro do aparelho, e o PTZ controla esse canal. Se uma câmera já cadastrada troca de imagem entre SD e HD, clique em **Reconectar** nela.
+- Câmeras: o status separa "Ao vivo", "Sem sinal" e "Não verificada", e some quando o vídeo fecha. **Verificar agora** testa todas uma vez, e o resultado vale por 5 minutos.
+- `Esc` dentro de um campo só tira o foco. Com alterações não salvas em Câmeras ou Ajustes, o app pergunta antes de sair.
+- Remover uma câmera ou excluir um layout mostra **Desfazer** por 10 segundos. A câmera volta com a senha e nas mesmas posições.
+
 ## 0.19.0 — 2026-12-24
 
 - Qualidade adaptativa automática, no Windows: a grade passa para SD enquanto outro programa, como um jogo, usa muito a placa de vídeo, e volta sozinha cerca de 1 minuto depois. Um aviso no topo mostra quando está ativa.

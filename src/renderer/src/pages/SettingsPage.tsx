@@ -3,6 +3,7 @@ import { DataSettings } from "../components/DataSettings";
 import { FloatingSettings } from "../components/FloatingSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
 import { Toggle } from "../components/Toggle";
+import { useUnsaved } from "../lib/unsaved";
 import type { useSettings } from "../stores/settingsStore";
 
 interface SettingsPageProps {
@@ -19,6 +20,8 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 	const [pendingMinutes, setPendingMinutes] = useState(0);
 	const passwordField = useRef<HTMLInputElement>(null);
 	const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+
+	useUnsaved(!!(currentPassword || newPassword || confirmPassword || pendingMinutes));
 
 	if (!preferences) return null;
 

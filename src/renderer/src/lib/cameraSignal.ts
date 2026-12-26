@@ -1,0 +1,54 @@
+import type { PlayerState } from "./player";
+
+/** What the camera list, the sidebar and the editor show. */
+export type CameraSignal = "online" | "offline" | "connecting" | "unverified";
+export interface CheckResult {
+	ok: boolean;
+	message: string;
+}
+
+export const signalLabels: Record<CameraSignal, string> = {
+	online: "Ao vivo",
+	offline: "Sem sinal",
+	connecting: "Conectando",
+	unverified: "Não verificada",
+};
+
+/** An open video knows better than a check. Without either, nothing can be said about the camera. */
+export function cameraSignal(state?: PlayerState, check?: CheckResult): CameraSignal {
+	if (state && state.status !== "idle") {
+		if (state.status === "online") return "online";
+		return state.status === "offline" || state.status === "stalled" ? "offline" : "connecting";
+	}
+	if (check) return check.ok ? "online" : "offline";
+	return "unverified";
+}
+
+export function countSignals(signals: CameraSignal[]) {
+	const count = (signal: CameraSignal) => signals.filter((value) => value === signal).length;
+	return { online: count("online"), unverified: count("unverified"), total: signals.length };
+}
+export type SignalCount = ReturnType<typeof countSignals>;
+
+/** `null` means the video was closed. */
+export function trackStatus(
+	statuses: Record<string, PlayerState>,
+	cameraId: string,
+	state: PlayerState | null,
+): Record<string, PlayerState> {
+	const current = statuses[cameraId];
+	if (!state) {
+		if (!current) return statuses;
+		const { [cameraId]: _, ...rest } = statuses;
+		return rest;
+	}
+	if (
+		current &&
+		current.status === state.status &&
+		current.attempts === state.attempts &&
+		current.resolution === state.resolution &&
+		current.lastFailure === state.lastFailure
+	)
+		return statuses;
+	return { ...statuses, [cameraId]: state };
+}

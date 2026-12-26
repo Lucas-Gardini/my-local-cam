@@ -13,11 +13,13 @@ import type {
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { cameraFitModeSchema, cameraInputSchema } from "@shared/schemas";
 import {
+	checkCamera,
 	createCamera,
 	getEditableFields,
 	listCameras,
 	reconnectCamera,
 	removeCamera,
+	restoreCamera,
 	setCameraFitMode,
 	testCameraInput,
 	toViewModel,
@@ -94,6 +96,14 @@ export function registerCameraHandlers(): void {
 			return key;
 		}),
 	);
+	ipcMain.handle(IPC_CHANNELS.camerasRestore, (_event, id: unknown) =>
+		mutate(async () => {
+			const key = cameraId.parse(id);
+			restoreCamera(key);
+			return key;
+		}),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasCheck, (_event, id: unknown) => checkCamera(cameraId.parse(id)));
 	ipcMain.handle(IPC_CHANNELS.camerasTest, (_event, input: unknown, id?: unknown) =>
 		testCameraInput(parseInput(input), cameraId.optional().parse(id)),
 	);

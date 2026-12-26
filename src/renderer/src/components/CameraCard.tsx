@@ -33,7 +33,7 @@ interface CameraCardProps {
 	quality: CameraQuality;
 	onQualityChange: (quality: CameraQuality) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
-	onStatusChange?: (cameraId: string, state: PlayerState) => void;
+	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 }
 
 const iconButton =
@@ -78,6 +78,7 @@ export function CameraCard({
 	useEffect(() => {
 		onStatusChange?.(camera.id, state);
 	}, [camera.id, state, onStatusChange]);
+	useEffect(() => () => onStatusChange?.(camera.id, null), [camera.id, onStatusChange]);
 
 	const [details, setDetails] = useState(false);
 	const isFullscreen = useRef(fullscreen);

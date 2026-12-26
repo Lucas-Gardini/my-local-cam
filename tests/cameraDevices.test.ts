@@ -11,18 +11,18 @@ const { move, stop, createSocket, options } = vi.hoisted(() => ({
 }));
 vi.mock("node:dgram", () => ({ createSocket }));
 let stream = "rtsp://other/hd";
+const ptzProfile = {
+	$: { token: "p" },
+	PTZConfiguration: { defaultContinuousPanTiltVelocitySpace: "speed" },
+};
+let profiles: unknown[] = [ptzProfile];
 vi.mock("onvif", () => ({
 	Cam: class {
-		profiles = [
-			{
-				$: { token: "p" },
-				PTZConfiguration: { defaultContinuousPanTiltVelocitySpace: "speed" },
-			},
-		];
+		profiles = profiles;
 		continuousMove = move;
 		stop = stop;
-		getStreamUri(_: unknown, callback: Function) {
-			callback(null, { uri: stream });
+		getStreamUri({ profileToken }: { profileToken: string }, callback: Function) {
+			callback(null, { uri: stream.replace("{token}", profileToken) });
 		}
 		constructor(opts: unknown, callback: Function) {
 			options(opts);
@@ -43,6 +43,7 @@ const camera = {
 } as Camera & { low_quality_url: string; high_quality_url: string };
 beforeEach(() => {
 	stream = "rtsp://other/hd";
+	profiles = [ptzProfile];
 	move.mockReset().mockImplementation((_, cb) => cb());
 	stop.mockReset().mockImplementation((_, cb) => cb());
 });
@@ -113,4 +114,54 @@ it("enforces advertised axes, a device timeout and immediate stop on lock", asyn
 	await devices.stopCameraOperations();
 	expect(stop).toHaveBeenCalledTimes(1);
 	await expect(devices.ptz(camera, "left")).rejects.toThrow();
+});
+
+function profile(token: string, width: number, sourceToken?: string | number, ptz = false) {
+	return {
+		$: { token },
+		videoSourceConfiguration: sourceToken === undefined ? undefined : { sourceToken },
+		videoEncoderConfiguration: { resolution: { width, height: width / 2 } },
+		PTZConfiguration: ptz ? { defaultContinuousPanTiltVelocitySpace: "speed" } : undefined,
+	};
+}
+async function resolvedTokens() {
+	stream = "rtsp://cam/{token}";
+	const { lowSource, highSource } = await onvif.resolveOnvifCamera(camera);
+	return [lowSource, highSource].map((source) => new URL(source).pathname.slice(1));
+}
+it("escolhe SD e HD do mesmo canal quando o DVR tem vários", async () => {
+	profiles = [
+		profile("ch1-hd", 1280, "s1"),
+		profile("ch2-sd", 320, "s2"),
+		profile("ch1-sd", 640, "s1"),
+		profile("ch2-hd", 3840, "s2"),
+	];
+	expect(await resolvedTokens()).toEqual(["ch1-sd", "ch1-hd"]);
+});
+it("mantém a escolha por resolução em câmeras de um canal só", async () => {
+	// The ONVIF library turns numeric tokens into numbers, and 0 is a valid one.
+	for (const source of ["s1", 0, undefined]) {
+		profiles = [profile("mid", 1280, source), profile("sd", 640, source), profile("hd", 1920, source)];
+		expect(await resolvedTokens()).toEqual(["sd", "hd"]);
+	}
+});
+it("não separa perfis sem fonte informada quando só há um canal", async () => {
+	profiles = [profile("hd", 1920, "s1"), profile("sd", 640)];
+	expect(await resolvedTokens()).toEqual(["sd", "hd"]);
+});
+it("só move o PTZ do canal que está sendo exibido", async () => {
+	const devices = await import("../src/main/cameras/devices");
+	profiles = [profile("ch1", 1280, "s1"), profile("ch2", 1280, "s2", true)];
+	expect(await devices.ptzCapabilities(camera)).toEqual({ panTilt: false, zoom: false });
+	profiles = [
+		profile("ch1", 1280, "s1"),
+		profile("ch2-ptz", 1280, "s2", true),
+		profile("ch1-ptz", 640, "s1", true),
+	];
+	expect(await devices.ptzCapabilities(camera)).toEqual({ panTilt: true, zoom: false });
+	await devices.ptz(camera, "left");
+	expect(move).toHaveBeenCalledWith(
+		expect.objectContaining({ profileToken: "ch1-ptz" }),
+		expect.any(Function),
+	);
 });

@@ -21,17 +21,20 @@ import {
 	sortTilesByReadingOrder,
 	swapTilePositions,
 } from "../lib/layoutPresets";
+import type { CameraSignal } from "../lib/cameraSignal";
 import type { PlayerState } from "../lib/player";
+import type { OfferUndo } from "../components/UndoNotice";
 import type { useLayouts } from "../stores/layoutStore";
 
 interface LayoutEditorPageProps {
 	layoutsState: ReturnType<typeof useLayouts>;
 	cameras: CameraViewModel[];
-	cameraStatuses: Record<string, PlayerState>;
+	signals: Record<string, CameraSignal>;
+	onRemoved: OfferUndo;
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
-	onStatusChange?: (cameraId: string, state: PlayerState) => void;
+	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onDone: () => void;
 }
 
@@ -64,7 +67,8 @@ const presetMeta: Array<{
 export function LayoutEditorPage({
 	layoutsState,
 	cameras,
-	cameraStatuses,
+	signals,
+	onRemoved,
 	baseUrl,
 	defaultQuality,
 	onFitModeChange,
@@ -243,7 +247,7 @@ export function LayoutEditorPage({
 						<ul className="flex flex-col gap-1.5">
 							{orderedTiles.map((tile, index) => {
 								const camera = cameras.find((c) => c.id === tile.cameraId);
-								const online = cameraStatuses[tile.cameraId]?.status === "online";
+								const online = signals[tile.cameraId] === "online";
 								return (
 									<li
 										key={tile.id}
@@ -351,7 +355,8 @@ export function LayoutEditorPage({
 						type="button"
 						onClick={() => {
 							if (layouts.length <= 1) return;
-							void removeLayout(selected.id);
+							const { id, name } = selected;
+							void removeLayout(id).then(() => onRemoved({ kind: "layout", id, name }));
 						}}
 						disabled={layouts.length <= 1}
 						className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-800 px-3 py-2 text-xs font-medium text-zinc-400 transition-colors hover:border-red-900 hover:bg-red-950/30 hover:text-red-400 disabled:opacity-35"

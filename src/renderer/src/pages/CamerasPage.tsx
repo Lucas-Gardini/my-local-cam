@@ -11,12 +11,20 @@ import {
 import type { CameraInput, CameraMutation } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { ImportCameras } from "../components/ImportCameras";
-import type { PlayerState } from "../lib/player";
+import type { OfferUndo } from "../components/UndoNotice";
+import { type CameraSignal, type SignalCount, signalLabels } from "../lib/cameraSignal";
+import { hasUnsaved, isChanged, useUnsaved } from "../lib/unsaved";
 import type { useCameras } from "../stores/cameraStore";
+import type { useChecks } from "../stores/checkStore";
 
 interface CamerasPageProps {
 	camerasState: ReturnType<typeof useCameras>;
-	cameraStatuses: Record<string, PlayerState>;
+	signals: Record<string, CameraSignal>;
+	count: SignalCount;
+	checks: ReturnType<typeof useChecks>;
+	/** Asks before losing what was typed. */
+	confirmDiscard: () => Promise<boolean>;
+	onRemoved: OfferUndo;
 }
 
 const emptyForm: CameraInput = {
@@ -29,9 +37,19 @@ const emptyForm: CameraInput = {
 	enabled: true,
 };
 
-export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) {
+export function CamerasPage({
+	camerasState,
+	signals,
+	count,
+	checks,
+	confirmDiscard,
+	onRemoved,
+}: CamerasPageProps) {
 	const { cameras, refresh } = camerasState;
 	const [form, setForm] = useState<CameraInput>(emptyForm);
+	const [savedForm, setSavedForm] = useState<CameraInput>(emptyForm);
+	const changed = isChanged(form, savedForm);
+	useUnsaved(changed);
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
@@ -100,23 +118,27 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 	function resetForm() {
 		setEditingId(null);
 		setForm(emptyForm);
+		setSavedForm(emptyForm);
 		setFormError(null);
 		setTestResult(null);
 	}
 
-	function startNewCamera() {
+	async function startNewCamera() {
+		if (hasUnsaved() && !(await confirmDiscard())) return;
 		resetForm();
 		setImportOpen(false);
 		window.setTimeout(() => nameInputRef.current?.focus(), 0);
 	}
 
 	async function handleEdit(id: string) {
+		if (changed && !(await confirmDiscard())) return;
 		setFormError(null);
 		setTestResult(null);
 		try {
 			const fields = await window.myLocalCam.cameras.getEditable(id);
 			setEditingId(id);
 			setForm({ ...fields, password: "" });
+			setSavedForm({ ...fields, password: "" });
 		} catch (error) {
 			setFormError(error instanceof Error ? error.message : String(error));
 		}
@@ -176,7 +198,10 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 		try {
 			const result = await window.myLocalCam.cameras[action](id);
 			if (!accept(result)) return;
-			if (editingId === id && action === "remove") resetForm();
+			if (action === "remove") {
+				onRemoved({ kind: "camera", id, name: cameras.find((c) => c.id === id)?.name ?? "" });
+				if (editingId === id) resetForm();
+			}
 			await refresh();
 		} catch {
 			setFormError("Não foi possível atualizar as câmeras.");
@@ -197,9 +222,9 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 		}
 	}
 
-	const onlineCount = cameras.filter((c) => cameraStatuses[c.id]?.status === "online").length;
 	const editingCamera = cameras.find((c) => c.id === editingId) ?? null;
-	const editingOnline = editingId ? cameraStatuses[editingId]?.status === "online" : false;
+	const editingSignal = (editingId && signals[editingId]) || "unverified";
+	const editingCheck = editingCamera ? checks.resultOf(editingCamera) : undefined;
 
 	const fieldClasses =
 		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none scroll-mb-24";
@@ -221,7 +246,7 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 						</button>
 						<button
 							type="button"
-							onClick={startNewCamera}
+							onClick={() => void startNewCamera()}
 							className="settings-primary flex items-center gap-1.5"
 						>
 							<Plus className="h-3.5 w-3.5" />
@@ -274,15 +299,33 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 					<div className="flex items-center justify-between px-1">
 						<span className="eyebrow">Cadastradas</span>
 						<span className="font-mono text-[11px] text-zinc-500">
-							{onlineCount} de {cameras.length} no ar
+							{count.total > 0 && count.unverified === count.total
+								? "Não verificadas"
+								: `${count.online} de ${count.total} no ar`}
 						</span>
 					</div>
+
+					{cameras.length > 0 && (
+						<button
+							type="button"
+							disabled={checks.checking || saving || testing}
+							onClick={() => void checks.run()}
+							className="settings-secondary flex items-center justify-center gap-1.5"
+						>
+							<RefreshCw className={`h-3.5 w-3.5 ${checks.checking ? "animate-spin motion-reduce:animate-none" : ""}`} />
+							{checks.checking ? "Verificando…" : "Verificar agora"}
+						</button>
+					)}
+					{checks.error && (
+						<p role="alert" className="px-1 text-xs text-red-400">
+							{checks.error}
+						</p>
+					)}
 
 					<ul className="grid max-h-40 min-h-0 grid-cols-2 gap-1.5 overflow-y-auto md:grid-cols-3 lg:flex lg:max-h-none lg:flex-col">
 						{cameras.map((camera, index) => {
 							const active = editingId === camera.id;
-							const status = cameraStatuses[camera.id]?.status;
-							const online = status === "online";
+							const signal = signals[camera.id] ?? "unverified";
 							return (
 								<li key={camera.id}>
 									<button
@@ -297,7 +340,7 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 									>
 										<span
 											className={`h-2 w-2 shrink-0 rounded-full ${
-												online ? "bg-zinc-100" : "border border-zinc-500"
+												signal === "online" ? "bg-zinc-100" : "border border-zinc-500"
 											}`}
 										/>
 										<div className="min-w-0 flex-1">
@@ -306,7 +349,7 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 											</div>
 											<div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500">
 												Canal {String(index + 1).padStart(2, "0")}
-												{camera.onvif ? " · ONVIF" : ""}
+												{camera.onvif ? " · ONVIF" : ""} · {signalLabels[signal]}
 											</div>
 										</div>
 										<ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
@@ -323,9 +366,8 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 
 					{!editingId && (
 						<p className="px-1 pt-1 text-[11px] leading-relaxed text-zinc-500">
-							Câmeras novas entram como{" "}
-							<span className="font-medium text-zinc-300">sem sinal</span> até a primeira conexão.
-							Use o editor de layout para organizá-las na grade.
+							O status aparece enquanto o vídeo está aberto ou ao clicar em{" "}
+							<span className="font-medium text-zinc-300">Verificar agora</span>. Use o editor de layout para organizá-las na grade.
 						</p>
 					)}
 				</aside>
@@ -341,13 +383,16 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 
 						{editingId && (
 							<div className="flex items-center gap-2">
-								<span className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-200">
+								<span
+									title={editingCheck && !editingCheck.ok ? `Última verificação: ${editingCheck.message}` : undefined}
+									className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-200"
+								>
 									<span
 										className={`h-1.5 w-1.5 rounded-full ${
-											editingOnline ? "bg-zinc-100" : "border border-zinc-500"
+											editingSignal === "online" ? "bg-zinc-100" : "border border-zinc-500"
 										}`}
 									/>
-									{editingOnline ? "Ao vivo" : "Sem sinal"}
+									{signalLabels[editingSignal]}
 								</span>
 								<button
 									type="button"
@@ -462,7 +507,8 @@ export function CamerasPage({ camerasState, cameraStatuses }: CamerasPageProps) 
 															type="button"
 															disabled={saving || testing}
 															className="w-full break-all rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left font-mono text-xs text-zinc-200 transition-colors hover:border-zinc-600"
-															onClick={() => {
+															onClick={async () => {
+																if (changed && !(await confirmDiscard())) return;
 																resetForm();
 																setForm({
 																	...emptyForm,

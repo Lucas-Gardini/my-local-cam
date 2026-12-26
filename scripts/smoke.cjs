@@ -26,6 +26,93 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 	);
 }
 let result = 1;
+
+const page = (run) => run("document.querySelector('[aria-current=page]').title");
+const click = async (run, label) => {
+	await run(`{
+		const label = ${JSON.stringify(label)}
+		const button = [...document.querySelectorAll("button")].find(b => b.title === label || b.textContent.trim() === label)
+		if (!button) throw Error("Botão ausente: " + label)
+		button.click()
+	}`);
+	await wait(200);
+};
+const escape = async (run) => {
+	await run(`(document.activeElement ?? document.body).dispatchEvent(
+		new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))`);
+	await wait(120);
+};
+const asking = (run) => run('document.querySelector("dialog[open]")?.innerText.includes("Descartar") ?? false');
+
+async function checkUnsaved(run) {
+	await click(run, "Câmeras");
+	await run(`{
+		const input = document.querySelector("#camera-name")
+		input.focus()
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Garagem")
+		input.dispatchEvent(new Event("input",{bubbles:true}))
+	}`);
+	await wait(120);
+	await escape(run);
+	assert.equal(await page(run), "Câmeras", "Esc no campo não sai da página");
+	assert.equal(await run("document.activeElement === document.body"), true);
+	await escape(run);
+	assert.equal(await asking(run), true, "Esc com alterações pergunta");
+	await escape(run);
+	assert.equal(await page(run), "Câmeras");
+	await click(run, "Continuar editando");
+	assert.equal(await run('document.querySelector("#camera-name").value'), "Garagem");
+	await click(run, "Ao vivo");
+	assert.equal(await asking(run), true, "A barra lateral pergunta");
+	await click(run, "Descartar");
+	assert.equal(await page(run), "Ao vivo");
+	await click(run, "Câmeras");
+	await escape(run);
+	assert.equal(await page(run), "Ao vivo", "Esc sem alterações sai");
+}
+
+async function checkRemovals(run) {
+	// Port 9 on loopback refuses at once: no real camera is contacted.
+	await run(`(async () => {
+		const { id } = await myLocalCam.cameras.create({ name: "Portão", xaddrs: "", username: "ana", password: "key",
+			lowQualityUrl: "rtsp://127.0.0.1:9/sd", highQualityUrl: "rtsp://127.0.0.1:9/hd" })
+		const layout = await myLocalCam.layouts.getSelected()
+		await myLocalCam.layouts.update({ ...layout, tiles: [{ id: "t", cameraId: id, x: 2, y: 0, width: 5, height: 3 }] })
+		await myLocalCam.layouts.create({ name: "Outro" })
+	})()`);
+	const data = () =>
+		run("Promise.all([myLocalCam.layouts.list(), myLocalCam.layouts.getSelected(), myLocalCam.cameras.list()])");
+	const text = () => run("document.body.innerText");
+	const before = await data();
+	await click(run, "Câmeras");
+	assert.match(await text(), /Não verificada/i);
+	assert.doesNotMatch(await text(), /Sem sinal/i);
+	await click(run, "Verificar agora");
+	for (let i = 0; i < 40 && !/Sem sinal/i.test(await text()); i++) await wait(100);
+	assert.match(await text(), /Sem sinal/i);
+	await run('[...document.querySelectorAll("aside li button")].find(b => b.innerText.includes("Portão")).click()');
+	await wait(200);
+	await click(run, "Remover");
+	assert.equal((await data())[2].length, 0);
+	await click(run, "Desfazer");
+	const [layouts, , cameras] = await data();
+	assert.deepEqual(layouts, before[0]);
+	assert.equal(cameras[0].id, before[2][0].id);
+	assert.equal(await run(`myLocalCam.cameras.getEditable(${JSON.stringify(cameras[0].id)}).then(c => c.username)`), "ana");
+	await click(run, "Ao vivo");
+	await click(run, "Editar layout");
+	await wait(300);
+	const saved = await data();
+	await click(run, "Excluir");
+	assert.equal((await data())[0].length, 1);
+	await click(run, "Desfazer");
+	// The editor saves the layout again when it opens, so only the date may differ.
+	const places = ([layouts, selected]) =>
+		JSON.parse(JSON.stringify([layouts, selected], (key, value) => (key === "updatedAt" ? undefined : value)));
+	assert.deepEqual(places(await data()), places(saved));
+	await run(`myLocalCam.cameras.remove(${JSON.stringify(cameras[0].id)})`);
+	await click(run, "Ao vivo");
+}
 app.once("before-quit", () => {
 	process.exitCode = result;
 });
@@ -63,6 +150,8 @@ app.on("browser-window-created", (_, win) => {
 					"page",
 				);
 			}
+			await checkUnsaved(run);
+			await checkRemovals(run);
 			await run("document.querySelector('[title=\"Editar layout\"]').click()");
 			await wait(120);
 			assert.equal(
@@ -131,7 +220,7 @@ app.on("browser-window-created", (_, win) => {
 setTimeout(() => {
 	console.error("Smoke timeout");
 	app.quit();
-}, 22000).unref();
+}, 40000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
 	app.quit();

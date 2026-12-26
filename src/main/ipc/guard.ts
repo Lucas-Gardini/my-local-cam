@@ -33,7 +33,7 @@ export const guarded: Pick<typeof ipcMain, "handle"> = {
 				throw new Error("Janela inválida.");
 			if (!allowed.has(channel)) assertUnlocked();
 			const result = listener(event, ...args);
-			if (/^layouts:(update|remove|create|duplicate)$/.test(channel) || channel === "cameras:setFitMode") {
+			if (/^layouts:(update|remove|restore|create|duplicate)$/.test(channel) || channel === "cameras:setFitMode") {
 				for (const win of BrowserWindow.getAllWindows())
 					if (win.webContents !== event.sender) win.webContents.send("session:change", "data");
 			}

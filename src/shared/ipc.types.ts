@@ -59,6 +59,10 @@ export interface MyLocalCamApi {
 		update(id: string, input: CameraInput): Promise<CameraMutation>;
 		setFitMode(id: string, fitMode: CameraFitMode): Promise<CameraViewModel>;
 		remove(id: string): Promise<CameraMutation>;
+		/** Undoes a recent `remove`, with the password and the places in the layouts. */
+		restore(id: string): Promise<CameraMutation>;
+		/** Connects once to a stored camera. Rejects if the bridge is not available. */
+		check(id: string): Promise<{ ok: boolean; message: string }>;
 		test(input: CameraInput, id?: string): Promise<CameraTestResult>;
 		reconnect(id: string): Promise<CameraMutation>;
 		sync(): Promise<boolean>;
@@ -74,6 +78,8 @@ export interface MyLocalCamApi {
 		create(input: CreateLayoutInput): Promise<CameraLayout>;
 		update(layout: CameraLayout): Promise<void>;
 		remove(id: string): Promise<void>;
+		/** Undoes a recent `remove`. False if it is too late. */
+		restore(id: string): Promise<boolean>;
 		select(id: string): Promise<void>;
 		duplicate(id: string): Promise<CameraLayout>;
 	};
@@ -139,6 +145,8 @@ export const IPC_CHANNELS = {
 	camerasUpdate: "cameras:update",
 	camerasSetFitMode: "cameras:setFitMode",
 	camerasRemove: "cameras:remove",
+	camerasRestore: "cameras:restore",
+	camerasCheck: "cameras:check",
 	camerasTest: "cameras:test",
 	camerasReconnect: "cameras:reconnect",
 	camerasSync: "cameras:sync",
@@ -152,6 +160,7 @@ export const IPC_CHANNELS = {
 	layoutsCreate: "layouts:create",
 	layoutsUpdate: "layouts:update",
 	layoutsRemove: "layouts:remove",
+	layoutsRestore: "layouts:restore",
 	layoutsSelect: "layouts:select",
 	layoutsDuplicate: "layouts:duplicate",
 

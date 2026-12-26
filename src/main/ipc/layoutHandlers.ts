@@ -5,6 +5,7 @@ import type { CameraLayout, CameraLayoutTile, CreateLayoutInput } from "@shared/
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { cameraLayoutSchema, createLayoutInputSchema } from "@shared/schemas";
 import { applicationStore } from "../storage/applicationStore";
+import { removals } from "../storage/removals";
 import { listCameras } from "../cameras/cameraRepository";
 
 const DEFAULT_COLUMNS = 12;
@@ -79,13 +80,11 @@ export function registerLayoutHandlers(): void {
 	});
 
 	ipcMain.handle(IPC_CHANNELS.layoutsRemove, (_event, id: string): void => {
-		const remaining = applicationStore.getLayouts().filter((layout) => layout.id !== id);
-		applicationStore.setLayouts(remaining);
-		if (applicationStore.getSelectedLayoutId() === id) {
-			applicationStore.setSelectedLayoutId(remaining[0]?.id ?? null);
-		}
+		removals.removeLayout(id);
 		ensureDefaultLayout();
 	});
+
+	ipcMain.handle(IPC_CHANNELS.layoutsRestore, (_event, id: string): boolean => removals.restoreLayout(id));
 
 	ipcMain.handle(IPC_CHANNELS.layoutsSelect, (_event, id: string): void => {
 		validateReferences(listCameras(), applicationStore.getLayouts(), id);

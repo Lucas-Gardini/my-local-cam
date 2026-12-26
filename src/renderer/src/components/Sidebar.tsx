@@ -1,4 +1,5 @@
 import logo from "../assets/logo.png";
+import type { SignalCount } from "../lib/cameraSignal";
 import { Cctv, Eye, LayoutGrid, SlidersHorizontal } from "lucide-react";
 
 export type AppPage = "viewer" | "cameras" | "editor" | "settings";
@@ -6,8 +7,7 @@ export type AppPage = "viewer" | "cameras" | "editor" | "settings";
 interface SidebarProps {
 	activePage: AppPage;
 	auxiliary: boolean;
-	onlineCount: number;
-	totalCount: number;
+	count: SignalCount;
 	onNavigate: (page: AppPage) => void;
 	/** Other devices watching through the remote access. */
 	remoteWatchers: number;
@@ -16,8 +16,7 @@ interface SidebarProps {
 export function Sidebar({
 	activePage,
 	auxiliary,
-	onlineCount,
-	totalCount,
+	count: { online: onlineCount, unverified, total: totalCount },
 	onNavigate,
 	remoteWatchers,
 }: SidebarProps) {
@@ -118,7 +117,7 @@ export function Sidebar({
 
 			<div
 				className={`${remoteWatchers > 0 ? "" : "mt-auto"} flex flex-col items-center gap-1.5 pt-4`}
-				title={`${onlineCount} de ${totalCount} câmera(s) ao vivo`}
+				title={`${onlineCount} de ${totalCount} câmera(s) ao vivo${unverified ? ` · ${unverified} não verificada(s)` : ""}`}
 			>
 				{barCount > 0 && (
 					<div className="flex items-end gap-[3px]">
@@ -136,7 +135,7 @@ export function Sidebar({
 					</div>
 				)}
 				<span className="font-mono text-[10px] tabular-nums text-zinc-500">
-					{onlineCount}/{totalCount}
+					{totalCount > 0 && unverified === totalCount ? "–" : onlineCount}/{totalCount}
 				</span>
 			</div>
 		</aside>

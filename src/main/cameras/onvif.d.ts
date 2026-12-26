@@ -15,6 +15,8 @@ declare module "onvif" {
 		};
 		$: { token: string; fixed?: boolean };
 		name?: string;
+		/** Numeric tokens arrive as numbers. */
+		videoSourceConfiguration?: { sourceToken?: string | number };
 		videoEncoderConfiguration?: OnvifVideoEncoderConfiguration;
 	}
 

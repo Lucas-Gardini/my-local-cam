@@ -14,6 +14,7 @@ import { assertUnlocked } from "../ipc/guard";
 import { prepareInput, CameraError, cameraErrorMessage, retainRtspCredentials } from "./destinations";
 import { go2rtcService } from "../bridge/go2rtcService";
 import { applicationStore } from "../storage/applicationStore";
+import { removals } from "../storage/removals";
 import { resolveCameraSources, type ResolvedSources } from "./cameraResolver";
 import { slugify } from "./sourceUtils";
 import { cameraGeneration, invalidateController, stopCameraOperations } from "./devices";
@@ -47,6 +48,7 @@ export function listCameras(): Camera[] {
 const streams = new Map<string, { source: string | null; name: string }>();
 export function invalidateCameraSources() {
 	streams.clear();
+	removals.clear();
 	void stopCameraOperations();
 }
 
@@ -300,9 +302,13 @@ export function setCameraFitMode(id: string, fitMode: CameraFitMode): Camera {
 
 export function removeCamera(id: string) {
 	findCamera(id);
-	applicationStore.removeCamera(id);
+	removals.removeCamera(id);
 	invalidateController(id);
 	expireStreams(id);
+}
+
+export function restoreCamera(id: string) {
+	if (!removals.restoreCamera(id)) throw new CameraError("Não dá mais para desfazer.");
 }
 
 export function reconnectCamera(id: string) {
@@ -323,6 +329,19 @@ async function probe(source: string) {
 	} catch {
 		return "unavailable";
 	}
+}
+
+/** Quick answer about a stored camera. SD is enough to know that the device responds. */
+export async function checkCamera(id: string): Promise<{ ok: boolean; message: string }> {
+	const { lowQualitySource } = findCamera(id);
+	const assertBridge = () => {
+		if (go2rtcService.getStatus().state !== "ready") throw new Error("Serviço de vídeo indisponível.");
+	};
+	assertBridge();
+	const result = lowQualitySource ? await probe(lowQualitySource) : "unavailable";
+	// The bridge may have stopped meanwhile, which says nothing about the camera.
+	assertBridge();
+	return result === "online" ? { ok: true, message: "conectada" } : { ok: false, message: failureMessages[result] };
 }
 
 export async function testCameraInput(input: CameraInput, id?: string): Promise<CameraTestResult> {

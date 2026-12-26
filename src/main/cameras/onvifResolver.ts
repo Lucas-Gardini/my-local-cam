@@ -75,10 +75,19 @@ function profilePixelCount(profile: OnvifProfile): number {
 	return (resolution?.width ?? 0) * (resolution?.height ?? 0);
 }
 
+/** A DVR lists the profiles of all its channels together. Keeps only the ones of the first channel. */
+export function mainSourceProfiles(profiles: OnvifProfile[]): OnvifProfile[] {
+	const sourceOf = (profile: OnvifProfile) => profile.videoSourceConfiguration?.sourceToken;
+	const sources = new Set(profiles.map(sourceOf).filter((source) => source !== undefined));
+	if (sources.size < 2) return profiles;
+	const [first] = sources;
+	return profiles.filter((profile) => sourceOf(profile) === first);
+}
+
 /** Applies plan §7 Regra 2: resolve RTSP URIs from ONVIF media profiles, lowest/highest resolution. */
 export async function resolveOnvifCamera(camera: ImportedCamera): Promise<ResolvedPair> {
 	const cam = await connectCam(camera);
-	const profiles = cam.profiles ?? [];
+	const profiles = mainSourceProfiles(cam.profiles ?? []);
 
 	if (profiles.length === 0) {
 		throw new Error(`Nenhum perfil ONVIF encontrado para a câmera "${camera.name}".`);

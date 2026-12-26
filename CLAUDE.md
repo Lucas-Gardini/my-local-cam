@@ -61,14 +61,14 @@ Startup/shutdown sequence (§14) is load-bearing: delete any legacy temp YAML �
 Input contract (`ImportedCamera`): `{ name, xaddrs, username, password, low_quality_url, high_quality_url }`. This is resolved into internal `Camera` / `ResolvedCamera` types with a `sourceType` of `"rtsp" | "onvif" | "dvrip"`. Resolution logic (`resolveCameraSources`) branches on `xaddrs`:
 
 1. **RTSP given directly** — if `low_quality_url`/`high_quality_url` starts with `rtsp://`, use it as-is; inject `username:password` into the URL only if credentials aren't already present (don't duplicate).
-2. **ONVIF, no explicit URLs** — if `xaddrs` starts with `http(s)://` and the quality URLs are empty, connect via the `onvif` package, fetch all profiles, sort by resolution (width × height), lowest → `lowSource`, highest → `highSource`. A single profile maps to both.
+2. **ONVIF, no explicit URLs** — if `xaddrs` starts with `http(s)://` and the quality URLs are empty, connect via the `onvif` package, fetch all profiles, sort by resolution (width × height), lowest → `lowSource`, highest → `highSource`. A single profile maps to both. A DVR/NVR lists the profiles of every channel: `mainSourceProfiles` keeps only those of the first video source, for SD, HD and PTZ alike.
 3. **XMEye (`xm://host:port/:channel`)** — convert to DVR-IP: `dvrip://user:pass@host:port?channel=<n>&subtype=1` (low/secondary) and `...&subtype=0` (high/main). Values in `low_quality_url`/`high_quality_url` that are just metadata (`Channel title`, `Serial number`) must be ignored, not treated as URLs.
 
 Each camera becomes two named go2rtc streams (`<slug>_low`, `<slug>_high`). `CameraCard` defaults every tile to `high` (best quality) and owns its own SD/HD toggle button — quality is no longer tied to grid-vs-expanded; the double-click-to-expand modal is a separate, independent affordance.
 
 ## Layouts (§10)
 
-Grid layouts are free-form (`react-grid-layout`), not fixed presets — no artificial limit on camera count or layout count. A camera not present in the currently-selected layout must not open a stream or consume decoding resources. Layout CRUD (create/rename/delete/duplicate/restore default) autosaves on every change.
+Grid layouts are free-form (`react-grid-layout`), not fixed presets — no artificial limit on camera count or layout count. A camera not present in the currently-selected layout must not open a stream or consume decoding resources. Layout CRUD (create/rename/delete/duplicate/restore default) autosaves on every change. Removing a layout or a camera can be undone for a few seconds: `src/main/storage/removals.ts` holds it in main-process memory only (never the renderer) and is cleared on lock and backup restore.
 
 ## Persistence & security (§13, §21 acceptance criteria)
 

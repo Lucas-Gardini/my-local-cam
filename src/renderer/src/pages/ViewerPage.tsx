@@ -14,7 +14,7 @@ interface ViewerPageProps {
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
-	onStatusChange?: (cameraId: string, state: PlayerState) => void;
+	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 }
 
 export function ViewerPage({

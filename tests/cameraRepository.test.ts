@@ -14,7 +14,8 @@ import {
 import { registerCameraHandlers } from "../src/main/ipc/cameraHandlers";
 import { stopCameraOperations } from "../src/main/cameras/devices";
 
-const { probe, sync, handlers } = vi.hoisted(() => ({
+const { probe, sync, handlers, bridge } = vi.hoisted(() => ({
+	bridge: { state: "ready" },
 	probe: vi.fn(),
 	sync: vi.fn(),
 	handlers: new Map(),
@@ -29,6 +30,12 @@ vi.mock("../src/main/storage/applicationStore", () => ({
 			revision++;
 		},
 		getCameraRevision: () => revision,
+		getLayouts: () => [],
+		getSelectedLayoutId: () => null,
+		importPlaintext: (data: { cameras: Camera[] }) => {
+			cameras = data.cameras;
+			revision++;
+		},
 		removeCamera: (id: string) => {
 			cameras = cameras.filter((c) => c.id !== id);
 			revision++;
@@ -36,7 +43,7 @@ vi.mock("../src/main/storage/applicationStore", () => ({
 	},
 }));
 vi.mock("../src/main/bridge/go2rtcService", () => ({
-	go2rtcService: { probe },
+	go2rtcService: { probe, getStatus: () => bridge },
 }));
 vi.mock("../src/main/ipc/windowHandlers", () => ({ notify: vi.fn() }));
 vi.mock("../src/main/ipc/bridgeHandlers", () => ({
@@ -60,6 +67,7 @@ const input = {
 };
 beforeEach(() => {
 	cameras = [];
+	bridge.state = "ready";
 	probe.mockReset().mockResolvedValue({ ok: true });
 });
 it("retains embedded credentials and sensitive query fields on rename, test and reconnect", async () => {
@@ -190,4 +198,45 @@ it("indica a posição de cada câmera que falhou na importação", async () => 
 	]);
 	expect(result).toMatchObject({ imported: 1, skipped: 1, errors: [{ index: 1, name: "Porta" }] });
 	expect(cameras).toHaveLength(1);
+});
+
+it("verifica a fonte salva sem resolver o cadastro de novo", async () => {
+	registerCameraHandlers();
+	const { id } = await createCamera(input);
+	const check = () => handlers.get("cameras:check")({}, id);
+	expect(await check()).toEqual({ ok: true, message: "conectada" });
+	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/sd");
+	expect(probe).toHaveBeenCalledTimes(1);
+	probe.mockResolvedValueOnce({ ok: false, reason: "authentication" });
+	expect(await check()).toEqual({ ok: false, message: "autenticação recusada" });
+});
+it("não acusa a câmera quando o bridge está fora do ar", async () => {
+	registerCameraHandlers();
+	const { id } = await createCamera(input);
+	bridge.state = "error";
+	await expect(handlers.get("cameras:check")({}, id)).rejects.toThrow();
+	bridge.state = "ready";
+	probe.mockImplementationOnce(async () => {
+		bridge.state = "error";
+		return { ok: false, reason: "unavailable" };
+	});
+	await expect(handlers.get("cameras:check")({}, id)).rejects.toThrow();
+});
+it("desfaz a remoção com a senha, sem enviá-la à interface", async () => {
+	registerCameraHandlers();
+	const { id } = await createCamera(input);
+	const before = structuredClone(cameras);
+	await handlers.get("cameras:remove")({}, id);
+	expect(cameras).toEqual([]);
+	const result = await handlers.get("cameras:restore")({}, id);
+	expect(result).toEqual({ id, state: "saved" });
+	expect(cameras).toEqual(before);
+	expect(await handlers.get("cameras:restore")({}, id)).toMatchObject({ state: "rejected" });
+});
+it("esquece a câmera removida ao bloquear ou restaurar um backup", async () => {
+	registerCameraHandlers();
+	const { id } = await createCamera(input);
+	await handlers.get("cameras:remove")({}, id);
+	invalidateCameraSources();
+	expect(await handlers.get("cameras:restore")({}, id)).toMatchObject({ state: "rejected" });
 });

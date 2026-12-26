@@ -129,7 +129,7 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 <img src="docs/images/editor.png" alt="Editor de layout com a grade e o painel lateral" width="720">
 
 - Comece por um arranjo pronto, **Foco**, **Grade** ou **Tira**, ou arraste e redimensione as câmeras livremente.
-- No painel lateral, renomeie o layout e adicione, remova ou reordene câmeras. Também dá para duplicar ou excluir o layout.
+- No painel lateral, renomeie o layout e adicione, remova ou reordene câmeras. Também dá para duplicar ou excluir o layout, com **Desfazer** por 10 segundos.
 - Tudo é salvo automaticamente. Crie quantos layouts quiser e troque entre eles pelo topo da tela.
 
 ## Câmeras
@@ -139,6 +139,8 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 ### Cadastro individual, edição e teste
 
 Adicione ou edite uma câmera por vez no formulário da página Câmeras. Ao editar, a senha salva não aparece: deixe em branco para mantê-la. O botão **Testar conexão** valida o acesso antes de salvar. Em XMEye, ele testa baixa e alta qualidade separadamente e avisa se só uma das duas está disponível.
+
+**Verificar agora** testa uma vez todas as câmeras cadastradas e mostra quais respondem, mesmo fora do layout. Ao remover uma câmera, **Desfazer** fica disponível por 10 segundos.
 
 ### Importação em lote
 
@@ -169,7 +171,7 @@ Regras de resolução de fonte (ver `src/main/cameras/cameraResolver.ts`):
 
 - `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são sempre ignorados nesse caso (o DVR só devolve metadados ali, nunca URL) — pode até omitir as duas chaves.
 - `low_quality_url`/`high_quality_url` com `rtsp://` → usado diretamente, com credenciais injetadas se ausentes.
-- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
+- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. Em DVR ou NVR com vários canais, vale o primeiro canal. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
 
 ## Backup
 
