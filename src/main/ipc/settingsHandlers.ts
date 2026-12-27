@@ -136,7 +136,12 @@ export function registerSettingsHandlers(): void {
 		if (ok && isLocked()) {
 			unlock();
 			notify("session");
-			void syncBridge().catch(() => {});
+			// The page opens the videos before go2rtc is up. Without this they would wait for the next attempt.
+			void syncBridge()
+				.catch(() => {})
+				.then(() => {
+					if (!isLocked()) notify("resume");
+				});
 		}
 		return ok;
 	});

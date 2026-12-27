@@ -5,6 +5,8 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
+const { startCamera } = require("./camera.cjs");
+const { AFTER_UNLOCK, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
 app.setPath("sessionData", base);
@@ -25,7 +27,9 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 		fs.readFileSync(dest, "utf8").replaceAll("1984", "39184").replaceAll("8555", "39555"),
 	);
 }
+app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 let result = 1;
+let camera;
 // The real idle time would lock the session midway when nobody is using the computer.
 powerMonitor.getSystemIdleTime = () => 0;
 
@@ -151,10 +155,13 @@ async function checkLayoutName(run) {
 	await click(run, "Ao vivo");
 }
 app.once("before-quit", () => {
+	camera?.stop();
 	process.exitCode = result;
 });
 app.on("browser-window-created", (_, win) => {
-	win.show = () => {};
+	// Off the screen but shown: a hidden page does not play video.
+	win.show = () => win.showInactive();
+	win.setPosition(-6000, 100);
 	win.webContents.once("did-finish-load", async () => {
 		try {
 			const run = (code) => win.webContents.executeJavaScript(code);
@@ -190,6 +197,9 @@ app.on("browser-window-created", (_, win) => {
 			await checkUnsaved(run);
 			await checkRemovals(run);
 			await checkLayoutName(run);
+			camera = await startCamera();
+			await registerCamera(run, camera.url);
+			await seeVideo(run);
 			await run("document.querySelector('[title=\"Editar layout\"]').click()");
 			await wait(120);
 			assert.equal(
@@ -249,7 +259,9 @@ app.on("browser-window-created", (_, win) => {
 			await wait(500);
 			assert.equal(await run("myLocalCam.bridge.getStatus().then(()=>false,()=>true)"), true, "Voltar da suspensão não desbloqueia");
 			powerMonitor.getSystemIdleTime = () => 0;
-			assert.equal(await run('myLocalCam.settings.verifyUnlockPassword("test-only")'), true);
+			await unlockByScreen(run, "test-only");
+			await seeVideo(run, AFTER_UNLOCK);
+			await removeCamera(run);
 			for (let i = 0; i < 30; i++) {
 				if (await run("myLocalCam.bridge.getStatus().then(s=>s.state==='ready')")) break;
 				await wait(200);
@@ -269,7 +281,7 @@ app.on("browser-window-created", (_, win) => {
 setTimeout(() => {
 	console.error("Smoke timeout");
 	app.quit();
-}, 40000).unref();
+}, 70000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
 	app.quit();
