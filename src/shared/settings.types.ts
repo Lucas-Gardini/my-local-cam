@@ -10,6 +10,10 @@ export interface VisualPreferences {
 }
 export interface AppPreferences extends VisualPreferences {
 	idleMinutes?: number;
+	/** Locks together with Windows or Linux. */
+	lockWithSystem: boolean;
+	/** Whether this system can tell when its screen is locked. */
+	systemLockReadable: boolean;
 	autostart: boolean;
 	defaultQuality: CameraQuality;
 	hasUnlockPassword: boolean;
@@ -18,8 +22,15 @@ export interface AppPreferences extends VisualPreferences {
 	gpuBusy: boolean;
 }
 
+export interface UnlockResult {
+	ok: boolean;
+	/** Time until the next attempt is accepted. */
+	waitMs: number;
+}
+
 export interface UpdatePreferencesInput extends VisualPreferences {
 	idleMinutes?: number;
+	lockWithSystem?: boolean;
 	autostart?: boolean;
 	defaultQuality?: CameraQuality;
 }

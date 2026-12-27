@@ -11,7 +11,7 @@ import type {
 import type { FloatingPreferences, FloatingState } from "./floating.types";
 import type { RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
-import type { AppPreferences, UpdatePreferencesInput } from "./settings.types";
+import type { AppPreferences, UnlockResult, UpdatePreferencesInput } from "./settings.types";
 
 export type BridgeState = "stopped" | "starting" | "ready" | "error";
 
@@ -45,6 +45,8 @@ export interface AppMemory {
 
 export interface SessionState {
 	locked: boolean;
+	/** Time left before another password is accepted, after wrong ones. */
+	unlockWaitMs: number;
 	auxiliary: boolean;
 	/** Linux without a password vault. */
 	weakStorage: boolean;
@@ -96,7 +98,7 @@ export interface MyLocalCamApi {
 		getPreferences(): Promise<AppPreferences>;
 		updatePreferences(input: UpdatePreferencesInput): Promise<AppPreferences>;
 		setUnlockPassword(password: string | null, current?: string): Promise<void>;
-		verifyUnlockPassword(password: string): Promise<boolean>;
+		verifyUnlockPassword(password: string): Promise<UnlockResult>;
 	};
 
 	floating: {
@@ -116,6 +118,8 @@ export interface MyLocalCamApi {
 
 	session: {
 		state(): Promise<SessionState>;
+		/** Does nothing without an unlock password. */
+		lock(): Promise<void>;
 		onChange(callback: (kind: string) => void): () => void;
 		monitors(): Promise<number>;
 		report(players: { status: string; attempts: number; resolution: string | null }[]): Promise<void>;

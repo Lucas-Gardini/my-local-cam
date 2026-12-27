@@ -49,7 +49,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
 - Aviso de câmera fora do ar, com há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir.
-- Senha para abrir o app, bloqueio por inatividade e backup protegido.
+- Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
 
 ## Instalação
 
@@ -183,7 +183,15 @@ Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arq
 
 <img src="docs/images/ajustes.png" alt="Tela de Configurações com tema, qualidade e backup" width="720">
 
-Escolha tema, qualidade, início com o sistema e senha de abertura. O bloqueio por inatividade do Windows é opcional e exige senha. Ele encerra a reprodução em todas as janelas até o desbloqueio. Não há recuperação automática da senha.
+Escolha tema, qualidade, início com o sistema e senha de abertura. Não há recuperação automática da senha.
+
+Com uma senha definida, o app pode bloquear de três formas. Todas encerram a reprodução em todas as janelas até o desbloqueio:
+
+- **Na hora:** pelo cadeado no topo ou com `Ctrl+Shift+L`.
+- **Por inatividade:** depois do tempo escolhido. Fica suspenso enquanto alguém assiste.
+- **Junto com o sistema:** quando o Windows ou o Linux é bloqueado, mesmo com alguém assistindo. No Linux, precisa do `dbus-monitor`, que já vem em muitas distribuições, e de um ambiente que avise o bloqueio, como GNOME, KDE, Cinnamon, MATE ou Xfce.
+
+Depois de três senhas erradas, é preciso esperar para tentar de novo: 5 segundos no começo, até 5 minutos.
 
 ## Segurança
 
@@ -236,7 +244,7 @@ npm run dev
 
 ## Validação local
 
-Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais 39184 e 39555 e uma janela fora da tela. Procure a mensagem SMOKE PASS. O teste de senha incorreta gera um erro esperado no console.
+Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais próprias e janelas fora da tela, em duas partes simultâneas: `telas` e `bloqueio`. Procure uma mensagem SMOKE PASS para cada uma. O teste de senha incorreta gera um erro esperado no console.
 
 ## Empacotamento
 

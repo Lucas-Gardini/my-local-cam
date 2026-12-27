@@ -4,6 +4,7 @@ import {
 	Columns3,
 	Copy,
 	LayoutGrid,
+	Lock,
 	Maximize,
 	Minus,
 	PanelLeft,
@@ -30,6 +31,8 @@ interface TopBarProps {
 	onSelectPreset?: (preset: LayoutPreset) => void;
 	onToggleEditing: () => void;
 	onToggleFullscreen: () => void;
+	/** Absent without an unlock password. */
+	onLock?: () => void;
 }
 
 function LiveClock() {
@@ -110,6 +113,7 @@ export function TopBar({
 	onSelectPreset,
 	onToggleEditing,
 	onToggleFullscreen,
+	onLock,
 }: TopBarProps) {
 	const isCanvas = activePage === "viewer" || activePage === "editor";
 	const editing = activePage === "editor";
@@ -186,6 +190,16 @@ export function TopBar({
 				>
 					<Maximize className="h-3.5 w-3.5" />
 				</button>
+				{onLock && (
+					<button
+						type="button"
+						onClick={onLock}
+						title="Bloquear agora (Ctrl+Shift+L)"
+						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+					>
+						<Lock className="h-3.5 w-3.5" />
+					</button>
+				)}
 
 				{!auxiliary && isCanvas && (
 					<button

@@ -1,9 +1,14 @@
 import { app } from "electron";
 import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
 import { gpuMonitor } from "../gpuMonitor";
+import { canReadLinuxLock } from "../linuxScreenLock";
+import { assertUnlocked } from "../ipc/guard";
 import { applicationStore } from "../storage/applicationStore";
 import { setLinuxAutostart } from "./linuxAutostart";
 import { hashPassword, verifyPassword } from "./passwordService";
+import { createUnlockAttempts } from "./unlockAttempts";
+
+const systemLockReadable = process.platform !== "linux" || canReadLinuxLock();
 
 function toPreferences(): AppPreferences {
 	const settings = applicationStore.getSettings();
@@ -12,6 +17,8 @@ function toPreferences(): AppPreferences {
 		theme: settings.theme ?? "dark",
 		adaptive: settings.adaptive ?? false,
 		idleMinutes: settings.idleMinutes ?? 0,
+		lockWithSystem: settings.lockWithSystem ?? false,
+		systemLockReadable,
 		defaultQuality: settings.defaultQuality,
 		hasUnlockPassword: settings.unlockPasswordHash !== null,
 		gpuReadable: gpuMonitor.readable(),
@@ -50,17 +57,28 @@ export function updatePreferences(input: UpdatePreferencesInput): AppPreferences
 	return toPreferences();
 }
 
-export function setUnlockPassword(password: string | null): void {
+export async function setUnlockPassword(password: string | null): Promise<void> {
+	const unlockPasswordHash = password === null ? null : await hashPassword(password);
+	// The session may have locked during the calculation.
+	assertUnlocked();
 	const current = applicationStore.getSettings();
+	const keepLocks = password !== null && !!current.unlockPasswordHash;
 	applicationStore.setSettings({
 		...current,
-		unlockPasswordHash: password === null ? null : hashPassword(password),
-		idleMinutes: password === null || !current.unlockPasswordHash ? 0 : current.idleMinutes,
+		unlockPasswordHash,
+		idleMinutes: keepLocks ? current.idleMinutes : 0,
+		lockWithSystem: keepLocks && !!current.lockWithSystem,
 	});
 }
 
-export function verifyUnlockPassword(password: string): boolean {
-	const { unlockPasswordHash } = applicationStore.getSettings();
-	if (!unlockPasswordHash) return false;
-	return verifyPassword(password, unlockPasswordHash);
-}
+export const unlockAttempts = createUnlockAttempts({
+	read: () => applicationStore.getSettings().failedUnlocks,
+	write(failedUnlocks) {
+		const { failedUnlocks: _previous, ...settings } = applicationStore.getSettings();
+		applicationStore.setSettings(failedUnlocks ? { ...settings, failedUnlocks } : settings);
+	},
+	async check(password) {
+		const { unlockPasswordHash } = applicationStore.getSettings();
+		return !!unlockPasswordHash && verifyPassword(password, unlockPasswordHash);
+	},
+});

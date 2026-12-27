@@ -31,6 +31,11 @@ function toggleFullscreen() {
 	}
 }
 
+function lockNow() {
+	// Refused only if it is already locked.
+	void window.myLocalCam.session.lock().catch(() => {});
+}
+
 export default function App() {
 	const [session, setSession] = useState<SessionState | null>(null);
 	useEffect(() => {
@@ -58,7 +63,10 @@ export default function App() {
 	}, []);
 	if (!session) return null;
 	if (session.locked)
-		return <LockScreen onUnlock={() => void window.myLocalCam.session.state().then(setSession)} />;
+		return <LockScreen
+				initialWaitMs={session.unlockWaitMs}
+				onUnlock={() => void window.myLocalCam.session.state().then(setSession)}
+			/>;
 	return <Workspace auxiliary={session.auxiliary} weakStorage={session.weakStorage} />;
 }
 
@@ -118,8 +126,13 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		document.documentElement.dataset.theme = settingsState.preferences?.theme ?? "dark";
 	}, [settingsState.preferences?.theme]);
 
+	const canLock = !!settingsState.preferences?.hasUnlockPassword;
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
+			if (canLock && event.ctrlKey && event.shiftKey && !event.altKey && event.code === "KeyL") {
+				event.preventDefault();
+				lockNow();
+			}
 			if (event.key === "F11") {
 				event.preventDefault();
 				toggleFullscreen();
@@ -137,7 +150,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		}
 		window.addEventListener("keydown", handleKeydown);
 		return () => window.removeEventListener("keydown", handleKeydown);
-	}, [navigate]);
+	}, [navigate, canLock]);
 
 	if (!baseUrl || settingsState.loading) {
 		return (
@@ -213,6 +226,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 						void navigate(page === "editor" ? "viewer" : "editor")
 					}
 					onToggleFullscreen={toggleFullscreen}
+					onLock={canLock ? lockNow : undefined}
 				/>
 
 				{!auxiliary && weakStorage && <StorageNotice />}

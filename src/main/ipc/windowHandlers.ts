@@ -6,6 +6,7 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { guarded, isLocked } from "./guard";
 import { summarizeMemory } from "../appMetrics";
 import { createMainWindow } from "../createWindow";
+import { unlockAttempts } from "../settings/settingsService";
 import { hasWeakStorage } from "../storage/vault";
 import { go2rtcService } from "../bridge/go2rtcService";
 
@@ -35,6 +36,7 @@ export function registerWindowHandlers(main: BrowserWindow) {
 	});
 	guarded.handle("session:state", (e) => ({
 		locked: isLocked(),
+		unlockWaitMs: unlockAttempts.waitMs(),
 		auxiliary: owner(e) !== main,
 		weakStorage: hasWeakStorage(),
 	}));

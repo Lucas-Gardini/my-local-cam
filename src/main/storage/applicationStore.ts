@@ -1,4 +1,5 @@
 import type { StoredFloating } from "@shared/floating.types";
+import type { FailedAttempts } from "../settings/unlockAttempts";
 import type { StoredDevice } from "../remote/access";
 import type { VisualPreferences } from "@shared/settings.types";
 import { validateReferences } from "./references";
@@ -26,6 +27,8 @@ export interface WindowBounds {
 
 export interface StoredSettings extends VisualPreferences {
 	idleMinutes?: number;
+	lockWithSystem?: boolean;
+	failedUnlocks?: FailedAttempts;
 	autostart: boolean;
 	defaultQuality: "high" | "low";
 	unlockPasswordHash: string | null;

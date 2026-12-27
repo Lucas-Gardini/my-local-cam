@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.25.0 — 2026-12-27
+
+- **Bloquear agora:** com uma senha definida, o cadeado no topo ou `Ctrl+Shift+L` bloqueia o app na hora, em todas as janelas.
+- **Bloquear junto com o sistema**, em Ajustes: o app bloqueia quando o Windows ou o Linux é bloqueado, mesmo com alguém assistindo pela câmera flutuante ou por outro aparelho. Vem desligado.
+- Depois de três senhas erradas, o app espera 5 segundos para aceitar outra. A espera cresce a cada erro, até 5 minutos, e continua valendo se o app for fechado e aberto de novo.
+- Conferir ou trocar a senha não trava mais a janela.
+
 ## 0.24.1 — 2026-12-27
 
 - Ao desbloquear com a senha, as câmeras aparecem na hora. Antes podiam levar mais de 15 segundos.

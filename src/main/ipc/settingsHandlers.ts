@@ -8,6 +8,8 @@ const passwordInput = z.string().max(4096).optional();
 import type { SettingsExportResult, SettingsImportResult } from "@shared/ipc.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { updatePreferencesInputSchema } from "@shared/schemas";
+import type { UnlockResult } from "@shared/settings.types";
+import { formatWait } from "@shared/waitTime";
 import {
 	exportSettingsBackup,
 	importSettingsBackup,
@@ -18,7 +20,7 @@ import {
 	getPreferences,
 	setUnlockPassword,
 	updatePreferences,
-	verifyUnlockPassword,
+	unlockAttempts,
 } from "../settings/settingsService";
 import { applicationStore } from "../storage/applicationStore";
 import { ensureDefaultLayout } from "./layoutHandlers";
@@ -124,16 +126,25 @@ export function registerSettingsHandlers(): void {
 
 	ipcMain.handle(
 		IPC_CHANNELS.settingsSetUnlockPassword,
-		(_event, password: string | null, current: unknown) => {
-			if (getPreferences().hasUnlockPassword && !verifyUnlockPassword(passwordInput.parse(current) ?? ""))
-				throw new Error("Senha atual incorreta.");
-			setUnlockPassword(z.string().min(1).max(4096).nullable().parse(password));
+		async (_event, rawPassword: unknown, current: unknown) => {
+			const password = z.string().min(1).max(4096).nullable().parse(rawPassword);
+			if (getPreferences().hasUnlockPassword) {
+				const { ok, waitMs } = await unlockAttempts.verify(passwordInput.parse(current) ?? "");
+				if (!ok)
+					throw new Error(
+						waitMs
+							? `Muitas senhas erradas. Tente de novo em ${formatWait(waitMs)}.`
+							: "Senha atual incorreta.",
+					);
+			}
+			await setUnlockPassword(password);
+			notify("preferences");
 		},
 	);
 
-	ipcMain.handle(IPC_CHANNELS.settingsVerifyUnlockPassword, (_event, password: string): boolean => {
-		const ok = verifyUnlockPassword(z.string().max(4096).parse(password));
-		if (ok && isLocked()) {
+	ipcMain.handle(IPC_CHANNELS.settingsVerifyUnlockPassword, async (_event, password: unknown): Promise<UnlockResult> => {
+		const result = await unlockAttempts.verify(z.string().max(4096).parse(password));
+		if (result.ok && isLocked()) {
 			unlock();
 			notify("session");
 			// The page opens the videos before go2rtc is up. Without this they would wait for the next attempt.
@@ -143,6 +154,6 @@ export function registerSettingsHandlers(): void {
 					if (!isLocked()) notify("resume");
 				});
 		}
-		return ok;
+		return result;
 	});
 }

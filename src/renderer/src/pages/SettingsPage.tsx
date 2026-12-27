@@ -159,13 +159,32 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 						</select>
 					</div>
 
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<div className="text-sm font-medium text-zinc-100">Bloquear junto com o sistema</div>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								{!preferences.systemLockReadable
+									? "Indisponível: instale o dbus-monitor e abra o app de novo."
+									: preferences.hasUnlockPassword
+										? "Ao bloquear o computador, o app também bloqueia, mesmo com alguém assistindo pela câmera flutuante ou por outro aparelho."
+										: "Crie uma senha abaixo para usar esta opção."}
+							</p>
+						</div>
+						<Toggle
+							checked={preferences.lockWithSystem}
+							disabled={!preferences.hasUnlockPassword || !preferences.systemLockReadable}
+							label="Bloquear junto com o sistema"
+							onChange={(lockWithSystem) => void updatePreferences({ lockWithSystem })}
+						/>
+					</div>
+
 					<div className="border-t border-zinc-800/70 pt-5">
 						<h3 className="text-sm font-medium text-zinc-100">Senha de desbloqueio</h3>
 						<p id="password-help" aria-live="polite" className="mb-3 mt-1 text-xs text-zinc-500">
 							{needsPassword
 								? `Para ativar o bloqueio após ${minutes} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.`
 								: preferences.hasUnlockPassword
-									? "O app pede a senha ao abrir. Remover a senha também desliga o bloqueio por inatividade."
+									? "O app pede a senha ao abrir. Para bloquear na hora, use o cadeado no topo ou Ctrl+Shift+L. Remover a senha desliga todos os bloqueios."
 									: "Você pode criar uma senha para abrir o app ou escolher um tempo de bloqueio acima."}
 						</p>
 						<form onSubmit={handlePasswordSubmit} className="flex flex-col gap-2.5">

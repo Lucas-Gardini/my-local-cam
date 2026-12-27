@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { isTrusted, isLocked, lock, unlock } from "./ipc/guard";
+import { guarded, isTrusted, isLocked, lock, unlock } from "./ipc/guard";
 import { stopCameraOperations } from "./cameras/devices";
 import { notify } from "./ipc/windowHandlers";
 import { app, session, powerMonitor, dialog, safeStorage, type BrowserWindow } from "electron";
@@ -11,6 +11,8 @@ import { gpuMonitor } from "./gpuMonitor";
 import { registerFloatingCamera } from "./floating";
 import type { FloatingCamera } from "./floating/floatingCamera";
 import { shouldLockIdle } from "./idleLock";
+import { createLinuxScreenLock } from "./linuxScreenLock";
+import { createSessionLock } from "./sessionLock";
 import { registerRemoteAccess, type RemoteAccess } from "./remote";
 import { registerIpcHandlers } from "./ipc";
 import { restartBridge } from "./ipc/bridgeHandlers";
@@ -26,6 +28,24 @@ let mainWindow: BrowserWindow | null = null;
 let floating: FloatingCamera | null = null;
 let remote: RemoteAccess | null = null;
 let quitting = false;
+
+const sessionLock = createSessionLock({
+	isLocked,
+	hasPassword: () => !!applicationStore.getSettings().unlockPasswordHash,
+	withSystem: () => !!applicationStore.getSettings().lockWithSystem,
+	lock,
+	conceal() {
+		floating?.hide();
+		remote?.sweep();
+		notify("session");
+		// The page can no longer send the PTZ stop.
+		void stopCameraOperations();
+		invalidateCameraSources();
+		void go2rtcService.stop();
+	},
+});
+const linuxScreenLock =
+	process.platform === "linux" ? createLinuxScreenLock({ locked: sessionLock.systemLocked }) : null;
 
 async function bootstrap(): Promise<void> {
 	await deleteLegacyGo2rtcConfig();
@@ -53,16 +73,16 @@ async function bootstrap(): Promise<void> {
 				idleSeconds: powerMonitor.getSystemIdleTime(),
 				watching: !!floating?.visible() || !!remote?.watching(),
 			})
-		) {
-			lock();
-			floating?.hide();
-			remote?.sweep();
-			notify("session");
-			invalidateCameraSources();
-			void go2rtcService.stop();
-		}
+		)
+			sessionLock.lockNow();
 	};
-	setInterval(lockIfIdle, 2000).unref();
+	setInterval(() => {
+		lockIfIdle();
+		if (!quitting) linuxScreenLock?.set(!!applicationStore.getSettings().lockWithSystem);
+	}, 2000).unref();
+	// Never emitted on Linux.
+	powerMonitor.on("lock-screen", sessionLock.systemLocked);
+	guarded.handle("session:lock", () => sessionLock.lockNow());
 	powerMonitor.on(
 		"resume",
 		createResume({
@@ -146,6 +166,7 @@ async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
 	gpuMonitor.stop();
+	linuxScreenLock?.set(false);
 	floating?.dispose();
 	lock();
 	await remote?.dispose();

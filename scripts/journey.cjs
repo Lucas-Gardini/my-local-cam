@@ -86,6 +86,29 @@ async function unlockByScreen(run, password) {
 	await until(run, `Boolean(document.querySelector("[aria-current=page]"))`, "A senha certa não desbloqueou");
 }
 
+const locked = "myLocalCam.session.state().then(s => s.locked)";
+
+/** The button, the shortcut and the wait after wrong passwords. */
+async function lockByHand(run, password) {
+	await click(run, "Bloquear agora (Ctrl+Shift+L)");
+	await unlockByScreen(run, password);
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "L", ctrlKey: true, shiftKey: true }))`);
+	await until(run, locked, "O atalho não bloqueou");
+	for (let i = 0; i < 3; i++) {
+		await fill(run, '[placeholder="Senha"]', "errada");
+		await click(run, "Desbloquear");
+		if (i < 2) await until(run, `document.body.innerText.includes("Senha incorreta")`, "A senha errada não foi recusada");
+	}
+	await until(run, `document.body.innerText.includes("Tente de novo em") && document.querySelector('[placeholder="Senha"]').disabled`, "A tela não fez esperar");
+	const early = await run(`myLocalCam.settings.verifyUnlockPassword(${text(password)})`);
+	assert.equal(early.ok, false, "A espera aceitou uma senha");
+	assert.ok(early.waitMs > 0 && early.waitMs <= 5000);
+	await until(run, `!document.querySelector('[placeholder="Senha"]').disabled`, "A espera não terminou");
+	await fill(run, '[placeholder="Senha"]', password);
+	await click(run, "Desbloquear");
+	await until(run, `Boolean(document.querySelector("[aria-current=page]"))`, "A senha certa não desbloqueou depois da espera");
+}
+
 async function removeCamera(run) {
 	await click(run, "Câmeras");
 	await until(run, `Boolean(document.querySelector("aside li button"))`, "A lista de câmeras está vazia");
@@ -100,4 +123,4 @@ async function removeCamera(run) {
 /** Less than the 15 s a player waits after a failed attempt: unlocking must not cost one. */
 const AFTER_UNLOCK = 13_000;
 
-module.exports = { AFTER_UNLOCK, registerCamera, seeVideo, definePassword, unlockByScreen, removeCamera };
+module.exports = { AFTER_UNLOCK, lockByHand, registerCamera, seeVideo, definePassword, unlockByScreen, removeCamera };

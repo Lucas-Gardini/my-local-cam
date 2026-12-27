@@ -1,28 +1,53 @@
 import logo from "../assets/logo.png";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
+import { formatWait } from "@shared/waitTime";
 import { WindowControls } from "./TopBar";
 
 interface LockScreenProps {
+	/** Wait left from earlier wrong passwords, even from before the app was reopened. */
+	initialWaitMs: number;
 	onUnlock: () => void;
 }
 
-export function LockScreen({ onUnlock }: LockScreenProps) {
+export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [checking, setChecking] = useState(false);
+	const [waitEnd, setWaitEnd] = useState(() => performance.now() + initialWaitMs);
+	const [left, setLeft] = useState(initialWaitMs);
+	const field = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		const update = () => {
+			const ms = Math.max(waitEnd - performance.now(), 0);
+			setLeft(ms);
+			if (!ms) clearInterval(timer);
+		};
+		const timer = setInterval(update, 250);
+		update();
+		return () => clearInterval(timer);
+	}, [waitEnd]);
+	const waiting = left > 0;
+	useEffect(() => {
+		if (!waiting) field.current?.focus();
+	}, [waiting]);
 
 	async function handleSubmit(event: FormEvent) {
 		event.preventDefault();
+		if (waiting || checking) return;
 		setChecking(true);
 		setError(null);
 		try {
-			const ok = await window.myLocalCam.settings.verifyUnlockPassword(password);
+			const { ok, waitMs } = await window.myLocalCam.settings.verifyUnlockPassword(password);
 			if (ok) {
 				onUnlock();
 				return;
 			}
-			setError("Senha incorreta.");
+			// With a wait, the password may not even have been checked.
+			if (!waitMs) setError("Senha incorreta.");
+			setWaitEnd(performance.now() + waitMs);
+			setLeft(waitMs);
 			setPassword("");
 		} catch (error) {
 			setError(error instanceof Error ? error.message : String(error));
@@ -49,6 +74,8 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
 				<form onSubmit={handleSubmit} className="flex w-64 flex-col gap-2.5">
 					<input
 						autoFocus
+						ref={field}
+						disabled={waiting}
 						type="password"
 						value={password}
 						onChange={(event) => setPassword(event.target.value)}
@@ -57,12 +84,21 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
 					/>
 					<button
 						type="submit"
-						disabled={checking || !password}
+						disabled={checking || waiting || !password}
 						className="settings-primary w-full py-2.5"
 					>
 						{checking ? "Verificando…" : "Desbloquear"}
 					</button>
-					{error && <p className="text-center text-xs text-red-400">{error}</p>}
+					{error && (
+						<p role="alert" className="text-center text-xs text-red-400">
+							{error}
+						</p>
+					)}
+					{waiting && (
+						<p className="text-center text-xs text-zinc-400">
+							Muitas senhas erradas. Tente de novo em {formatWait(left)}.
+						</p>
+					)}
 				</form>
 			</div>
 		</div>

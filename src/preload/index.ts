@@ -64,6 +64,7 @@ const api: MyLocalCamApi = {
 
 	session: {
 		state: () => ipcRenderer.invoke("session:state"),
+		lock: () => ipcRenderer.invoke("session:lock"),
 		report: (players) => ipcRenderer.invoke("session:report", players),
 		monitors: () => ipcRenderer.invoke("session:monitors"),
 		metrics: () => ipcRenderer.invoke("session:metrics"),

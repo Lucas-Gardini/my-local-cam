@@ -1,4 +1,20 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
+// Run by Node, it opens both parts at the same time, each with its own profile and ports.
+const { spawn } = require("node:child_process");
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655] };
+if (!process.versions.electron) {
+	const runs = Object.keys(PARTS).map(
+		(part) =>
+			new Promise((resolve) => {
+				const child = spawn(require("electron"), [__filename, part], { stdio: "inherit" });
+				child.once("exit", (code) => resolve(code === 0));
+			}),
+	);
+	Promise.all(runs).then((passed) => process.exit(passed.every(Boolean) ? 0 : 1));
+	return;
+}
+const part = process.argv.at(-1);
+const [API_PORT, RTC_PORT] = PARTS[part];
 const { app, powerMonitor } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -6,7 +22,7 @@ const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
-const { AFTER_UNLOCK, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
+const { AFTER_UNLOCK, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
 app.setPath("sessionData", base);
@@ -24,7 +40,7 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 	const dest = path.join(base, file);
 	fs.writeFileSync(
 		dest,
-		fs.readFileSync(dest, "utf8").replaceAll("1984", "39184").replaceAll("8555", "39555"),
+		fs.readFileSync(dest, "utf8").replaceAll("1984", API_PORT).replaceAll("8555", RTC_PORT),
 	);
 }
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
@@ -154,6 +170,100 @@ async function checkLayoutName(run) {
 	assert.equal(await saved(), "Quintal", "Sair do campo grava");
 	await click(run, "Ao vivo");
 }
+async function checkSystemLock(run) {
+	const locked = () => run("myLocalCam.session.state().then(s=>s.locked)");
+	powerMonitor.emit("lock-screen");
+	assert.equal(await locked(), false, "A opção vem desligada");
+	await click(run, "Configurações");
+	await run('document.querySelector("[aria-label=\'Bloquear junto com o sistema\']").click()');
+	await wait(200);
+	powerMonitor.emit("lock-screen");
+	assert.equal(await locked(), true, "O app não bloqueou junto com o sistema");
+	await unlockByScreen(run, "test-only");
+}
+async function checkScreens(run) {
+	await checkUnsaved(run);
+	await checkRemovals(run);
+	await checkLayoutName(run);
+	await run("document.querySelector('[title=\"Editar layout\"]').click()");
+	await wait(120);
+	assert.equal(
+		await run("document.querySelector('[title=\"Editar layout\"]').getAttribute('aria-current')"),
+		"page",
+	);
+	assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
+	await run("document.querySelector('[aria-label=\"Voltar para as câmeras\"]').click()");
+	await wait(120);
+	await click(run, "Configurações");
+	assert.match(await run("document.body.innerText"), /Backup e restauração/);
+	const [exportStyle, passwordStyle] = await run(`
+		["Exportar sem senha", "Definir senha"].map(label => {
+			const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === label)
+			const css = getComputedStyle(button)
+			return [css.backgroundColor, css.color, css.fontSize, css.fontWeight, css.padding, css.borderRadius]
+		})
+	`);
+	assert.deepEqual(exportStyle, passwordStyle);
+}
+async function checkLock(run, win) {
+	camera = await startCamera();
+	await registerCamera(run, camera.url);
+	await seeVideo(run);
+	await run("document.querySelector('[title=Configurações]').click()");
+	await wait(250);
+	await run(`{
+		const select = document.querySelector("#idle-minutes")
+		if (select.disabled) throw Error("Tempo indisponível")
+		select.value = "1"
+		select.dispatchEvent(new Event("change", {bubbles:true}))
+	}`);
+	await wait(100);
+	assert.equal(await run("document.activeElement.placeholder"), "Crie uma senha");
+	assert.equal(await run("myLocalCam.settings.getPreferences().then(p=>p.idleMinutes)"), 0);
+	await run(`{
+		const form = document.activeElement.form
+		for(const input of form.querySelectorAll("input[type=password]")){
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"test-only")
+			input.dispatchEvent(new Event("input",{bubbles:true}))
+		}
+		form.requestSubmit()
+	}`);
+	await wait(400);
+	assert.equal(await run("myLocalCam.settings.getPreferences().then(p=>p.idleMinutes)"), 1);
+	assert.equal(
+		await run('myLocalCam.settings.setUnlockPassword(null,"wrong").then(()=>false,()=>true)'),
+		true,
+	);
+	powerMonitor.getSystemIdleTime = () => 90;
+	await wait(2300);
+	assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
+	assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
+	// A page that falls comes back by itself, and still locked.
+	const back = new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+	win.webContents.forcefullyCrashRenderer();
+	await back;
+	await wait(500);
+	assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
+	assert.equal(await run("Boolean(document.querySelector('input[type=password]'))"), true);
+	assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
+	powerMonitor.emit("resume");
+	await wait(500);
+	assert.equal(await run("myLocalCam.bridge.getStatus().then(()=>false,()=>true)"), true, "Voltar da suspensão não desbloqueia");
+	powerMonitor.getSystemIdleTime = () => 0;
+	await unlockByScreen(run, "test-only");
+	await seeVideo(run, AFTER_UNLOCK);
+	await lockByHand(run, "test-only");
+	await checkSystemLock(run);
+	await click(run, "Ao vivo");
+	await seeVideo(run, AFTER_UNLOCK);
+	await removeCamera(run);
+	for (let i = 0; i < 30; i++) {
+		if (await run("myLocalCam.bridge.getStatus().then(s=>s.state==='ready')")) break;
+		await wait(200);
+	}
+	assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
+	await run('myLocalCam.settings.setUnlockPassword(null,"test-only")');
+}
 app.once("before-quit", () => {
 	camera?.stop();
 	process.exitCode = result;
@@ -172,7 +282,7 @@ app.on("browser-window-created", (_, win) => {
 			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
 			assert.equal(
 				await run(`new Promise(resolve=>{
- const socket=new WebSocket("ws://127.0.0.1:39184/api/ws?src=smoke")
+ const socket=new WebSocket("ws://127.0.0.1:${API_PORT}/api/ws?src=smoke")
  socket.onopen=()=>{socket.close();resolve(true)}
  socket.onerror=()=>resolve(false)
  setTimeout(()=>resolve(false),3000)
@@ -194,92 +304,19 @@ app.on("browser-window-created", (_, win) => {
 					"page",
 				);
 			}
-			await checkUnsaved(run);
-			await checkRemovals(run);
-			await checkLayoutName(run);
-			camera = await startCamera();
-			await registerCamera(run, camera.url);
-			await seeVideo(run);
-			await run("document.querySelector('[title=\"Editar layout\"]').click()");
-			await wait(120);
-			assert.equal(
-				await run("document.querySelector('[title=\"Editar layout\"]').getAttribute('aria-current')"),
-				"page",
-			);
-			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
-			await run("document.querySelector('[aria-label=\"Voltar para as câmeras\"]').click()");
-			await wait(120);
-			await run("document.querySelector('[title=Configurações]').click()");
-			await wait(250);
-			assert.match(await run("document.body.innerText"), /Backup e restauração/);
-			const [exportStyle, passwordStyle] = await run(`
-				["Exportar sem senha", "Definir senha"].map(label => {
-					const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === label)
-					const css = getComputedStyle(button)
-					return [css.backgroundColor, css.color, css.fontSize, css.fontWeight, css.padding, css.borderRadius]
-				})
-			`);
-			assert.deepEqual(exportStyle, passwordStyle);
-			await run(`{
-				const select = document.querySelector("#idle-minutes")
-				if (select.disabled) throw Error("Tempo indisponível")
-				select.value = "1"
-				select.dispatchEvent(new Event("change", {bubbles:true}))
-			}`);
-			await wait(100);
-			assert.equal(await run("document.activeElement.placeholder"), "Crie uma senha");
-			assert.equal(await run("myLocalCam.settings.getPreferences().then(p=>p.idleMinutes)"), 0);
-			await run(`{
-				const form = document.activeElement.form
-				for(const input of form.querySelectorAll("input[type=password]")){
-					Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"test-only")
-					input.dispatchEvent(new Event("input",{bubbles:true}))
-				}
-				form.requestSubmit()
-			}`);
-			await wait(400);
-			assert.equal(await run("myLocalCam.settings.getPreferences().then(p=>p.idleMinutes)"), 1);
-			assert.equal(
-				await run('myLocalCam.settings.setUnlockPassword(null,"wrong").then(()=>false,()=>true)'),
-				true,
-			);
-			powerMonitor.getSystemIdleTime = () => 90;
-			await wait(2300);
-			assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
-			assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
-			// A page that falls comes back by itself, and still locked.
-			const back = new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
-			win.webContents.forcefullyCrashRenderer();
-			await back;
-			await wait(500);
-			assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
-			assert.equal(await run("Boolean(document.querySelector('input[type=password]'))"), true);
-			assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
-			powerMonitor.emit("resume");
-			await wait(500);
-			assert.equal(await run("myLocalCam.bridge.getStatus().then(()=>false,()=>true)"), true, "Voltar da suspensão não desbloqueia");
-			powerMonitor.getSystemIdleTime = () => 0;
-			await unlockByScreen(run, "test-only");
-			await seeVideo(run, AFTER_UNLOCK);
-			await removeCamera(run);
-			for (let i = 0; i < 30; i++) {
-				if (await run("myLocalCam.bridge.getStatus().then(s=>s.state==='ready')")) break;
-				await wait(200);
-			}
-			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
-			await run('myLocalCam.settings.setUnlockPassword(null,"test-only")');
-			console.log("SMOKE PASS · Electron / IPC / WebSocket / settings");
+			await (part === "telas" ? checkScreens : checkLock)(run, win);
+			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {
 			console.error(error);
 		} finally {
-			if (result) console.error("SMOKE FAILED");
+			if (result) console.error(`SMOKE FAILED · ${part}`);
 			win.close();
 		}
 	});
 });
 setTimeout(() => {
-	console.error("Smoke timeout");
+	console.error(`Smoke timeout · ${part}`);
 	app.quit();
 }, 70000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
