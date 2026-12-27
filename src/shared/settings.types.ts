@@ -25,6 +25,9 @@ export interface AppPreferences extends VisualPreferences {
 	gpuBusy: boolean;
 }
 
+/** GitHub answered, but not with a version. Anything else is a connection problem. */
+export const UPDATE_REFUSED = "O GitHub não aceitou a consulta agora. Tente de novo mais tarde.";
+
 export interface UpdateState {
 	/** Installed version. */
 	version: string;

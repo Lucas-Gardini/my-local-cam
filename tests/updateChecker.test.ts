@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createUpdateChecker, isNewer, readLatestVersion } from "../src/main/updates/updateChecker";
+import { UPDATE_REFUSED } from "../src/shared/settings.types";
+import { createUpdateChecker, fetchLatestVersion, isNewer } from "../src/main/updates/updateChecker";
 
 const HOUR = 3_600_000;
 
@@ -24,10 +25,38 @@ it("compara versões por número, não por texto", () => {
 	expect(isNewer("0.25.9", "0.26.0")).toBe(false);
 });
 
-it("lê só o número da versão e recusa qualquer outra resposta", () => {
-	expect(readLatestVersion({ tag_name: "v0.27.0", html_url: "https://exemplo.invalid" })).toBe("0.27.0");
-	for (const bad of [null, {}, { tag_name: "v1.0.0/../x" }, { tag_name: "nightly" }, { message: "limite" }])
-		expect(() => readLatestVersion(bad)).toThrow();
+describe("consulta ao GitHub", () => {
+	const answer = (status: number, location?: string) =>
+		vi.fn(async (_url: string, _options: RequestInit) => new Response(null, { status, headers: location ? { location } : {} }));
+	const page = "https://github.com/dono/app/releases";
+
+	it("lê a versão do redirecionamento, sem usar a API, que tem limite por IP", async () => {
+		const request = answer(302, `${page}/tag/v0.27.0`);
+		expect(await fetchLatestVersion("dono/app", request)).toBe("0.27.0");
+		const [url, options] = request.mock.calls[0];
+		expect(url).toBe(`${page}/latest`);
+		expect(options.redirect).toBe("manual");
+	});
+
+	it("recusa qualquer outro destino", async () => {
+		for (const bad of [
+			page,
+			`${page}/tag/nightly`,
+			`${page}/tag/v1.0.0/../x`,
+			"https://exemplo.invalid/dono/app/releases/tag/v1.0.0",
+			undefined,
+		])
+			await expect(fetchLatestVersion("dono/app", answer(302, bad))).rejects.toThrow();
+	});
+
+	it("separa a recusa do GitHub da falta de internet", async () => {
+		for (const status of [403, 429, 503])
+			await expect(fetchLatestVersion("dono/app", answer(status))).rejects.toThrow(UPDATE_REFUSED);
+		const offline = async () => {
+			throw new TypeError("fetch failed");
+		};
+		await expect(fetchLatestVersion("dono/app", offline)).rejects.toThrow("fetch failed");
+	});
 });
 
 describe("verificação automática", () => {

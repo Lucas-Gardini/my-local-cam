@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.27.2 — 2026-12-27
+
+- **Procurar atualização** não falha mais quando o seu IP passa do limite de consultas do GitHub, comum em internet com IP compartilhado.
+- Se o GitHub recusar a consulta, o app diz isso, em vez de mandar verificar a internet.
+
 ## 0.27.1 — 2026-12-27
 
 - Ícones atualizados para a versão atual da biblioteca.

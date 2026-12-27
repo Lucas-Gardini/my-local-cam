@@ -4,24 +4,15 @@ import type { UpdateState } from "@shared/settings.types";
 import { guarded } from "../ipc/guard";
 import { notify } from "../ipc/windowHandlers";
 import { applicationStore } from "../storage/applicationStore";
-import { createUpdateChecker, readLatestVersion } from "./updateChecker";
+import { createUpdateChecker, fetchLatestVersion } from "./updateChecker";
 
 const REPOSITORY = "Lucas-Gardini/my-local-cam";
-
-/** The only request the app makes to the internet. It carries nothing about the user or the cameras. */
-async function fetchLatest(): Promise<string> {
-	const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, {
-		headers: { Accept: "application/vnd.github+json", "User-Agent": "MyLocalCam" },
-		signal: AbortSignal.timeout(10_000),
-	});
-	if (!response.ok) throw new Error(`GitHub: ${response.status}`);
-	return readLatestVersion(await response.json());
-}
 
 const checker = createUpdateChecker({
 	version: app.getVersion(),
 	enabled: () => applicationStore.getSettings().updateCheck === true,
-	fetchLatest,
+	/** The only request the app makes to the internet. It carries nothing about the user or the cameras. */
+	fetchLatest: () => fetchLatestVersion(REPOSITORY),
 	changed: () => notify("updates"),
 });
 

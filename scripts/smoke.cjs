@@ -51,10 +51,10 @@ const { fetch: realFetch } = globalThis;
 let online = false;
 let queries = 0;
 globalThis.fetch = async (url, options) => {
-	if (!String(url).startsWith("https://api.github.com/")) return realFetch(url, options);
+	if (!String(url).startsWith("https://github.com/")) return realFetch(url, options);
 	queries++;
 	if (!online) throw new Error("sem internet");
-	return Response.json({ tag_name: "v999.0.0" });
+	return new Response(null, { status: 302, headers: { location: String(url).replace("/latest", "/tag/v999.0.0") } });
 };
 // The real idle time would lock the session midway when nobody is using the computer.
 powerMonitor.getSystemIdleTime = () => 0;

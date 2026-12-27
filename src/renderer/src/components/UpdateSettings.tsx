@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
+import { type AppPreferences, UPDATE_REFUSED, type UpdatePreferencesInput } from "@shared/settings.types";
 import { useUpdates } from "../stores/updateStore";
 import { Toggle } from "./Toggle";
 
@@ -21,8 +21,13 @@ export function UpdateSettings({
 			const state = await window.myLocalCam.updates.check();
 			setUpdates(state);
 			if (!state.latest) setMessage("Você já usa a última versão.");
-		} catch {
-			setMessage("Não foi possível consultar o GitHub. Verifique a internet e tente de novo.");
+		} catch (error) {
+			// Electron adds its own text around the message.
+			setMessage(
+				String(error).includes(UPDATE_REFUSED)
+					? UPDATE_REFUSED
+					: "Não foi possível consultar o GitHub. Verifique a internet e tente de novo.",
+			);
 		} finally {
 			setChecking(false);
 		}

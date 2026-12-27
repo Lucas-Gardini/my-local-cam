@@ -1,3 +1,5 @@
+import { UPDATE_REFUSED } from "@shared/settings.types";
+
 const HOUR = 3_600_000;
 const INTERVAL = 24 * HOUR;
 const AFTER_FAILURE = HOUR;
@@ -10,12 +12,24 @@ export function isNewer(candidate: string, current: string): boolean {
 	return false;
 }
 
-/** Only the number is used: links are built by the app, never taken from the answer. */
-export function readLatestVersion(release: unknown): string {
-	const tag = (release as { tag_name?: unknown } | null)?.tag_name;
-	const version = typeof tag === "string" && /^v?(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(tag)?.[1];
-	if (!version) throw new Error("Resposta inesperada.");
-	return version;
+/**
+ * The page of the latest release redirects to its tag. The API would answer the same, but it allows
+ * only 60 requests an hour per IP, shared with everyone behind it.
+ * Only the number is used: links are built by the app, never taken from the answer.
+ */
+export async function fetchLatestVersion(
+	repository: string,
+	request: (url: string, options: RequestInit) => Promise<Response> = fetch,
+): Promise<string> {
+	const releases = `https://github.com/${repository}/releases`;
+	const { headers } = await request(`${releases}/latest`, {
+		redirect: "manual",
+		headers: { "User-Agent": "MyLocalCam" },
+		signal: AbortSignal.timeout(10_000),
+	});
+	const [base, tag] = (headers.get("location") ?? "").split("/tag/v");
+	if (base !== releases || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(tag ?? "")) throw new Error(UPDATE_REFUSED);
+	return tag;
 }
 
 interface Dependencies {
