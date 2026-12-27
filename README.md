@@ -9,7 +9,7 @@
   <a href="https://github.com/Lucas-Gardini/my-local-cam/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lucas-Gardini/my-local-cam/release.yml" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2011%20%7C%20Linux-0078D6" alt="Platform: Windows 11 | Linux">
-  <img src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" alt="Electron">
+  <img src="https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white" alt="Electron">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/telemetry-none-success" alt="No telemetry">
 </p>
@@ -241,6 +241,14 @@ Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm 
 `npm run dist` gera `dist/MyLocalCam-Setup-<versão>.exe` via NSIS, incluindo `go2rtc.exe` como recurso extra. O aplicativo não cria ícone na bandeja e encerra completamente (incluindo o `go2rtc.exe`) ao fechar a janela. O registro de inicialização com o Windows é opt-in pela tela de Configurações (desligado por padrão).
 
 O binário `resources/go2rtc/go2rtc.exe` já está incluído no repositório (baixado da release oficial `AlexxIT/go2rtc`, checksum verificado). Para atualizá-lo, baixe `go2rtc_win64.zip` da [página de releases](https://github.com/AlexxIT/go2rtc/releases) e substitua o executável.
+
+### Manter o Electron em dia
+
+O Electron leva um navegador inteiro para dentro do instalador, e o `npm audit --omit=dev` não o confere. Cada versão principal recebe correções por cerca de 6 meses; as datas estão no [calendário do Electron](https://releases.electronjs.org/schedule). A 45, usada hoje, tem suporte até abril de 2027.
+
+- **Correções da mesma versão:** `npm update electron`, de preferência todo mês.
+- **Versão principal nova:** antes do fim do suporte, leia as [mudanças incompatíveis](https://www.electronjs.org/docs/latest/breaking-changes) e atualize também `electron-vite` e `electron-builder`, se preciso. A 46 remove os métodos síncronos do `safeStorage` que o app usa em `encryptionService.ts` e `vault.ts`.
+- **Antes de publicar:** rode a [validação local](#validação-local), confira vídeo por WebRTC, MSE e H.265, a câmera flutuante com os atalhos, e abra um perfil salvo pela versão anterior.
 
 ## Histórico de versões
 

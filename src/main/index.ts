@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { isTrusted, isLocked, lock, unlock } from "./ipc/guard";
 import { stopCameraOperations } from "./cameras/devices";
 import { notify } from "./ipc/windowHandlers";
@@ -17,6 +18,7 @@ import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 import { prepareVault } from "./storage/vault";
 import { syncAutostart } from "./settings/settingsService";
+import { x11Relaunch } from "./x11Relaunch";
 
 let mainWindow: BrowserWindow | null = null;
 let floating: FloatingCamera | null = null;
@@ -137,6 +139,12 @@ async function shutdown(): Promise<void> {
 	await remote?.dispose();
 	await stopCameraOperations();
 	await go2rtcService.stop();
+}
+
+const again = x11Relaunch(process.env, [process.execPath, ...process.argv.slice(1)]);
+if (again) {
+	spawn(again.command, again.args, { env: again.env, detached: true, stdio: "inherit" }).unref();
+	process.exit(0);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

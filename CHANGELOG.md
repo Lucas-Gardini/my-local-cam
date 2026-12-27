@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.21.0 — 2026-12-26
+
+- Navegador embutido atualizado: do Electron 33, sem correções de segurança desde abril de 2025, para o 45. Câmeras, layouts e senhas salvos continuam os mesmos.
+- O instalador do Windows fica maior, de 93 para cerca de 132 MB, e o app usa cerca de 30 MB a mais de memória.
+
 ## 0.20.1 — 2026-12-26
 
 - Editor de layout: dá para apagar o nome e digitar outro. Ele é salvo com `Enter` ou ao sair do campo, e volta ao anterior se ficar vazio.

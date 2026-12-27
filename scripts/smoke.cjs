@@ -26,6 +26,8 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 	);
 }
 let result = 1;
+// The real idle time would lock the session midway when nobody is using the computer.
+powerMonitor.getSystemIdleTime = () => 0;
 
 const page = (run) => run("document.querySelector('[aria-current=page]').title");
 const click = async (run, label) => {
