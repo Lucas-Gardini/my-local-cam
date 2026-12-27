@@ -15,7 +15,7 @@
 </p>
 
 **Visualizador local de câmeras para Windows 11 e Linux.** Sem gravação, sem nuvem, sem conta, sem telemetria.
-Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local.
+Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A única consulta à internet é a de versão nova, e dá para desligar.
 
 <img src="docs/images/ao-vivo.png" alt="Quatro câmeras de demonstração em grade, só com o nome de cada uma" width="900">
 
@@ -193,8 +193,11 @@ Com uma senha definida, o app pode bloquear de três formas. Todas encerram a re
 
 Depois de três senhas erradas, é preciso esperar para tentar de novo: 5 segundos no começo, até 5 minutos.
 
+**Versão nova:** ao abrir e uma vez por dia, o app consulta o GitHub e avisa se houver uma versão mais recente, com link para baixar. Na primeira abertura, ele pergunta se você quer manter ou desativar. Em **Configurações → Atualização**, dá para mudar a escolha ou clicar em **Procurar atualização**.
+
 ## Segurança
 
+- A consulta de versão nova é a única conexão do app com a internet. Ela pede ao GitHub o número da última versão e não envia nada sobre você, o computador ou as câmeras. Como em qualquer site, o GitHub vê o seu endereço IP. Ela só acontece depois da sua resposta na primeira abertura e para quando desligada.
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
 - O acesso por outros aparelhos vem desligado. Quando ligado, um servidor separado (porta 8377) entrega só uma página, os nomes das câmeras liberadas e o vídeo delas. Ele recusa conexões vindas da internet e nunca envia endereços ou senhas das câmeras. Na rede de casa, a transmissão usa HTTP, sem criptografia: quem controlar a rede pode interceptá-la. Pela VPN, ela vai criptografada.
 - Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.

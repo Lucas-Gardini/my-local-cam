@@ -28,6 +28,9 @@ export interface WindowBounds {
 export interface StoredSettings extends VisualPreferences {
 	idleMinutes?: number;
 	lockWithSystem?: boolean;
+	/** Absent until the user answers the question. */
+	updateCheck?: boolean;
+	dismissedUpdate?: string;
 	failedUnlocks?: FailedAttempts;
 	autostart: boolean;
 	defaultQuality: "high" | "low";

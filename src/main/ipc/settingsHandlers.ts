@@ -22,6 +22,7 @@ import {
 	updatePreferences,
 	unlockAttempts,
 } from "../settings/settingsService";
+import { checkForUpdates } from "../updates";
 import { applicationStore } from "../storage/applicationStore";
 import { ensureDefaultLayout } from "./layoutHandlers";
 import { syncBridge } from "./bridgeHandlers";
@@ -121,6 +122,7 @@ export function registerSettingsHandlers(): void {
 		const input = updatePreferencesInputSchema.parse(rawInput);
 		const updated = updatePreferences(input);
 		notify("preferences");
+		if (input.updateCheck) checkForUpdates();
 		return updated;
 	});
 

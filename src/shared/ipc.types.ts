@@ -11,7 +11,7 @@ import type {
 import type { FloatingPreferences, FloatingState } from "./floating.types";
 import type { RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
-import type { AppPreferences, UnlockResult, UpdatePreferencesInput } from "./settings.types";
+import type { AppPreferences, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
 
 export type BridgeState = "stopped" | "starting" | "ready" | "error";
 
@@ -116,6 +116,15 @@ export interface MyLocalCamApi {
 		revoke(deviceId: string): Promise<void>;
 	};
 
+	updates: {
+		state(): Promise<UpdateState>;
+		/** Rejects when GitHub does not answer. */
+		check(): Promise<UpdateState>;
+		dismiss(): Promise<void>;
+		/** Opens the page of the new version in the browser. */
+		open(): Promise<void>;
+	};
+
 	session: {
 		state(): Promise<SessionState>;
 		/** Does nothing without an unlock password. */
@@ -187,6 +196,11 @@ export const IPC_CHANNELS = {
 	remoteUpdate: "remote:update",
 	remotePair: "remote:pair",
 	remoteRevoke: "remote:revoke",
+
+	updatesState: "updates:state",
+	updatesCheck: "updates:check",
+	updatesDismiss: "updates:dismiss",
+	updatesOpen: "updates:open",
 
 	windowMinimize: "window:minimize",
 	windowToggleMaximize: "window:toggleMaximize",

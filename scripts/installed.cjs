@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { WebSocket } = require("ws");
 const { answers, freePort, startCamera } = require("./camera.cjs");
-const { AFTER_UNLOCK, definePassword, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
+const { AFTER_UNLOCK, answerUpdates, definePassword, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 
 const PORT = 1984;
 const PASSWORD = "somente-teste";
@@ -93,6 +93,9 @@ async function main() {
 	let app;
 	try {
 		app = await open(command, profile);
+		await answerUpdates(app.run, "Desativar");
+		const { version } = require("../package.json");
+		assert.equal(await app.run("myLocalCam.updates.state().then(s => s.version)"), version, "O app mostra outra versão");
 		await registerCamera(app.run, camera.url);
 		await seeVideo(app.run);
 		console.log("câmera cadastrada mostra vídeo");

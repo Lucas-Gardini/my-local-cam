@@ -7,6 +7,8 @@ import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
 import { LockScreen } from "./components/LockScreen";
 import { TopBar } from "./components/TopBar";
+import { UpdateNotice } from "./components/UpdateNotice";
+import { UpdateQuestion } from "./components/UpdateQuestion";
 import { useUndo } from "./components/UndoNotice";
 import { applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
 import type { SessionState } from "@shared/ipc.types";
@@ -229,6 +231,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 					onLock={canLock ? lockNow : undefined}
 				/>
 
+				{!auxiliary && page !== "settings" && <UpdateNotice />}
 				{!auxiliary && weakStorage && <StorageNotice />}
 				{!auxiliary && page !== "settings" && (
 					<FloatingNotice onOpenSettings={() => void navigate("settings")} />
@@ -276,6 +279,9 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 					{page === "settings" && <SettingsPage settingsState={settingsState} />}
 				</main>
 			</div>
+			{!auxiliary && settingsState.preferences && !settingsState.preferences.updateCheckAnswered && (
+				<UpdateQuestion onAnswer={(updateCheck) => settingsState.updatePreferences({ updateCheck })} />
+			)}
 			{discard.element}
 			{undo.element}
 		</div>

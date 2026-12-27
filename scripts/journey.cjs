@@ -31,6 +31,9 @@ async function fill(run, selector, value) {
 	await wait(100);
 }
 
+/** The question of the first opening. */
+const answerUpdates = (run, label) => click(run, label);
+
 async function registerCamera(run, url) {
 	await click(run, "Câmeras");
 	await fill(run, "#camera-name", NAME);
@@ -123,4 +126,4 @@ async function removeCamera(run) {
 /** Less than the 15 s a player waits after a failed attempt: unlocking must not cost one. */
 const AFTER_UNLOCK = 13_000;
 
-module.exports = { AFTER_UNLOCK, lockByHand, registerCamera, seeVideo, definePassword, unlockByScreen, removeCamera };
+module.exports = { AFTER_UNLOCK, answerUpdates, lockByHand, registerCamera, seeVideo, definePassword, unlockByScreen, removeCamera };

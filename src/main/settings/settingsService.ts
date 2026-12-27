@@ -19,6 +19,8 @@ function toPreferences(): AppPreferences {
 		idleMinutes: settings.idleMinutes ?? 0,
 		lockWithSystem: settings.lockWithSystem ?? false,
 		systemLockReadable,
+		updateCheck: settings.updateCheck ?? true,
+		updateCheckAnswered: settings.updateCheck !== undefined,
 		defaultQuality: settings.defaultQuality,
 		hasUnlockPassword: settings.unlockPasswordHash !== null,
 		gpuReadable: gpuMonitor.readable(),

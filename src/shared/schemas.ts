@@ -26,6 +26,7 @@ const visualPreferences = z.object({
 export const updatePreferencesInputSchema = visualPreferences.extend({
 	idleMinutes: z.number().int().min(0).max(1440).optional(),
 	lockWithSystem: z.boolean().optional(),
+	updateCheck: z.boolean().optional(),
 	autostart: z.boolean().optional(),
 	defaultQuality: cameraQualitySchema.optional(),
 });

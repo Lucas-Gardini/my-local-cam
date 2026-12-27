@@ -2,6 +2,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { DataSettings } from "../components/DataSettings";
 import { FloatingSettings } from "../components/FloatingSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
+import { UpdateSettings } from "../components/UpdateSettings";
 import { Toggle } from "../components/Toggle";
 import { useUnsaved } from "../lib/unsaved";
 import type { useSettings } from "../stores/settingsStore";
@@ -119,6 +120,8 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 					/>
 				</div>
 			</section>
+
+			<UpdateSettings preferences={preferences} update={updatePreferences} />
 
 			<DataSettings preferences={preferences} update={updatePreferences} />
 

@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.26.0 — 2026-12-27
+
+- **Aviso de versão nova:** ao abrir e uma vez por dia, o app pergunta ao GitHub qual é a última versão e mostra um aviso com link se houver uma nova. Nada é baixado sozinho, e nada sobre você ou as câmeras é enviado.
+- Na primeira abertura, o app pergunta se você quer manter ou desativar o aviso. Antes da resposta, ele não acessa a internet.
+- Ajustes mostra a versão instalada, o botão **Procurar atualização** e a opção de desligar o aviso.
+
 ## 0.25.0 — 2026-12-27
 
 - **Bloquear agora:** com uma senha definida, o cadeado no topo ou `Ctrl+Shift+L` bloqueia o app na hora, em todas as janelas.

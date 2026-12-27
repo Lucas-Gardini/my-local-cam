@@ -12,6 +12,9 @@ export interface AppPreferences extends VisualPreferences {
 	idleMinutes?: number;
 	/** Locks together with Windows or Linux. */
 	lockWithSystem: boolean;
+	/** Asks GitHub for the latest version. On by default, but only after the user answers. */
+	updateCheck: boolean;
+	updateCheckAnswered: boolean;
 	/** Whether this system can tell when its screen is locked. */
 	systemLockReadable: boolean;
 	autostart: boolean;
@@ -20,6 +23,15 @@ export interface AppPreferences extends VisualPreferences {
 	/** Whether this system can tell how much other programs use the GPU. */
 	gpuReadable: boolean;
 	gpuBusy: boolean;
+}
+
+export interface UpdateState {
+	/** Installed version. */
+	version: string;
+	/** Newer version found, or null. */
+	latest: string | null;
+	/** The user already closed the notice of this version. */
+	dismissed: boolean;
 }
 
 export interface UnlockResult {
@@ -31,6 +43,7 @@ export interface UnlockResult {
 export interface UpdatePreferencesInput extends VisualPreferences {
 	idleMinutes?: number;
 	lockWithSystem?: boolean;
+	updateCheck?: boolean;
 	autostart?: boolean;
 	defaultQuality?: CameraQuality;
 }

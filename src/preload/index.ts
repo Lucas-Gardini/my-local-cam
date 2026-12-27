@@ -62,6 +62,13 @@ const api: MyLocalCamApi = {
 		revoke: (deviceId) => ipcRenderer.invoke(IPC_CHANNELS.remoteRevoke, deviceId),
 	},
 
+	updates: {
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.updatesState),
+		check: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),
+		dismiss: () => ipcRenderer.invoke(IPC_CHANNELS.updatesDismiss),
+		open: () => ipcRenderer.invoke(IPC_CHANNELS.updatesOpen),
+	},
+
 	session: {
 		state: () => ipcRenderer.invoke("session:state"),
 		lock: () => ipcRenderer.invoke("session:lock"),

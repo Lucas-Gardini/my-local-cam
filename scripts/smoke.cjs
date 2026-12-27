@@ -22,7 +22,7 @@ const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
-const { AFTER_UNLOCK, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
+const { AFTER_UNLOCK, answerUpdates, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
 app.setPath("sessionData", base);
@@ -46,6 +46,16 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 let result = 1;
 let camera;
+// The tests never reach GitHub: the answer comes from here.
+const { fetch: realFetch } = globalThis;
+let online = false;
+let queries = 0;
+globalThis.fetch = async (url, options) => {
+	if (!String(url).startsWith("https://api.github.com/")) return realFetch(url, options);
+	queries++;
+	if (!online) throw new Error("sem internet");
+	return Response.json({ tag_name: "v999.0.0" });
+};
 // The real idle time would lock the session midway when nobody is using the computer.
 powerMonitor.getSystemIdleTime = () => 0;
 
@@ -181,7 +191,25 @@ async function checkSystemLock(run) {
 	assert.equal(await locked(), true, "O app não bloqueou junto com o sistema");
 	await unlockByScreen(run, "test-only");
 }
+async function checkUpdates(run) {
+	const text = () => run("document.body.innerText");
+	await click(run, "Configurações");
+	await click(run, "Procurar atualização");
+	assert.match(await text(), /Não foi possível consultar o GitHub/);
+	online = true;
+	await click(run, "Procurar atualização");
+	assert.match(await text(), /A 999\.0\.0 está disponível/);
+	await click(run, "Ao vivo");
+	assert.match(await text(), /MyLocalCam 999\.0\.0 disponível/);
+	await click(run, "Agora não");
+	assert.doesNotMatch(await text(), /999/);
+	await click(run, "Câmeras");
+	await click(run, "Configurações");
+	await click(run, "Ao vivo");
+	assert.doesNotMatch(await text(), /999/, "O aviso dispensado voltou");
+}
 async function checkScreens(run) {
+	await checkUpdates(run);
 	await checkUnsaved(run);
 	await checkRemovals(run);
 	await checkLayoutName(run);
@@ -289,6 +317,10 @@ app.on("browser-window-created", (_, win) => {
  })`),
 				true,
 			);
+			assert.equal(queries, 0, "O app consultou a internet antes da resposta");
+			await answerUpdates(run, part === "telas" ? "Manter ativado" : "Desativar");
+			assert.equal(await run('Boolean(document.querySelector("dialog[open]"))'), false);
+			assert.equal(queries, part === "telas" ? 1 : 0);
 			for (const selector of ["[title=Câmeras]", "[title=Configurações]"]) {
 				await run(`document.querySelector(${JSON.stringify(selector)}).click()`);
 				await wait(120);
