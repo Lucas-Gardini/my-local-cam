@@ -24,5 +24,14 @@ export function useCameras() {
 		setCameras((current) => current.map((camera) => (camera.id === id ? updated : camera)));
 	}, []);
 
-	return { cameras, loading, refresh, setFitMode };
+	const activate = useCallback(
+		async (id: string) => {
+			const result = await window.myLocalCam.cameras.setEnabled(id, true);
+			if (result.state === "rejected") throw new Error(result.message);
+			await refresh();
+		},
+		[refresh],
+	);
+
+	return { cameras, loading, refresh, setFitMode, activate };
 }

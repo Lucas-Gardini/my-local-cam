@@ -335,10 +335,26 @@ async function checkScreens(run) {
 	assert.deepEqual(exportStyle, passwordStyle);
 	await checkDvr(run);
 }
+/** Paused in Cameras, brought back from the grid. */
+async function checkPause(run) {
+	await click(run, "Câmeras");
+	await run('document.querySelector("aside li button").click()');
+	await until(run, `Boolean([...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Pausar"))`, "Sem o botão Pausar");
+	await click(run, "Pausar");
+	await until(run, 'document.querySelector("aside li button").innerText.toUpperCase().includes("PAUSADA")', "A lista não mostra a pausa");
+	await click(run, "Ao vivo");
+	await until(run, 'Boolean(document.querySelector("[aria-label$=pausada]"))', "O layout não mostra a pausa");
+	assert.equal(await run('Boolean(document.querySelector("video, .camera-card"))'), false, "A câmera pausada tem vídeo aberto");
+	const streams = await (await realFetch(`http://127.0.0.1:${API_PORT}/api/streams`)).json();
+	assert.deepEqual(Object.keys(streams), [], "A câmera pausada continua no go2rtc");
+	await click(run, "Ativar");
+	await seeVideo(run);
+}
 async function checkLock(run, win) {
 	camera = await startCamera();
 	await registerCamera(run, camera.url);
 	await seeVideo(run);
+	await checkPause(run);
 	await run("document.querySelector('[title=Configurações]').click()");
 	await wait(250);
 	await run(`{

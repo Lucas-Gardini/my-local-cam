@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.28.0 — 2026-12-27
+
+- **Pausar uma câmera:** em Câmeras, **Pausar** fecha a conexão em todas as telas, na câmera flutuante e nos outros aparelhos, sem apagar o cadastro. No layout ela aparece como **Pausada**, com um botão para ativar.
+
 ## 0.27.2 — 2026-12-27
 
 - **Procurar atualização** não falha mais quando o seu IP passa do limite de consultas do GitHub, comum em internet com IP compartilhado.

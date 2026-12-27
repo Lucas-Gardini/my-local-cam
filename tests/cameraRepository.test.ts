@@ -12,6 +12,8 @@ import {
 	invalidateCameraSources,
 	getEditableFields,
 	reconnectCamera,
+	listResolvedCameras,
+	setCameraEnabled,
 } from "../src/main/cameras/cameraRepository";
 import { registerCameraHandlers } from "../src/main/ipc/cameraHandlers";
 import { stopCameraOperations } from "../src/main/cameras/devices";
@@ -305,4 +307,19 @@ it("testa um canal só em SD e avisa quando a senha é recusada", async () => {
 	expect(probe).toHaveBeenCalledTimes(1);
 	probe.mockResolvedValue({ ok: false, reason: "authentication" });
 	expect((await testCameraInput(dvr(0), undefined, true)).status).toBe("authentication-error");
+});
+it("pausar tira a câmera do serviço de vídeo e ativar traz de volta com a mesma senha", async () => {
+	const { id } = await createCamera(input);
+	const other = await createCamera({ ...input, name: "Sala" });
+	const before = toViewModel(cameras[0]);
+	setCameraEnabled(id, false);
+	expect(listResolvedCameras().map((camera) => camera.id)).toEqual([other.id]);
+	expect(toViewModel(cameras[0])).toMatchObject({ id, enabled: false });
+	expect(getEditableFields(id).enabled).toBe(false);
+	setCameraEnabled(id, true);
+	expect(listResolvedCameras()).toHaveLength(2);
+	expect(cameras[0].password).toBe("key");
+	// The old address must not open again.
+	expect(toViewModel(cameras[0]).lowStreamName).not.toBe(before.lowStreamName);
+	expect(() => setCameraEnabled("outra", false)).toThrow();
 });

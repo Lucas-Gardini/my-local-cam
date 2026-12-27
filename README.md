@@ -149,7 +149,9 @@ Clique em **Adicionar DVR**, escolha XMEye ou ONVIF e informe o IP, o usuário e
 
 Se o DVR recusar a senha, a busca para no primeiro canal, para ele não bloquear o usuário. Ao trocar a senha de um canal, os outros canais do mesmo aparelho que usavam a senha antiga também são atualizados.
 
-### Verificar e remover
+### Pausar, verificar e remover
+
+**Pausar** serve para uma câmera em manutenção ou que deva ficar fechada por um tempo. Ela continua no cadastro e nos layouts, mas nada se conecta a ela até você clicar em **Ativar**.
 
 **Verificar agora** testa uma vez todas as câmeras cadastradas e mostra quais respondem, mesmo fora do layout. Ao remover uma câmera, **Desfazer** fica disponível por 10 segundos.
 

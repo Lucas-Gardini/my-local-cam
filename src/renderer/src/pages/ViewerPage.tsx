@@ -19,6 +19,7 @@ interface ViewerPageProps {
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	onActivate: (cameraId: string) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onEdit?: (cameraId: string) => void;
 	/** What to offer while the layout is empty. Absent in the extra windows. */
@@ -35,6 +36,7 @@ export function ViewerPage({
 	adaptive = false,
 	onExpandedChange,
 	onFitModeChange,
+	onActivate,
 	onStatusChange,
 	onEdit,
 	empty,
@@ -45,7 +47,7 @@ export function ViewerPage({
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
 			if (event.key === "Escape") setExpandedId(null);
-			const registered = new Set(cameras.map((camera) => camera.id));
+			const registered = new Set(cameras.filter((camera) => camera.enabled).map((camera) => camera.id));
 			const action = viewerAction(event, {
 				cameras: sortTilesByReadingOrder(layout.tiles)
 					.map((tile) => tile.cameraId)
@@ -69,7 +71,7 @@ export function ViewerPage({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another layout goes back to its grid
 	useEffect(() => setExpandedId(null), [layout.id]);
 
-	const expandedIndex = cameras.findIndex((camera) => camera.id === expandedId);
+	const expandedIndex = cameras.findIndex((camera) => camera.id === expandedId && camera.enabled);
 	const expandedCamera = expandedIndex >= 0 ? cameras[expandedIndex] : null;
 
 	useEffect(() => {
@@ -94,6 +96,7 @@ export function ViewerPage({
 					setExpandedId(id);
 				}}
 				onFitModeChange={onFitModeChange}
+				onActivate={onActivate}
 				onTilesChange={() => {}}
 				onStatusChange={onStatusChange}
 				onEdit={onEdit}

@@ -35,6 +35,7 @@ interface LayoutEditorPageProps {
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	onActivate: (cameraId: string) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onDone: () => void;
 }
@@ -97,6 +98,7 @@ export function LayoutEditorPage({
 	baseUrl,
 	defaultQuality,
 	onFitModeChange,
+	onActivate,
 	onStatusChange,
 	onDone,
 }: LayoutEditorPageProps) {
@@ -176,6 +178,7 @@ export function LayoutEditorPage({
 					defaultQuality={defaultQuality}
 					onExpand={() => {}}
 					onFitModeChange={onFitModeChange}
+					onActivate={onActivate}
 					onTilesChange={handleTilesChange}
 					onStatusChange={onStatusChange}
 				/>

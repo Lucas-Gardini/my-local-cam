@@ -386,6 +386,16 @@ export function setCameraFitMode(id: string, fitMode: CameraFitMode): Camera {
 	return updated;
 }
 
+/** Paused, a camera keeps its registration and its places, but nothing connects to it. */
+export function setCameraEnabled(id: string, enabled: boolean): void {
+	const camera = findCamera(id);
+	if (camera.enabled === enabled) return;
+	const updated = { ...camera, enabled, updatedAt: nowIso() };
+	applicationStore.setCameras(listCameras().map((other) => (other.id === id ? updated : other)));
+	invalidateController(id);
+	expireStreams(id);
+}
+
 export function removeCamera(id: string) {
 	findCamera(id);
 	removals.removeCamera(id);

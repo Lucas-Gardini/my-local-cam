@@ -39,6 +39,10 @@ it("usa a verificação só sem vídeo aberto", () => {
 	expect(cameraSignal(state("offline"), ok)).toBe("offline");
 	expect(cameraSignal(state("online"), failed)).toBe("online");
 });
+it("câmera pausada não é falha nem entra na conta", () => {
+	expect(cameraSignal(undefined, { ok: false, message: "indisponível" }, false)).toBe("paused");
+	expect(countSignals(["online", "paused", "offline"])).toEqual({ online: 1, unverified: 0, total: 2 });
+});
 it("conta pela mesma regra", () => {
 	const signals = ["online", "unverified", "offline", "online"] as const;
 	expect(countSignals([...signals])).toEqual({ online: 2, unverified: 1, total: 4 });

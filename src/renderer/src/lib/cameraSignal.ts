@@ -1,7 +1,7 @@
 import type { PlayerState } from "./player";
 
 /** What the camera list, the sidebar and the editor show. */
-export type CameraSignal = "online" | "offline" | "connecting" | "unverified";
+export type CameraSignal = "online" | "offline" | "connecting" | "unverified" | "paused";
 export interface CheckResult {
 	ok: boolean;
 	message: string;
@@ -12,10 +12,12 @@ export const signalLabels: Record<CameraSignal, string> = {
 	offline: "Sem sinal",
 	connecting: "Conectando",
 	unverified: "Não verificada",
+	paused: "Pausada",
 };
 
 /** An open video knows better than a check. Without either, nothing can be said about the camera. */
-export function cameraSignal(state?: PlayerState, check?: CheckResult): CameraSignal {
+export function cameraSignal(state?: PlayerState, check?: CheckResult, enabled = true): CameraSignal {
+	if (!enabled) return "paused";
 	if (state && state.status !== "idle") {
 		if (state.status === "online") return "online";
 		return state.status === "offline" || state.status === "stalled" ? "offline" : "connecting";
@@ -26,7 +28,7 @@ export function cameraSignal(state?: PlayerState, check?: CheckResult): CameraSi
 
 export function countSignals(signals: CameraSignal[]) {
 	const count = (signal: CameraSignal) => signals.filter((value) => value === signal).length;
-	return { online: count("online"), unverified: count("unverified"), total: signals.length };
+	return { online: count("online"), unverified: count("unverified"), total: signals.length - count("paused") };
 }
 export type SignalCount = ReturnType<typeof countSignals>;
 

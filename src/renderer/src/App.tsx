@@ -181,7 +181,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const signals: Record<string, CameraSignal> = Object.fromEntries(
 		camerasState.cameras.map((camera) => [
 			camera.id,
-			cameraSignal(cameraStatuses[camera.id], checks.resultOf(camera)),
+			cameraSignal(cameraStatuses[camera.id], checks.resultOf(camera), camera.enabled),
 		]),
 	);
 	const count = countSignals(Object.values(signals));
@@ -271,6 +271,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							baseUrl={baseUrl}
 							defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
 							onFitModeChange={camerasState.setFitMode}
+							onActivate={camerasState.activate}
 							onStatusChange={handleStatusChange}
 							onEdit={auxiliary ? undefined : editCamera}
 							empty={
@@ -297,6 +298,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							baseUrl={baseUrl}
 							defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
 							onFitModeChange={camerasState.setFitMode}
+							onActivate={camerasState.activate}
 							onStatusChange={handleStatusChange}
 							onDone={() => void navigate("viewer")}
 						/>

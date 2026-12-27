@@ -9,6 +9,7 @@ const api: MyLocalCamApi = {
 		getEditable: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasGetEditable, id),
 		update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.camerasUpdate, id, input),
 		setFitMode: (id, fitMode) => ipcRenderer.invoke(IPC_CHANNELS.camerasSetFitMode, id, fitMode),
+		setEnabled: (id, enabled) => ipcRenderer.invoke(IPC_CHANNELS.camerasSetEnabled, id, enabled),
 		remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRemove, id),
 		restore: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRestore, id),
 		check: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasCheck, id),

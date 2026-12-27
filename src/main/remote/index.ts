@@ -10,6 +10,7 @@ import { applicationStore } from "../storage/applicationStore";
 import { createAccess } from "./access";
 import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
+import { chosenCameras } from "./shared";
 import { createRemoteServer, type RemoteServer } from "./server";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
@@ -95,8 +96,8 @@ export function registerRemoteAccess() {
 	guarded.handle(IPC_CHANNELS.remoteUpdate, async (_event, raw: unknown) => {
 		const input = updateRemoteInputSchema.parse(raw);
 		const current = read();
-		// Starts with the cameras that exist now. The ones added later are shared only if chosen.
-		const cameraIds = input.cameraIds ?? current.cameraIds ?? enabledCameras().map((camera) => camera.id);
+		// Cameras added later are shared only if chosen.
+		const cameraIds = chosenCameras(input.cameraIds, current.cameraIds, listCameras());
 		applicationStore.setRemote({ ...current, ...input, cameraIds });
 		if (!read().enabled) access.cancel();
 		server?.sweep();

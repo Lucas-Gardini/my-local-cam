@@ -2,6 +2,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
 	ChevronRight,
 	HardDrive,
+	Pause,
+	Play,
 	PlugZap,
 	Plus,
 	Radar,
@@ -271,6 +273,22 @@ export function CamerasPage({
 		return true;
 	}
 
+	async function changeEnabled(id: string, enabled: boolean) {
+		setSaving(true);
+		setFormError(null);
+		try {
+			if (!accept(await window.myLocalCam.cameras.setEnabled(id, enabled))) return;
+			// The form also carries this field, and saving it must not undo the pause.
+			setForm((current) => ({ ...current, enabled }));
+			setSavedForm((current) => ({ ...current, enabled }));
+			await refresh();
+		} catch {
+			setFormError(enabled ? "Não foi possível ativar a câmera." : "Não foi possível pausar a câmera.");
+		} finally {
+			setSaving(false);
+		}
+	}
+
 	async function changeCamera(id: string, action: "remove" | "reconnect") {
 		setSaving(true);
 		setFormError(null);
@@ -510,9 +528,25 @@ export function CamerasPage({
 									/>
 									{signalLabels[editingSignal]}
 								</span>
+								{editingCamera && (
+									<button
+										type="button"
+										disabled={saving || testing}
+										title={
+											editingCamera.enabled
+												? "Fecha a conexão em todas as telas, sem apagar o cadastro"
+												: undefined
+										}
+										onClick={() => void changeEnabled(editingId, !editingCamera.enabled)}
+										className="settings-secondary flex items-center gap-1.5"
+									>
+										{editingCamera.enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+										{editingCamera.enabled ? "Pausar" : "Ativar"}
+									</button>
+								)}
 								<button
 									type="button"
-									disabled={saving || testing}
+									disabled={saving || testing || !editingCamera?.enabled}
 									title="Reconectar"
 									onClick={() => void changeCamera(editingId, "reconnect")}
 									className="rounded-full border border-zinc-800 p-2 text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"

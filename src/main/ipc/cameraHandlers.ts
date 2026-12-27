@@ -20,6 +20,7 @@ import {
 	reconnectCamera,
 	removeCamera,
 	restoreCamera,
+	setCameraEnabled,
 	setCameraFitMode,
 	testCameraInput,
 	toViewModel,
@@ -94,6 +95,13 @@ export function registerCameraHandlers(): void {
 		const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
 		return toViewModel(setCameraFitMode(cameraId.parse(id), fitMode));
 	});
+	ipcMain.handle(IPC_CHANNELS.camerasSetEnabled, (_event, id: unknown, enabled: unknown) =>
+		mutate(async () => {
+			const key = cameraId.parse(id);
+			setCameraEnabled(key, z.boolean().parse(enabled));
+			return key;
+		}),
+	);
 	ipcMain.handle(IPC_CHANNELS.camerasRemove, (_event, id: unknown) =>
 		mutate(async () => {
 			const key = cameraId.parse(id);

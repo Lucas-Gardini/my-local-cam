@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import GridLayout, { type Layout, WidthProvider } from "react-grid-layout";
 import { chooseQuality, type PlayerState } from "../lib/player";
 import { CameraCard } from "./CameraCard";
+import { PausedCamera } from "./PausedCamera";
 
 const ResponsiveGridLayout = WidthProvider(GridLayout);
 const GRID_MARGIN: [number, number] = [6, 6];
@@ -19,6 +20,8 @@ interface LayoutGridProps {
 	expandedId?: string;
 	onExpand: (cameraId: string, manual?: CameraQuality) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	/** Brings a paused camera back. */
+	onActivate: (cameraId: string) => Promise<void>;
 	onTilesChange: (tiles: CameraLayoutTile[]) => void;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onEdit?: (cameraId: string) => void;
@@ -34,6 +37,7 @@ export function LayoutGrid({
 	expandedId,
 	onExpand,
 	onFitModeChange,
+	onActivate,
 	onTilesChange,
 	onStatusChange,
 	onEdit,
@@ -120,7 +124,9 @@ export function LayoutGrid({
 					const camera = camerasById.get(tile.cameraId);
 					return (
 						<div key={tile.id} className="overflow-hidden">
-							{camera && camera.id === expandedId ? null : camera ? (
+							{camera && !camera.enabled ? (
+								<PausedCamera name={camera.name} onActivate={() => onActivate(camera.id)} />
+							) : camera && camera.id === expandedId ? null : camera ? (
 								<CameraCard
 									key={camera.id}
 									channelIndex={channelIndexById.get(camera.id)}

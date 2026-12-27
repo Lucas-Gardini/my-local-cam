@@ -62,6 +62,8 @@ export interface MyLocalCamApi {
 		getEditable(id: string): Promise<CameraEditableFields>;
 		update(id: string, input: CameraInput): Promise<CameraMutation>;
 		setFitMode(id: string, fitMode: CameraFitMode): Promise<CameraViewModel>;
+		/** A paused camera opens no connection, anywhere. */
+		setEnabled(id: string, enabled: boolean): Promise<CameraMutation>;
 		remove(id: string): Promise<CameraMutation>;
 		/** Undoes a recent `remove`, with the password and the places in the layouts. */
 		restore(id: string): Promise<CameraMutation>;
@@ -163,6 +165,7 @@ export const IPC_CHANNELS = {
 	camerasGetEditable: "cameras:getEditable",
 	camerasUpdate: "cameras:update",
 	camerasSetFitMode: "cameras:setFitMode",
+	camerasSetEnabled: "cameras:setEnabled",
 	camerasRemove: "cameras:remove",
 	camerasRestore: "cameras:restore",
 	camerasCheck: "cameras:check",
