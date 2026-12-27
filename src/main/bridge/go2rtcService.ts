@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { app } from "electron";
-import type { ResolvedCamera } from "@shared/camera.types";
+import type { ResolvedCamera, TestPicture } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
 import { classifyFailure, type FailureReason } from "@shared/streamFailure";
 import {
@@ -30,6 +30,8 @@ export interface ProbeResult {
 	ok: boolean;
 	message: string;
 	reason?: FailureReason;
+	/** Only when asked for. */
+	picture?: TestPicture;
 }
 interface Producer {
 	url?: string;
@@ -49,6 +51,15 @@ function probeFailure(detail: string): ProbeResult {
 	const reason = classifyFailure(detail);
 	return { ok: false, reason, message: probeMessages[reason] };
 }
+
+/** From "video, recvonly, H265" to "H.265". */
+function codecOf(producer: Producer): string | null {
+	const video = producer.medias?.find((media) => media.startsWith("video"));
+	const codec = video?.split(", ")[2]?.split(/[ /]/)[0];
+	return codec?.replace(/^H(26\d)$/, "H.$1") ?? null;
+}
+/** Until the next complete frame. Cameras usually send one every 2 to 4 seconds. */
+const FRAME_TIMEOUT = 8000;
 
 const resourcesPath = () => (app.isPackaged ? process.resourcesPath : join(process.cwd(), "resources"));
 export function go2rtcBaseUrl(): string {
@@ -277,7 +288,7 @@ class Go2rtcService {
 		if (pending) throw new Error(PENDING);
 	}
 
-	probe(source: string): Promise<ProbeResult> {
+	probe(source: string, withPicture = false): Promise<ProbeResult> {
 		const generation = this.generation;
 		return this.enqueue(async () => {
 			if (generation !== this.generation || this.state !== "ready")
@@ -296,8 +307,11 @@ class Go2rtcService {
 				const detail = await response.text();
 				// Even a successful preload can return 500 (config file disabled).
 				const producer = (await this.streams())[name]?.producers?.[0];
-				if (producer?.id != null && producer.medias?.length)
-					return { ok: true, message: "Conexão estabelecida." };
+				if (producer?.id != null && producer.medias?.length) {
+					const connected = { ok: true, message: "Conexão estabelecida." };
+					if (!withPicture) return connected;
+					return { ...connected, picture: { codec: codecOf(producer), frame: await this.frame(name) } };
+				}
 				return probeFailure(detail);
 			} catch (error) {
 				return probeFailure(error instanceof Error ? error.name + " " + error.message : "");
@@ -312,6 +326,18 @@ class Go2rtcService {
 				}
 			}
 		});
+	}
+
+	/** One frame in MP4, as the camera sent it, from the connection already open. Only in memory. */
+	private async frame(name: string): Promise<Uint8Array | null> {
+		try {
+			const response = await this.request(`${go2rtcBaseUrl()}/api/frame.mp4?src=${name}`, "GET", FRAME_TIMEOUT);
+			if (!response.ok) return null;
+			const frame = new Uint8Array(await response.arrayBuffer());
+			return frame.length ? frame : null;
+		} catch {
+			return null;
+		}
 	}
 
 	stop(): Promise<void> {

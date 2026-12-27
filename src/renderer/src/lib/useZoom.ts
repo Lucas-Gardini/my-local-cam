@@ -1,4 +1,5 @@
 import type { CameraFitMode } from "@shared/camera.types";
+import { type Orientation, pictureSize } from "@shared/orientation";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { NO_ZOOM, pan, settle, type View, zoomAt } from "./zoom";
 
@@ -22,6 +23,7 @@ export function useZoom(
 	fit: CameraFitMode,
 	enabled: boolean,
 	resetKey: string,
+	{ rotation, mirrored }: Orientation,
 ) {
 	const [view, setView] = useState(NO_ZOOM);
 	const [dragging, setDragging] = useState(false);
@@ -32,18 +34,19 @@ export function useZoom(
 	const frame = useCallback(() => {
 		// clientWidth leaves the border out, like the picture itself.
 		const { clientWidth = 0, clientHeight = 0 } = area.current ?? {};
+		const picture = pictureSize({ rotation, mirrored }, video?.videoWidth ?? 0, video?.videoHeight ?? 0);
 		return {
 			width: clientWidth,
 			height: clientHeight,
-			videoWidth: video?.videoWidth ?? 0,
-			videoHeight: video?.videoHeight ?? 0,
+			videoWidth: picture.width,
+			videoHeight: picture.height,
 			fit,
 		};
-	}, [area, video, fit]);
+	}, [area, video, fit, rotation, mirrored]);
 	const reset = useCallback(() => setView(NO_ZOOM), []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the key exists to trigger the reset
-	useEffect(reset, [reset, resetKey, enabled]);
+	useEffect(reset, [reset, resetKey, enabled, rotation, mirrored]);
 
 	useEffect(() => {
 		const element = area.current;

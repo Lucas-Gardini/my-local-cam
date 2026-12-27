@@ -6,6 +6,16 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.29.0 — 2026-12-27
+
+- **A busca acha mais:** ela sai por todas as redes do computador, mesmo com VPN ou com cabo e Wi-Fi juntos, e encontra também câmeras e DVRs **XMEye**. A lista mostra nome, modelo e o que já está cadastrado. Um DVR XMEye abre direto o cadastro dos canais. Se nada responder, o app diz o que conferir.
+- **A câmera mudou de IP?** Quando ela ficar fora do ar, **Procurar na rede** acha o mesmo aparelho em outro endereço. O app mostra o antigo e o novo, e só troca depois da sua confirmação. Os outros canais do aparelho mudam juntos, e nome, layouts e preferências continuam iguais. Vale para câmeras que respondem à busca ONVIF.
+- **Testar conexão mostra a imagem** da câmera em SD e HD, com a resolução e o formato, e avisa quando as duas são a mesma transmissão. Dá para testar antes de escolher o nome.
+- **Girar e espelhar:** com a câmera ampliada, dois botões giram a imagem de 90 em 90 graus ou a espelham. Zoom, foto, câmera flutuante, acesso por outros aparelhos e PTZ seguem a escolha.
+- **Ordem das câmeras:** arraste na lista de Câmeras, ou use `Alt` com as setas. O número do canal, a câmera flutuante e o acesso por outros aparelhos seguem essa ordem. Com 9 câmeras ou mais, aparece uma busca.
+- **Painel:** em Ajustes, dá para abrir em tela cheia, escolher o layout ao abrir e manter a tela ligada enquanto Ao vivo estiver visível, com um horário para deixar apagar. Vem tudo desligado.
+- **Outros monitores:** escolha em quais abrir e, se quiser, reabra as janelas ao iniciar. Cada monitor lembra o seu layout, e um monitor religado recebe a janela de volta.
+
 ## 0.28.0 — 2026-12-27
 
 - **Pausar uma câmera:** em Câmeras, **Pausar** fecha a conexão em todas as telas, na câmera flutuante e nos outros aparelhos, sem apagar o cadastro. No layout ela aparece como **Pausada**, com um botão para ativar.

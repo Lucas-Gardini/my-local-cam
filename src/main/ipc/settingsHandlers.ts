@@ -3,6 +3,7 @@ import { dialog } from "electron";
 import { z } from "zod";
 import { guarded as ipcMain, assertUnlocked, isLocked, unlock } from "./guard";
 import { invalidateCameraSources } from "../cameras/cameraRepository";
+import { learnDevices } from "./cameraHandlers";
 import { notify } from "./windowHandlers";
 const passwordInput = z.string().max(4096).optional();
 import type { SettingsExportResult, SettingsImportResult } from "@shared/ipc.types";
@@ -153,7 +154,9 @@ export function registerSettingsHandlers(): void {
 			void syncBridge()
 				.catch(() => {})
 				.then(() => {
-					if (!isLocked()) notify("resume");
+					if (isLocked()) return;
+					notify("resume");
+					learnDevices();
 				});
 		}
 		return result;

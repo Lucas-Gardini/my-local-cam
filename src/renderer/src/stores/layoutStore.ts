@@ -9,12 +9,13 @@ export function useLayouts(auxiliary = false) {
 	const refresh = useCallback(async () => {
 		setLoading(true);
 		try {
-			const [list, current] = await Promise.all([
+			const [list, current, own] = await Promise.all([
 				window.myLocalCam.layouts.list(),
 				window.myLocalCam.layouts.getSelected(),
+				auxiliary ? window.myLocalCam.session.windowLayout() : null,
 			]);
 			setLayouts(list);
-			setSelected((prev) => (auxiliary && prev ? (list.find((l) => l.id === prev.id) ?? current) : current));
+			setSelected((prev) => list.find((l) => auxiliary && l.id === (prev?.id ?? own)) ?? current);
 		} finally {
 			setLoading(false);
 		}
@@ -25,8 +26,9 @@ export function useLayouts(auxiliary = false) {
 	}, [refresh]);
 
 	const selectLayout = useCallback(
-		async (id: string) => {
+		async (id: string, remember = true) => {
 			if (!auxiliary) await window.myLocalCam.layouts.select(id);
+			else if (remember) await window.myLocalCam.session.rememberLayout(id);
 			const chosen = layouts.find((layout) => layout.id === id);
 			if (chosen) setSelected(chosen);
 			else await refresh();

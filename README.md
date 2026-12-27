@@ -43,8 +43,9 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A ún
 ## Recursos
 
 - Várias câmeras na mesma tela, em layouts que você monta e salva.
-- Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras ONVIF na rede e cadastro de todos os canais de um DVR de uma vez.
+- Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras na rede e cadastro de todos os canais de um DVR de uma vez.
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
+- Modo painel para telas dedicadas, e janelas em outros monitores, cada uma com o seu layout.
 - Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
 - Aviso do sistema quando uma câmera cai, e na tela há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
@@ -74,9 +75,9 @@ Sem um cofre de senhas ativo (GNOME Keyring ou KWallet), o app avisa e continua 
 O computador precisa estar na mesma rede das câmeras. Tenha em mãos o usuário e a senha da câmera.
 
 1. Na tela **Ao vivo**, clique em **Buscar câmeras**.
-2. Escolha a sua na lista. Se ela não aparecer, digite o endereço indicado no manual ou no aplicativo do fabricante.
+2. Escolha a sua na lista. Se ela não aparecer, confira se o ONVIF está ativado nela ou digite o endereço indicado no manual ou no aplicativo do fabricante.
 3. Dê um nome, preencha usuário e senha e clique em **Testar conexão**.
-4. Se o teste passar, clique em **Adicionar câmera**. Com **Mostrar no layout atual** marcado, ela já aparece em **Ao vivo**.
+4. Se a imagem for a da câmera certa, clique em **Adicionar câmera**. Com **Mostrar no layout atual** marcado, ela já aparece em **Ao vivo**.
 5. Para mudar a posição ou o tamanho, use **Editar layout**.
 
 ## Interface
@@ -94,8 +95,17 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. Em **Ajustes → Fotos**, escolha uma pasta para salvar sem perguntar. **Fotografar todas**, no topo, salva uma imagem de cada câmera que está na tela. O som começa desligado e só uma câmera por janela pode tocar.
 - A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-` e `0` para voltar ao normal. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
+- Com a câmera ampliada, **Girar 90°** e **Espelhar** corrigem a imagem de câmeras instaladas no teto ou de lado. A posição fica salva por câmera e vale também para foto, câmera flutuante, outros aparelhos e PTZ.
 - O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
+
+### Painel e outros monitores
+
+Em **Ajustes → Painel e monitores**, para uma tela dedicada às câmeras:
+
+- **Abrir em tela cheia** e **Layout ao abrir** valem desde o início do app. Combine com **Iniciar com o sistema**. Com senha, o app abre bloqueado.
+- **Manter a tela ligada** age só enquanto **Ao vivo** estiver visível. Nesse tempo o sistema também não se bloqueia sozinho, mas o bloqueio do app por inatividade continua valendo, e aí a tela pode apagar. **Deixar apagar à noite** define um horário para a economia de energia.
+- Marque em quais monitores abrir. **Reabrir nos outros monitores** traz as janelas de volta ao iniciar, cada uma com o último layout escolhido nela. Um monitor desligado é ignorado até voltar.
 
 ### Câmera flutuante
 
@@ -139,13 +149,21 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 
 ### Cadastro individual, edição e teste
 
-Adicione ou edite uma câmera por vez no formulário da página Câmeras. Ao editar, a senha salva não aparece: deixe em branco para mantê-la. O botão **Testar conexão** valida o acesso antes de salvar. Em XMEye, ele testa baixa e alta qualidade separadamente e avisa se só uma das duas está disponível.
+Adicione ou edite uma câmera por vez no formulário da página Câmeras. Ao editar, a senha salva não aparece: deixe em branco para mantê-la. O botão **Testar conexão** valida o acesso antes de salvar e mostra uma imagem em SD e HD, com a resolução e o formato. A imagem não é gravada em disco. O teste avisa se só uma das qualidades está disponível ou se as duas são a mesma transmissão.
+
+Arraste as câmeras da lista para mudar a ordem, ou use `Alt` com as setas. O número do canal, a câmera flutuante e o acesso por outros aparelhos seguem essa ordem.
+
+### Busca na rede e troca de IP
+
+**Buscar câmeras** pergunta por aparelhos ONVIF e XMEye em todas as redes do computador, só quando você clica. Nenhuma senha é enviada. As câmeras já cadastradas aparecem marcadas, e um DVR XMEye abre direto o cadastro dos canais.
+
+Se o roteador der outro IP a uma câmera, ela fica fora do ar e aparece **Procurar na rede**. O app acha o aparelho pela identificação ONVIF dele, mostra o endereço antigo e o novo e só troca se você confirmar. A identificação pode ser copiada por outro aparelho, e a senha passa a ir para o endereço novo: confirme só se reconhecer a sua rede. Para o IP não mudar mais, reserve um para a câmera no roteador.
 
 Se a câmera usa RTSP e você não sabe as URLs, abra **Montar as URLs pela marca da câmera**, escolha Intelbras, Hikvision, Dahua, Amcrest, TP-Link Tapo ou Reolink e informe o IP e o canal. O caminho pode mudar com o modelo: teste a conexão e edite se precisar.
 
 ### DVR com vários canais
 
-Clique em **Adicionar DVR**, escolha XMEye ou ONVIF e informe o IP, o usuário e a senha. No XMEye, informe também o número de canais. O app testa um canal por vez e marca os que têm imagem. Ajuste os nomes, escolha se eles vão para um layout novo, para o atual ou para nenhum, e cadastre todos de uma vez. Canais já cadastrados não se repetem.
+Ache o DVR em **Buscar câmeras** ou clique em **Adicionar DVR**, escolha XMEye ou ONVIF e informe o IP, o usuário e a senha. No XMEye, informe também o número de canais. O app testa um canal por vez e marca os que têm imagem. Ajuste os nomes, escolha se eles vão para um layout novo, para o atual ou para nenhum, e cadastre todos de uma vez. Canais já cadastrados não se repetem.
 
 Se o DVR recusar a senha, a busca para no primeiro canal, para ele não bloquear o usuário. Ao trocar a senha de um canal, os outros canais do mesmo aparelho que usavam a senha antiga também são atualizados.
 

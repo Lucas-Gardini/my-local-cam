@@ -1,0 +1,44 @@
+import type { Camera } from "@shared/camera.types";
+import type { Discovered } from "./discovery";
+
+const HOST = /^[a-z]+:\/\/(?:[^/?#]*@)?([^/?#:@]+)/i;
+
+export function hostOf(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualitySource">): string | null {
+	const address = camera.sourceType === "rtsp" ? camera.lowQualitySource : camera.xaddrs;
+	return HOST.exec(address?.trim() ?? "")?.[1].toLowerCase() ?? null;
+}
+
+/** Works on the text, so the password and the rest of the address stay exactly as they were. */
+export function changeHost(address: string, from: string, to: string): string {
+	const host = HOST.exec(address);
+	if (host?.[1].toLowerCase() !== from) return address;
+	const start = host[0].length - host[1].length;
+	return address.slice(0, start) + to + address.slice(host[0].length);
+}
+
+export function moveCamera(camera: Camera, to: string): Camera {
+	const from = hostOf(camera);
+	if (!from) return camera;
+	const change = (address: string | null) => address && changeHost(address, from, to);
+	return {
+		...camera,
+		xaddrs: changeHost(camera.xaddrs, from, to),
+		lowQualitySource: change(camera.lowQualitySource),
+		highQualitySource: change(camera.highQualitySource),
+		updatedAt: new Date().toISOString(),
+	};
+}
+
+export type Location = { state: "moved"; from: string; to: string } | { state: "same" | "ambiguous" | "missing" };
+
+/** Any device can copy the identifier of another, so the answer is only a suggestion. */
+export function locate(camera: Camera, cameras: Camera[], found: Discovered[]): Location {
+	const from = hostOf(camera);
+	if (!from || !camera.deviceId) return { state: "missing" };
+	const hosts = new Set(found.filter(({ deviceId }) => deviceId === camera.deviceId).map(({ host }) => host));
+	if (hosts.has(from)) return { state: "same" };
+	const taken = new Set(cameras.map(hostOf));
+	const free = [...hosts].filter((host) => !taken.has(host));
+	if (free.length > 1) return { state: "ambiguous" };
+	return free.length ? { state: "moved", from, to: free[0] } : { state: "missing" };
+}

@@ -7,7 +7,16 @@ import { useUnsaved } from "../lib/unsaved";
 
 export type DvrDestination = "new" | "current" | "none";
 
+/** A recorder found in the network. */
+export interface DvrStart {
+	kind: DvrKind;
+	address: string;
+	name: string | null;
+	channels: number | null;
+}
+
 interface DvrChannelsProps {
+	start?: DvrStart | null;
 	layoutName: string;
 	fieldClasses: string;
 	onClose: () => void;
@@ -29,13 +38,13 @@ const stateLabel = (row: Row) =>
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Finds the channels of a DVR and registers the chosen ones at once. */
-export function DvrChannels({ layoutName, fieldClasses, onClose, onSaved }: DvrChannelsProps) {
-	const [kind, setKind] = useState<DvrKind>("xm");
-	const [address, setAddress] = useState("");
+export function DvrChannels({ start, layoutName, fieldClasses, onClose, onSaved }: DvrChannelsProps) {
+	const [kind, setKind] = useState<DvrKind>(start?.kind ?? "xm");
+	const [address, setAddress] = useState(start?.address ?? "");
 	const [username, setUsername] = useState("");
 	const [password, setPassword] = useState("");
-	const [name, setName] = useState("DVR");
-	const [count, setCount] = useState("8");
+	const [name, setName] = useState(start?.name ?? "DVR");
+	const [count, setCount] = useState(String(start?.channels ?? 8));
 	const [rows, setRows] = useState<Row[]>([]);
 	const [destination, setDestination] = useState<DvrDestination>("new");
 	const [busy, setBusy] = useState<"scan" | "save" | null>(null);

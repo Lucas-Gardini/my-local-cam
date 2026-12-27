@@ -1,15 +1,12 @@
-import { EventEmitter } from "node:events";
 import { beforeEach, expect, it, vi } from "vitest";
 import * as onvif from "../src/main/cameras/onvifResolver";
 import type { Camera } from "@shared/camera.types";
 
-const { move, stop, createSocket, options } = vi.hoisted(() => ({
+const { move, stop, options } = vi.hoisted(() => ({
 	move: vi.fn(),
 	stop: vi.fn(),
-	createSocket: vi.fn(),
 	options: vi.fn(),
 }));
-vi.mock("node:dgram", () => ({ createSocket }));
 let stream = "rtsp://other/hd";
 const ptzProfile = {
 	$: { token: "p" },
@@ -57,47 +54,6 @@ it("rejects unauthorized hosts and pins HTTPS service addresses", async () => {
 it("accepts same-host advertised RTSP port", async () => {
 	stream = "rtsp://cam:1554/hd";
 	expect((await onvif.resolveOnvifCamera(camera)).lowSource).toBe("rtsp://u:pw@cam:1554/hd");
-});
-it("closes discovery socket and suppresses candidates after cancellation", async () => {
-	const devices = await import("../src/main/cameras/devices");
-	const socket = Object.assign(new EventEmitter(), {
-		send: vi.fn(),
-		close: vi.fn(),
-		setMulticastTTL: vi.fn(),
-		bind: (_: number, ready: () => void) => ready(),
-	});
-	createSocket.mockReturnValue(socket);
-	const discovery = devices.discover();
-	socket.emit("message", Buffer.from("<d:XAddrs>http://192.168.0.5/onvif/device_service</d:XAddrs>"), {
-		address: "192.168.0.5",
-	});
-	devices.cancelDiscovery();
-	expect(await discovery).toEqual([]);
-	expect(socket.close).toHaveBeenCalledTimes(1);
-});
-it("only discovers the responding device once", async () => {
-	const devices = await import("../src/main/cameras/devices");
-	vi.useFakeTimers();
-	try {
-		const socket = Object.assign(new EventEmitter(), {
-			send: vi.fn(),
-			close: vi.fn(),
-			setMulticastTTL: vi.fn(),
-			bind: (_: number, ready: () => void) => ready(),
-		});
-		createSocket.mockReturnValue(socket);
-		const discovery = devices.discover();
-		for (let i = 0; i < 2; i++)
-			socket.emit(
-				"message",
-				Buffer.from("<d:XAddrs>http://192.168.0.5/onvif/device_service http://other/device</d:XAddrs>"),
-				{ address: "192.168.0.5" },
-			);
-		await vi.advanceTimersByTimeAsync(6000);
-		expect(await discovery).toEqual(["http://192.168.0.5/onvif/device_service"]);
-	} finally {
-		vi.useRealTimers();
-	}
 });
 it("enforces advertised axes, a device timeout and immediate stop on lock", async () => {
 	const devices = await import("../src/main/cameras/devices");

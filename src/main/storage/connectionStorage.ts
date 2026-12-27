@@ -1,4 +1,5 @@
 import type { Camera, CameraFitMode, CameraSourceType } from "@shared/camera.types";
+import type { Orientation } from "@shared/orientation";
 
 export interface ConnectionCipher {
 	encrypt(plaintext: string): string;
@@ -12,6 +13,7 @@ export interface StoredCamera {
 	connectionEncrypted: string;
 	enabled: boolean;
 	fitMode?: CameraFitMode;
+	orientation?: Orientation;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -38,6 +40,7 @@ interface CameraConnection {
 	password: string;
 	lowQualitySource: string | null;
 	highQualitySource: string | null;
+	deviceId?: string;
 }
 
 interface LegacyCredentials {
@@ -87,6 +90,7 @@ function parseConnection(json: string): CameraConnection {
 		password: requireString(parsed, "password"),
 		lowQualitySource: requireNullableString(parsed, "lowQualitySource"),
 		highQualitySource: requireNullableString(parsed, "highQualitySource"),
+		...(typeof parsed.deviceId === "string" && { deviceId: parsed.deviceId }),
 	};
 }
 
@@ -105,6 +109,7 @@ function metadataFrom(camera: Camera): Omit<StoredCamera, "connectionEncrypted">
 		sourceType: camera.sourceType,
 		enabled: camera.enabled,
 		fitMode: camera.fitMode,
+		...(camera.orientation && { orientation: camera.orientation }),
 		createdAt: camera.createdAt,
 		updatedAt: camera.updatedAt,
 	};
@@ -117,6 +122,7 @@ export function encryptCamera(camera: Camera, cipher: ConnectionCipher): StoredC
 		password: camera.password,
 		lowQualitySource: camera.lowQualitySource,
 		highQualitySource: camera.highQualitySource,
+		...(camera.deviceId && { deviceId: camera.deviceId }),
 	};
 	return {
 		...metadataFrom(camera),
@@ -133,6 +139,7 @@ export function decryptStoredCamera(stored: StoredCamera, cipher: ConnectionCiph
 		...connection,
 		enabled: stored.enabled,
 		fitMode: stored.fitMode ?? "cover",
+		...(stored.orientation && { orientation: stored.orientation }),
 		createdAt: stored.createdAt,
 		updatedAt: stored.updatedAt,
 	};

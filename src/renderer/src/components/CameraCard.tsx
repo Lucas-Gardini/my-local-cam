@@ -1,12 +1,16 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
+import { type Orientation, pictureMatrix } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
 import {
 	Camera,
 	Copy,
+	FlipHorizontal2,
 	Maximize,
 	Minimize,
 	Pencil,
 	RefreshCw,
+	RotateCw,
+	Radar,
 	VideoOff,
 	Volume2,
 	VolumeX,
@@ -40,9 +44,13 @@ interface CameraCardProps {
 	/** Present while the quality was chosen by hand. */
 	onQualityReset?: () => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	/** Present only where there is room for the buttons. */
+	onOrientationChange?: (cameraId: string, orientation: Orientation) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	/** Absent where cameras can't be edited. */
 	onEdit?: (cameraId: string) => void;
+	/** Looks for a camera that may have changed its IP. */
+	onFind?: (cameraId: string) => void;
 }
 
 const iconButton =
@@ -67,8 +75,10 @@ export function CameraCard({
 	onQualityChange,
 	onQualityReset,
 	onFitModeChange,
+	onOrientationChange,
 	onStatusChange,
 	onEdit,
+	onFind,
 }: CameraCardProps) {
 	const [state, setState] = useState<PlayerState>({
 		status: "connecting",
@@ -87,7 +97,7 @@ export function CameraCard({
 	const card = useRef<HTMLButtonElement>(null);
 	const area = useRef<HTMLFieldSetElement>(null);
 	// Without onExpand this is the layout editor, where dragging moves the tile.
-	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered, layoutId);
+	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered, layoutId, camera.orientation);
 	const live = video && state.status === "online" && !covered;
 	const showOfflineOverlay = state.status === "offline" || state.status === "stalled";
 	const failure = describeFailure(state, quality);
@@ -139,7 +149,9 @@ export function CameraCard({
 		canvas.height = part.height;
 		const context = canvas.getContext("2d");
 		if (context && canvas.width && canvas.height) {
-			context.drawImage(video, part.x, part.y, part.width, part.height, 0, 0, part.width, part.height);
+			const [a, b, c, d, e, f] = pictureMatrix(camera.orientation, video.videoWidth, video.videoHeight);
+			context.setTransform(a, b, c, d, e - part.x, f - part.y);
+			context.drawImage(video, 0, 0);
 			const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
 			if (blob) return blob;
 		}
@@ -188,6 +200,15 @@ export function CameraCard({
 		link.href = URL.createObjectURL(blob);
 		link.click();
 		setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+	}
+
+	const { rotation, mirrored } = camera.orientation;
+	function turn(orientation: Orientation) {
+		setFitBusy(true);
+		setError("");
+		void onOrientationChange?.(camera.id, orientation)
+			.catch(() => setError("Não foi possível salvar a posição da imagem."))
+			.finally(() => setFitBusy(false));
 	}
 
 	const channelLabel =
@@ -282,6 +303,12 @@ export function CameraCard({
 						{failure.action === "sd" && (
 							<button type="button" onClick={() => onQualityChange("low")} className={mainAction}>
 								Usar SD
+							</button>
+						)}
+						{onFind && camera.findable && (state.reason === "timeout" || state.reason === "unavailable") && (
+							<button type="button" onClick={() => onFind(camera.id)} className={otherAction}>
+								<Radar className="h-3.5 w-3.5" />
+								Procurar na rede
 							</button>
 						)}
 						<button
@@ -417,7 +444,7 @@ export function CameraCard({
 						</button>
 					)}
 					{camera.onvif && state.status === "online" && !covered && (
-						<CameraPtz key={quality} id={camera.id} onOpenChange={reveal.hold} />
+						<CameraPtz key={quality} id={camera.id} orientation={camera.orientation} onOpenChange={reveal.hold} />
 					)}
 					<div className="flex items-center gap-0.5 rounded-full bg-black/45 px-1 py-0.5 backdrop-blur-sm">
 						<button
@@ -467,6 +494,29 @@ export function CameraCard({
 						>
 							{camera.fitMode === "cover" ? <Minimize size={14} /> : <Maximize size={14} />}
 						</button>
+						{onOrientationChange && (
+							<>
+								<button
+									type="button"
+									className={iconButton}
+									title="Girar 90°"
+									disabled={fitBusy}
+									onClick={() => turn({ rotation: ((rotation + 90) % 360) as Orientation["rotation"], mirrored })}
+								>
+									<RotateCw size={14} />
+								</button>
+								<button
+									type="button"
+									className={iconButton}
+									title="Espelhar"
+									aria-pressed={mirrored}
+									disabled={fitBusy}
+									onClick={() => turn({ rotation, mirrored: !mirrored })}
+								>
+									<FlipHorizontal2 size={14} />
+								</button>
+							</>
+						)}
 						<button
 							type="button"
 							className={iconButton}

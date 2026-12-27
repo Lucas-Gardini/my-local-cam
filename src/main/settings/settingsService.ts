@@ -19,6 +19,8 @@ function toPreferences(): AppPreferences {
 		smallTilesInSd: settings.smallTilesInSd ?? true,
 		photoFolder: settings.photoFolder ?? null,
 		offlineAlerts: settings.offlineAlerts ?? { cameraIds: [], minutes: 2, back: false },
+		panel: settings.panel ?? { fullscreen: false, layoutId: null, keepAwake: false, sleepFrom: null, sleepTo: null },
+		reopenMonitors: settings.reopenMonitors ?? false,
 		idleMinutes: settings.idleMinutes ?? 0,
 		lockWithSystem: settings.lockWithSystem ?? false,
 		systemLockReadable,

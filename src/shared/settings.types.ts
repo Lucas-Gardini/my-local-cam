@@ -19,11 +19,36 @@ export interface OfflineAlerts {
 	back: boolean;
 }
 
+/** For a screen dedicated to the cameras. Machine-local. */
+export interface PanelPreferences {
+	/** Opens in full screen, on every monitor in use. */
+	fullscreen: boolean;
+	/** Layout of the main window when the app opens. Null is the last one used. */
+	layoutId: string | null;
+	/** Holds the screen on while Ao vivo is visible. */
+	keepAwake: boolean;
+	/** From one time to the other, as in "23:00", the screen may turn off. */
+	sleepFrom: string | null;
+	sleepTo: string | null;
+}
+
+export interface MonitorInfo {
+	id: number;
+	name: string;
+	size: string;
+	/** Where the main window is. */
+	main: boolean;
+	chosen: boolean;
+}
+
 export interface AppPreferences extends VisualPreferences {
 	smallTilesInSd: boolean;
 	/** Where photos go without asking. */
 	photoFolder: string | null;
 	offlineAlerts: OfflineAlerts;
+	panel: PanelPreferences;
+	/** Opens the windows of the other monitors along with the app. */
+	reopenMonitors: boolean;
 	idleMinutes?: number;
 	/** Locks together with Windows or Linux. */
 	lockWithSystem: boolean;
@@ -59,6 +84,8 @@ export interface UnlockResult {
 }
 
 export interface UpdatePreferencesInput extends VisualPreferences {
+	panel?: PanelPreferences;
+	reopenMonitors?: boolean;
 	offlineAlerts?: OfflineAlerts;
 	idleMinutes?: number;
 	lockWithSystem?: boolean;

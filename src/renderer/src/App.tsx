@@ -102,10 +102,10 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		[page, confirmDiscard],
 	);
 
-	const [cameraToEdit, setCameraToEdit] = useState<string | null>(null);
-	const editCamera = async (id: string) => {
+	const [cameraToEdit, setCameraToEdit] = useState<{ id: string; find: boolean } | null>(null);
+	const editCamera = async (id: string, find = false) => {
 		if (!(await confirmDiscard())) return;
-		setCameraToEdit(id);
+		setCameraToEdit({ id, find });
 		setPage("cameras");
 	};
 	const editOpened = useCallback(() => setCameraToEdit(null), []);
@@ -121,6 +121,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const { silentRefresh } = settingsState;
 	const { layouts, selectLayout } = layoutsState;
 	const layoutIds = useMemo(() => layouts.map((layout) => layout.id), [layouts]);
+	// The rotation passes through every layout. Only the one chosen by hand is remembered for the monitor.
+	const rotateTo = useCallback((id: string) => selectLayout(id, false), [selectLayout]);
 	const openLayout = useCallback((id: string) => void selectLayout(id), [selectLayout]);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
 	const undo = useUndo(() => Promise.all([fetchCameras(), fetchLayouts()]));
@@ -139,6 +141,14 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	useEffect(() => {
 		document.documentElement.dataset.theme = settingsState.preferences?.theme ?? "dark";
 	}, [settingsState.preferences?.theme]);
+
+	useEffect(() => {
+		const report = () =>
+			void window.myLocalCam.session.watching(page === "viewer" && !document.hidden).catch(() => {});
+		report();
+		document.addEventListener("visibilitychange", report);
+		return () => document.removeEventListener("visibilitychange", report);
+	}, [page]);
 
 	const canLock = !!settingsState.preferences?.hasUnlockPassword;
 	useEffect(() => {
@@ -240,7 +250,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 						<ViewerTools
 							layouts={layoutsState.layouts}
 							selected={layoutsState.selected?.id}
-							select={layoutsState.selectLayout}
+							select={rotateTo}
 							paused={expanded || page !== "viewer"}
 							auxiliary={auxiliary}
 							cameras={camerasState.cameras}
@@ -288,9 +298,11 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							baseUrl={baseUrl}
 							defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
 							onFitModeChange={camerasState.setFitMode}
+							onOrientationChange={camerasState.setOrientation}
 							onActivate={camerasState.activate}
 							onStatusChange={handleStatusChange}
-							onEdit={auxiliary ? undefined : editCamera}
+							onEdit={auxiliary ? undefined : (id) => void editCamera(id)}
+							onFind={auxiliary ? undefined : (id) => void editCamera(id, true)}
 							empty={
 								auxiliary || camerasState.loading ? undefined : (
 									<EmptyLayout
@@ -337,7 +349,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 						/>
 					)}
 					{page === "settings" && (
-						<SettingsPage settingsState={settingsState} onShowShortcuts={() => setShortcutsOpen(true)} />
+						<SettingsPage settingsState={settingsState} layouts={layouts} onShowShortcuts={() => setShortcutsOpen(true)} />
 					)}
 				</main>
 			</div>

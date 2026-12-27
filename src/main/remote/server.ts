@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
+import type { Orientation } from "@shared/orientation";
 import type { Access } from "./access";
 import { isPrivateAddress } from "./address";
 import { createHeaderRepair } from "./videoHeader";
@@ -17,6 +18,7 @@ const PORT_BUSY = "EADDRINUSE";
 interface SharedCamera {
 	id: string;
 	name: string;
+	orientation: Orientation;
 	lowStreamName: string;
 	highStreamName: string;
 }
@@ -116,7 +118,7 @@ export function createRemoteServer(deps: Dependencies) {
 		const session = authorize(request);
 		if (!session) return send(401);
 		const locked = deps.isLocked();
-		const cameras = locked ? [] : deps.cameras().map(({ id, name }) => ({ id, name }));
+		const cameras = locked ? [] : deps.cameras().map(({ id, name, orientation }) => ({ id, name, ...orientation }));
 		return send(200, JSON.stringify({ locked, cameras }), {
 			"Content-Type": "application/json",
 			"Set-Cookie": cookie(session.token),

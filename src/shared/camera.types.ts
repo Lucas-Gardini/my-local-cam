@@ -1,3 +1,5 @@
+import type { Orientation } from "./orientation";
+
 export interface ImportedCamera {
 	authorizedRtspHost?: string;
 	name: string;
@@ -26,6 +28,10 @@ export interface Camera {
 
 	enabled: boolean;
 	fitMode: CameraFitMode;
+	/** Absent while the picture is shown as it comes. */
+	orientation?: Orientation;
+	/** What the device calls itself in an ONVIF search. Finds it again when the IP changes. */
+	deviceId?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -56,6 +62,9 @@ export interface CameraViewModel {
 	name: string;
 	enabled: boolean;
 	fitMode: CameraFitMode;
+	orientation: Orientation;
+	/** The app knows how to look for it if the IP changes. */
+	findable: boolean;
 	lowStreamName: string;
 	highStreamName: string;
 }
@@ -82,10 +91,21 @@ export interface CameraEditableFields {
 	enabled: boolean;
 }
 
+export interface TestPicture {
+	/** As in "H.264". */
+	codec: string | null;
+	/** A single frame in MP4. */
+	frame: Uint8Array | null;
+}
+
 export interface CameraTestResult {
 	ok: boolean;
 	status: CameraStatus;
 	message: string;
+	low?: TestPicture;
+	high?: TestPicture;
+	/** SD and HD are the same stream. */
+	same?: boolean;
 }
 
 export interface ImportResult {
@@ -120,5 +140,30 @@ export interface DvrChannel {
 	xaddrs: string;
 	registered: boolean;
 }
+
+/** Something that answered the search in the local network. */
+export interface FoundDevice {
+	kind: "onvif" | "xm";
+	host: string;
+	/** Ready for the form. An XMEye address points to the first channel. */
+	address: string;
+	name: string | null;
+	model: string | null;
+	/** Only when the device says it. */
+	channels: number | null;
+	/** Names of the cameras already registered at this address. */
+	registered: string[];
+}
+
+/** Where a camera that stopped answering is now. */
+export type CameraSearch =
+	| {
+			state: "moved";
+			from: string;
+			to: string;
+			/** Other cameras of the same device, which move together. */
+			others: string[];
+	  }
+	| { state: "same" | "ambiguous" | "missing" };
 
 export type PtzAction = "up" | "down" | "left" | "right" | "in" | "out" | "stop";

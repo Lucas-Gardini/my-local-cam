@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
+import type { Orientation } from "@shared/orientation";
 
 export function useCameras() {
 	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
@@ -24,6 +25,25 @@ export function useCameras() {
 		setCameras((current) => current.map((camera) => (camera.id === id ? updated : camera)));
 	}, []);
 
+	const setOrientation = useCallback(async (id: string, orientation: Orientation) => {
+		const updated = await window.myLocalCam.cameras.setOrientation(id, orientation);
+		setCameras((current) => current.map((camera) => (camera.id === id ? updated : camera)));
+	}, []);
+
+	const reorder = useCallback(
+		async (ids: string[]) => {
+			// Shown at once, so the next key press starts from the new place.
+			setCameras((current) => ids.flatMap((id) => current.find((camera) => camera.id === id) ?? []));
+			try {
+				await window.myLocalCam.cameras.reorder(ids);
+			} catch (error) {
+				await refresh();
+				throw error;
+			}
+		},
+		[refresh],
+	);
+
 	const activate = useCallback(
 		async (id: string) => {
 			const result = await window.myLocalCam.cameras.setEnabled(id, true);
@@ -33,5 +53,5 @@ export function useCameras() {
 		[refresh],
 	);
 
-	return { cameras, loading, refresh, setFitMode, activate };
+	return { cameras, loading, refresh, setFitMode, setOrientation, reorder, activate };
 }

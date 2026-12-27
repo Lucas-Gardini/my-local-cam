@@ -1,7 +1,7 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens all parts at the same time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955] };
 if (!process.versions.electron) {
 	const runs = Object.keys(PARTS).map(
 		(part) =>
@@ -15,8 +15,12 @@ if (!process.versions.electron) {
 }
 const part = process.argv.at(-1);
 const [API_PORT, RTC_PORT] = PARTS[part];
-const { app, dialog, powerMonitor } = require("electron");
+const { app, dialog, powerMonitor, powerSaveBlocker } = require("electron");
+const dgram = require("node:dgram");
+const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
+const { syncBuiltinESMExports } = require("node:module");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
@@ -44,6 +48,43 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 	);
 }
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+// The search never leaves this process: these devices answer instead of the real network.
+const devices = new Map();
+os.networkInterfaces = () => ({ teste: [{ address: "127.0.0.1", netmask: "255.0.0.0", family: "IPv4", internal: false }] });
+dgram.createSocket = () => {
+	const socket = new EventEmitter();
+	const later = (run) => setTimeout(run, 20);
+	return Object.assign(socket, {
+		bind: (_options, ready) => later(ready),
+		connect: () => later(() => socket.emit("error", new Error("sem rede"))),
+		setMulticastTTL() {},
+		setMulticastInterface() {},
+		setBroadcast() {},
+		close() {},
+		send(_data, port, host) {
+			for (const [address, device] of devices)
+				if (device.port === port && (host === address || /^(239|127\.255)\./.test(host)))
+					later(() => socket.emit("message", device.answer(address), { address }));
+		},
+	});
+};
+syncBuiltinESMExports();
+const onvifDevice = (id, name) => ({
+	port: 3702,
+	answer: (address) =>
+		Buffer.from(`<e:EndpointReference><e:Address>urn:uuid:${id}</e:Address></e:EndpointReference><d:Scopes>onvif://www.onvif.org/name/${encodeURIComponent(name)} onvif://www.onvif.org/hardware/T-100</d:Scopes><d:XAddrs>http://${address}/onvif/device_service</d:XAddrs>`),
+});
+const xmDevice = (name, channels) => ({
+	port: 34569,
+	answer() {
+		const body = Buffer.from(JSON.stringify({ "NetWork.NetCommon": { HostName: name, TCPPort: 34567, ChannelNum: channels } }));
+		const head = Buffer.alloc(20);
+		head[0] = 255;
+		head.writeUInt16LE(1531, 14);
+		head.writeUInt32LE(body.length, 16);
+		return Buffer.concat([head, body]);
+	},
+});
 let result = 1;
 let camera;
 // The tests never reach GitHub: the answer comes from here.
@@ -58,6 +99,19 @@ globalThis.fetch = async (url, options) => {
 };
 // The real idle time would lock the session midway when nobody is using the computer.
 powerMonitor.getSystemIdleTime = () => 0;
+
+const { start: hold, stop: letGo } = powerSaveBlocker;
+const held = new Set();
+powerSaveBlocker.start = (type) => {
+	const id = hold.call(powerSaveBlocker, type);
+	held.add(id);
+	return id;
+};
+powerSaveBlocker.stop = (id) => {
+	held.delete(id);
+	return letGo.call(powerSaveBlocker, id);
+};
+const holding = () => held.size > 0;
 
 const page = (run) => run("document.querySelector('[aria-current=page]').title");
 const click = async (run, label) => {
@@ -202,6 +256,99 @@ async function checkDvr(run) {
 	await run('document.querySelector("[aria-label=\\"Fechar DVR\\"]").click()');
 }
 
+async function checkSearch(run) {
+	await click(run, "Câmeras");
+	await click(run, "Buscar câmeras");
+	await until(run, 'document.body.innerText.includes("Nenhum aparelho respondeu")', "Sem resultado, o app não diz o que conferir");
+	const known = await run(`myLocalCam.cameras.create({ name: "Já cadastrada", xaddrs: "", username: "", password: "",
+		lowQualityUrl: "rtsp://127.0.0.7:9/sd", highQualityUrl: "" }).then(result => result.id)`);
+	devices.set("127.0.0.7", onvifDevice("conhecida", "Portão Frente")).set("127.0.0.8", xmDevice("Loja", 4));
+	const item = (text) => `[...document.querySelectorAll("[aria-label='Aparelhos encontrados'] button")].find(b => b.innerText.includes(${JSON.stringify(text)}))`;
+	await click(run, "Buscar câmeras");
+	await until(run, `Boolean(${item("Loja")})`, "O aparelho XMEye não apareceu");
+	assert.match(await run(`${item("Portão Frente")}.innerText`), /ONVIF · T-100 · 127\.0\.0\.7[\s\S]*Cadastrada: Já cadastrada/);
+	assert.match(await run(`${item("Loja")}.innerText`), /XMEye · 4 canais · 127\.0\.0\.8/);
+	await run(`${item("Portão Frente")}.click()`);
+	await until(run, 'document.querySelector("#camera-xaddrs").value === "http://127.0.0.7/onvif/device_service"', "O endereço não foi para o formulário");
+	assert.equal(await run('document.querySelector("#camera-name").value'), "Portão Frente");
+	await click(run, "Buscar câmeras");
+	await until(run, `Boolean(${item("Loja")})`, "A segunda busca não trouxe o aparelho");
+	await run(`${item("Loja")}.click()`);
+	await click(run, "Descartar");
+	await until(run, 'Boolean(document.querySelector("#dvr-address"))', "O XMEye não abriu o cadastro de DVR");
+	assert.deepEqual(await run('["address", "count", "name"].map(f => document.querySelector("#dvr-" + f).value)'), ["xm://127.0.0.8:34567/:0", "4", "Loja"]);
+	await run('document.querySelector("[aria-label=\\"Fechar DVR\\"]").click()');
+	devices.clear();
+	await run(`myLocalCam.cameras.remove(${JSON.stringify(known)})`);
+	await wait(200);
+	await click(run, "Ao vivo");
+	if (await asking(run)) await click(run, "Descartar");
+}
+
+async function checkOrder(run) {
+	const ids = await run(`(async () => {
+		const ids = []
+		for (let i = 1; i <= 9; i++) ids.push((await myLocalCam.cameras.create({ name: "Câmera " + i, xaddrs: "", username: "", password: "",
+			lowQualityUrl: "rtsp://127.0.0.1:9/" + i, highQualityUrl: "" })).id)
+		return ids
+	})()`);
+	await click(run, "Câmeras");
+	const names = () => run('[...document.querySelectorAll("aside li button")].map(b => b.innerText.split("\\n")[0])');
+	const stored = () => run("myLocalCam.cameras.list().then(list => list.map(c => c.name.at(-1)).join(''))");
+	await until(run, 'document.querySelectorAll("aside li button").length === 9', "A lista não mostra as nove câmeras");
+	const press = async (id, key) => {
+		await run(`{
+			const item = document.querySelector('[data-camera="${ids[id]}"]')
+			item.focus()
+			item.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", altKey: true, bubbles: true, cancelable: true }))
+		}`);
+		await wait(150);
+	};
+	await press(0, "ArrowDown");
+	await press(0, "ArrowDown");
+	assert.equal(await stored(), "231456789");
+	assert.equal(await run(`document.activeElement.dataset.camera === ${JSON.stringify(ids[0])}`), true, "O foco não acompanhou a câmera");
+	assert.match(await run(`document.querySelector('[data-camera="${ids[0]}"]').innerText`), /canal 03/i);
+	await run(`{
+		const [from, to] = [8, 0].map(i => document.querySelectorAll("aside li")[i])
+		const dataTransfer = new DataTransfer()
+		const send = (node, type) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+		send(from, "dragstart")
+		setTimeout(() => { send(to, "dragover"); send(to, "drop"); send(from, "dragend") }, 100)
+	}`);
+	await wait(400);
+	assert.equal(await stored(), "923145678", "Arrastar não mudou a ordem");
+	await fill(run, "#camera-search", "camera 4");
+	assert.deepEqual(await names(), ["Câmera 4"], "A busca não filtrou");
+	assert.match(await run('document.querySelector("aside li button").innerText'), /canal 05/i, "A busca mudou o número do canal");
+	await run(`(async () => { for (const id of ${JSON.stringify(ids)}) await myLocalCam.cameras.remove(id); })()`);
+	await wait(300);
+	await click(run, "Ao vivo");
+}
+
+async function checkPanel(run) {
+	const saved = () => run("myLocalCam.settings.getPreferences().then(({ panel, reopenMonitors }) => ({ ...panel, reopenMonitors }))");
+	const off = { fullscreen: false, layoutId: null, keepAwake: false, sleepFrom: null, sleepTo: null, reopenMonitors: false };
+	assert.deepEqual(await saved(), off, "O modo painel vem desligado");
+	await click(run, "Configurações");
+	const flip = async (label) => {
+		await run(`document.querySelector('[role=switch][aria-label="${label}"]').click()`);
+		await wait(200);
+	};
+	await flip("Manter a tela ligada");
+	assert.equal(holding(), false, "Só Ao vivo segura a tela");
+	await click(run, "Ao vivo");
+	await wait(200);
+	assert.equal(holding(), true, "A tela pode apagar com Ao vivo aberto");
+	await click(run, "Configurações");
+	await wait(200);
+	assert.equal(holding(), false, "Fora de Ao vivo, a tela continua presa");
+	await flip("Deixar apagar à noite");
+	assert.deepEqual(await saved(), { ...off, keepAwake: true, sleepFrom: "23:00", sleepTo: "06:00" });
+	await flip("Manter a tela ligada");
+	await click(run, "Ao vivo");
+}
+
 async function checkShortcuts(run) {
 	const press = async (key, options = {}) => {
 		await run(`(document.activeElement ?? document.body).dispatchEvent(
@@ -344,6 +491,11 @@ async function checkScreens(run) {
 	assert.deepEqual(exportStyle, passwordStyle);
 	await checkDvr(run);
 }
+async function checkRegistration(run) {
+	await checkSearch(run);
+	await checkOrder(run);
+	await checkPanel(run);
+}
 async function checkAlerts(run) {
 	const saved = () => run("myLocalCam.settings.getPreferences().then(p => p.offlineAlerts)");
 	assert.deepEqual(await saved(), { cameraIds: [], minutes: 2, back: false }, "Os avisos vêm desligados");
@@ -375,6 +527,67 @@ async function checkPhotos(run) {
 	}
 	await run("myLocalCam.photos.forgetFolder()");
 }
+/** The form shows what the camera sees before it is saved. */
+async function checkTestPicture(run) {
+	await click(run, "Câmeras");
+	await click(run, "Nova câmera");
+	await fill(run, "#camera-low", camera.url);
+	await click(run, "Testar conexão");
+	await until(run, 'document.querySelector("[data-test-picture] video")?.videoWidth === 320', "O teste não mostrou a imagem", 20_000);
+	const text = await run("document.body.innerText");
+	assert.match(text, /SD e HD · 320×180 · H\.264/i);
+	assert.match(text, /mesma transmissão/);
+	await click(run, "Ao vivo");
+	await click(run, "Descartar");
+}
+/** Turned in the expanded view. The picture on screen and the photo turn with it. */
+async function checkTurn(run) {
+	const folder = path.join(base, "giradas");
+	fs.mkdirSync(folder);
+	dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+	await run("myLocalCam.photos.chooseFolder()");
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`);
+	await until(run, 'document.querySelector(".fixed video")?.videoWidth === 320', "A câmera ampliada não abriu", 20_000);
+	await click(run, "Girar 90°");
+	await until(run, 'myLocalCam.cameras.list().then(([c]) => c.orientation.rotation === 90)', "A posição não foi salva");
+	const [box, area] = await run(`["video", ".camera-card"].map(s => {
+		const { width, height } = document.querySelector(".fixed " + s).getBoundingClientRect()
+		return [Math.round(width), Math.round(height)]
+	})`);
+	assert.deepEqual(box, area, "O vídeo girado não ocupa a área certa");
+	await until(run, 'document.querySelector(".fixed video")?.videoWidth === 320', "Girar derrubou o vídeo");
+	await click(run, "Salvar quadro PNG (S)");
+	for (let i = 0; i < 25 && !fs.readdirSync(folder).length; i++) await wait(200);
+	const [file] = fs.readdirSync(folder);
+	const png = fs.readFileSync(path.join(folder, file));
+	assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 320], "A foto não acompanhou a posição");
+	await run("myLocalCam.cameras.list().then(([c]) => myLocalCam.cameras.setOrientation(c.id, { rotation: 0, mirrored: false }))");
+	await run("myLocalCam.photos.forgetFolder()");
+	await escape(run);
+}
+/** The camera had another IP. It only moves after the user agrees, and then the video opens. */
+async function checkNewAddress(run) {
+	camera = await startCamera();
+	const old = camera.url.replace("127.0.0.1", "127.0.0.9");
+	devices.set("127.0.0.9", onvifDevice("viajante", "IPC"));
+	await registerCamera(run, old);
+	await until(run, "myLocalCam.cameras.list().then(([c]) => c.findable)", "O app não aprendeu quem é a câmera");
+	devices.clear();
+	devices.set("127.0.0.1", onvifDevice("viajante", "IPC"));
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Procurar na rede")`, "Fora do ar, a câmera não oferece a busca", 45_000);
+	await click(run, "Procurar na rede");
+	const text = () => run("document.body.innerText");
+	await until(run, 'document.body.innerText.includes("Trocar endereço")', "A câmera não foi reencontrada");
+	assert.match(await text(), /Antigo\s+127\.0\.0\.9\s+Novo\s+127\.0\.0\.1/);
+	const address = () => run("myLocalCam.cameras.list().then(([c]) => myLocalCam.cameras.getEditable(c.id)).then(c => c.lowQualityUrl)");
+	assert.equal(await address(), old, "O endereço mudou antes da confirmação");
+	await click(run, "Trocar endereço");
+	await until(run, 'document.body.innerText.includes("Endereço trocado.")', "A troca não terminou");
+	assert.equal(await address(), camera.url);
+	await click(run, "Ao vivo");
+	await seeVideo(run);
+	devices.clear();
+}
 /** Paused in Cameras, brought back from the grid. */
 async function checkPause(run) {
 	await click(run, "Câmeras");
@@ -396,6 +609,8 @@ async function checkCameras(run) {
 	await seeVideo(run);
 	await checkPause(run);
 	await checkPhotos(run);
+	await checkTestPicture(run);
+	await checkTurn(run);
 	await checkAlerts(run);
 }
 async function checkLock(run, win) {
@@ -467,7 +682,11 @@ app.on("browser-window-created", (_, win) => {
 	win.setPosition(-6000, 100);
 	win.webContents.once("did-finish-load", async () => {
 		try {
-			const run = (code) => win.webContents.executeJavaScript(code);
+			// Electron hides what failed in the page, so the message says which step it was.
+			const run = (code) =>
+				win.webContents.executeJavaScript(code).catch((error) => {
+					throw new Error(`${error.message}\n${code.trim().slice(0, 200)}`);
+				});
 			await until(run, "Boolean(document.querySelector('[aria-label=\"Navegação principal\"]'))", "A interface não abriu");
 			assert.equal(await run("document.title"), "MyLocalCam");
 			await until(run, "document.querySelector('aside img').naturalWidth > 0", "O logo não carregou");
@@ -496,7 +715,7 @@ app.on("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {

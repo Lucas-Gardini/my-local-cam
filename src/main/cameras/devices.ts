@@ -1,72 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { createSocket } from "node:dgram";
 import type { Cam } from "onvif";
 import { onvifChannelOf } from "@shared/dvr";
 import type { Camera, PtzAction } from "@shared/camera.types";
+import { cancelDiscovery } from "./discovery";
 import { channelProfiles, connectCam } from "./onvifResolver";
-
-let cancel: (() => void) | undefined;
-export function cancelDiscovery() {
-	cancel?.();
-}
-
-// The ONVIF library hides its UDP socket. Own the socket so cancellation closes it immediately.
-export function discover(): Promise<string[]> {
-	cancelDiscovery();
-	const request =
-		Buffer.from(`<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery" xmlns:dn="http://www.onvif.org/ver10/network/wsdl">
- <s:Header><a:MessageID>urn:uuid:${randomUUID()}</a:MessageID><a:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</a:To><a:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</a:Action></s:Header>
- <s:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></s:Body></s:Envelope>`);
-	return new Promise((resolve, reject) => {
-		const socket = createSocket("udp4");
-		const addresses = new Map<string, string>();
-		let done = false;
-		const timer = setTimeout(() => finish([...addresses.values()]), 4000);
-		function finish(values?: string[]) {
-			if (done) return;
-			done = true;
-			cancel = undefined;
-			clearTimeout(timer);
-			socket.close();
-			if (values) resolve(values);
-			else reject(new Error("Falha na descoberta ONVIF."));
-		}
-		cancel = () => finish([]);
-		socket.on("error", () => finish());
-		socket.on("message", (packet, sender) => {
-			if (done || addresses.size >= 256 || addresses.has(sender.address))
-				return;
-			const raw = /<(?:[\w.-]+:)?XAddrs\b[^>]*>([^<]+)</i.exec(
-				packet.toString(),
-			)?.[1];
-			for (const candidate of raw?.trim().split(/\s+/) ?? []) {
-				try {
-					const url = new URL(candidate);
-					if (
-						["http:", "https:"].includes(url.protocol) &&
-						url.hostname === sender.address &&
-						!url.username &&
-						!url.password
-					) {
-						addresses.set(sender.address, url.origin + url.pathname);
-						break;
-					}
-				} catch {
-					/* Ignore malformed advertisements. */
-				}
-			}
-		});
-		socket.bind(0, () => {
-			if (done) return;
-			try {
-				socket.setMulticastTTL(1);
-				socket.send(request, 3702, "239.255.255.250");
-			} catch {
-				finish();
-			}
-		});
-	});
-}
 
 interface Controller {
 	cam: Cam;

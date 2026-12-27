@@ -17,6 +17,10 @@ export const importedCameraListSchema = z.array(importedCameraSchema);
 
 export const cameraQualitySchema = z.enum(["high", "low"]);
 export const cameraFitModeSchema = z.enum(["cover", "contain"]);
+export const orientationSchema = z.object({
+	rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+	mirrored: z.boolean(),
+});
 
 const visualPreferences = z.object({
 	adaptive: z.union([z.boolean(), z.literal("auto")]).optional(),
@@ -24,6 +28,7 @@ const visualPreferences = z.object({
 	smallTilesInSd: z.boolean().optional(),
 	defaultQuality: cameraQualitySchema.optional(),
 });
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 export const updatePreferencesInputSchema = visualPreferences.extend({
 	idleMinutes: z.number().int().min(0).max(1440).optional(),
 	offlineAlerts: z
@@ -33,6 +38,16 @@ export const updatePreferencesInputSchema = visualPreferences.extend({
 			back: z.boolean(),
 		})
 		.optional(),
+	panel: z
+		.object({
+			fullscreen: z.boolean(),
+			layoutId: z.string().max(1024).nullable(),
+			keepAwake: z.boolean(),
+			sleepFrom: timeSchema,
+			sleepTo: timeSchema,
+		})
+		.optional(),
+	reopenMonitors: z.boolean().optional(),
 	lockWithSystem: z.boolean().optional(),
 	updateCheck: z.boolean().optional(),
 	autostart: z.boolean().optional(),
@@ -113,6 +128,8 @@ export const storedCameraSchema = z
 		connectionEncrypted: z.string().min(1),
 		enabled: z.boolean(),
 		fitMode: cameraFitModeSchema.optional().default("cover"),
+		// Only how the picture looks: a bad value must not keep the app from opening.
+		orientation: orientationSchema.optional().catch(undefined),
 		createdAt: z.string(),
 		updatedAt: z.string(),
 	})
@@ -145,6 +162,8 @@ export const plaintextBackupCameraSchema = z.object({
 	highQualitySource: z.string().nullable(),
 	enabled: z.boolean(),
 	fitMode: cameraFitModeSchema.optional().default("cover"),
+	orientation: orientationSchema.optional(),
+	deviceId: z.string().max(256).optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 });

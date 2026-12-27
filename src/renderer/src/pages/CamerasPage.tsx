@@ -1,6 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
-	ChevronRight,
 	HardDrive,
 	Pause,
 	Play,
@@ -11,11 +10,15 @@ import {
 	Trash2,
 	Upload,
 } from "lucide-react";
-import type { CameraInput, CameraMutation } from "@shared/camera.types";
+import type { CameraInput, CameraMutation, CameraTestResult, FoundDevice } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { BrandAddress } from "../components/BrandAddress";
-import { DvrChannels } from "../components/DvrChannels";
+import { CameraList } from "../components/CameraList";
+import { DvrChannels, type DvrStart } from "../components/DvrChannels";
+import { FindCamera } from "../components/FindCamera";
+import { FoundDevices } from "../components/FoundDevices";
 import { ShowInLayout } from "../components/ShowInLayout";
+import { TestPictures } from "../components/TestPictures";
 import { ImportCameras } from "../components/ImportCameras";
 import type { OfferUndo } from "../components/UndoNotice";
 import { type CameraSignal, type SignalCount, signalLabels } from "../lib/cameraSignal";
@@ -31,8 +34,8 @@ interface CamerasPageProps {
 	/** Asks before losing what was typed. */
 	confirmDiscard: () => Promise<boolean>;
 	onRemoved: OfferUndo;
-	/** Camera whose refused password brought the user here. */
-	cameraToEdit: string | null;
+	/** Camera whose problem brought the user here: a refused password, or a new IP to look for. */
+	cameraToEdit: { id: string; find: boolean } | null;
 	onEditOpened: () => void;
 	/** Came from the empty screen to look for cameras. */
 	searchOnOpen: boolean;
@@ -85,17 +88,17 @@ export function CamerasPage({
 	const [formError, setFormError] = useState<string | null>(null);
 
 	const [testing, setTesting] = useState(false);
-	const [testResult, setTestResult] = useState<{
-		ok: boolean;
-		message: string;
-	} | null>(null);
+	const [testResult, setTestResult] = useState<Pick<CameraTestResult, "ok" | "message" | "low" | "high" | "same"> | null>(null);
 
 	const [importOpen, setImportOpen] = useState(false);
 	const [dvrOpen, setDvrOpen] = useState(false);
+	const [dvrStart, setDvrStart] = useState<DvrStart | null>(null);
+	/** Camera the user asked to look for. Its panel stays until another form opens. */
+	const [findNow, setFindNow] = useState<string | null>(null);
 
 	const [pending, setPending] = useState(false);
 	const [discovering, setDiscovering] = useState(false);
-	const [found, setFound] = useState<string[]>([]);
+	const [found, setFound] = useState<FoundDevice[] | null>(null);
 	const [discoveryMessage, setDiscoveryMessage] = useState("");
 	const discoveryId = useRef(0);
 	const nameInputRef = useRef<HTMLInputElement>(null);
@@ -110,7 +113,7 @@ export function CamerasPage({
 
 	async function discovery() {
 		const id = ++discoveryId.current;
-		setFound([]);
+		setFound(null);
 		setDiscoveryMessage("");
 		if (discovering) {
 			setDiscovering(false);
@@ -122,13 +125,9 @@ export function CamerasPage({
 			const devices = await window.myLocalCam.cameras.discover();
 			if (id !== discoveryId.current) return;
 			setFound(devices);
-			setDiscoveryMessage(
-				devices.length
-					? "Escolha um dispositivo e confirme os dados no formulário."
-					: "Nenhuma câmera ONVIF encontrada.",
-			);
 		} catch {
-			if (id === discoveryId.current) setDiscoveryMessage("Falha na descoberta ONVIF.");
+			if (id === discoveryId.current)
+				setDiscoveryMessage("Não foi possível procurar. Confira se o computador está conectado à rede.");
 		} finally {
 			if (id === discoveryId.current) setDiscovering(false);
 		}
@@ -175,6 +174,7 @@ export function CamerasPage({
 		setSavedForm(emptyForm);
 		setFormError(null);
 		setTestResult(null);
+		setFindNow(null);
 	}
 
 	async function startNewCamera() {
@@ -189,13 +189,30 @@ export function CamerasPage({
 		const open = section === "import" ? importOpen : dvrOpen;
 		if ((importOpen || dvrOpen) && hasUnsaved() && !(await confirmDiscard())) return;
 		setImportOpen(section === "import" && !open);
+		setDvrStart(null);
 		setDvrOpen(section === "dvr" && !open);
+	}
+
+	async function choose(device: FoundDevice) {
+		if (hasUnsaved() && !(await confirmDiscard())) return;
+		resetForm();
+		setFound(null);
+		setImportOpen(false);
+		// The first channel alone would leave out the rest of the recorder.
+		if (device.kind === "xm" && device.channels !== 1) {
+			setDvrStart({ kind: "xm", address: device.address, name: device.name, channels: device.channels });
+			setDvrOpen(true);
+			return;
+		}
+		setDvrOpen(false);
+		setForm({ ...emptyForm, xaddrs: device.address, name: device.name ?? device.host });
 	}
 
 	async function handleEdit(id: string) {
 		if (changed && !(await confirmDiscard())) return;
 		setFormError(null);
 		setTestResult(null);
+		setFindNow(null);
 		try {
 			const fields = await window.myLocalCam.cameras.getEditable(id);
 			setEditingId(id);
@@ -213,7 +230,11 @@ export function CamerasPage({
 	useEffect(() => {
 		if (!cameraToEdit) return;
 		onEditOpened();
-		void openEdit.current(cameraToEdit).then(() => passwordRef.current?.focus());
+		const { id, find } = cameraToEdit;
+		void openEdit.current(id).then(() => {
+			if (find) setFindNow(id);
+			else passwordRef.current?.focus();
+		});
 	}, [cameraToEdit, onEditOpened]);
 
 	async function handleSubmit(event: FormEvent) {
@@ -252,8 +273,12 @@ export function CamerasPage({
 		setTesting(true);
 		setTestResult(null);
 		try {
-			const result = await window.myLocalCam.cameras.test(form, editingId ?? undefined);
-			setTestResult({ ok: result.ok, message: result.message });
+			const result = await window.myLocalCam.cameras.test(
+				// The picture often comes before the name.
+				{ ...form, name: form.name.trim() || "Teste" },
+				editingId ?? undefined,
+			);
+			setTestResult(result);
 		} catch (error) {
 			setTestResult({
 				ok: false,
@@ -412,6 +437,8 @@ export function CamerasPage({
 
 			{dvrOpen && (
 				<DvrChannels
+					key={dvrStart?.address}
+					start={dvrStart}
 					layoutName={layoutName}
 					fieldClasses={fieldClasses}
 					onClose={() => setDvrOpen(false)}
@@ -456,47 +483,14 @@ export function CamerasPage({
 						</p>
 					)}
 
-					<ul className="grid max-h-40 min-h-0 grid-cols-2 gap-1.5 overflow-y-auto md:grid-cols-3 lg:flex lg:max-h-none lg:flex-col">
-						{cameras.map((camera, index) => {
-							const active = editingId === camera.id;
-							const signal = signals[camera.id] ?? "unverified";
-							return (
-								<li key={camera.id}>
-									<button
-										type="button"
-										disabled={saving || testing}
-										onClick={() => void handleEdit(camera.id)}
-										className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2 text-left lg:py-3 transition-colors ${
-											active
-												? "border-zinc-400 bg-zinc-900/70"
-												: "border-transparent bg-transparent hover:border-zinc-800 hover:bg-zinc-900/40"
-										}`}
-									>
-										<span
-											className={`h-2 w-2 shrink-0 rounded-full ${
-												signal === "online" ? "bg-zinc-100" : "border border-zinc-500"
-											}`}
-										/>
-										<div className="min-w-0 flex-1">
-											<div className="truncate text-sm font-medium text-zinc-100">
-												{camera.name}
-											</div>
-											<div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500">
-												Canal {String(index + 1).padStart(2, "0")}
-												{camera.onvif ? " · ONVIF" : ""} · {signalLabels[signal]}
-											</div>
-										</div>
-										<ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
-									</button>
-								</li>
-							);
-						})}
-						{cameras.length === 0 && (
-							<li className="col-span-full rounded-2xl border border-dashed border-zinc-800 px-4 py-6 text-center text-xs text-zinc-500">
-								Nenhuma câmera cadastrada ainda.
-							</li>
-						)}
-					</ul>
+					<CameraList
+						cameras={cameras}
+						signals={signals}
+						editingId={editingId}
+						disabled={saving || testing}
+						onEdit={(id) => void handleEdit(id)}
+						onReorder={camerasState.reorder}
+					/>
 
 					{!editingId && (
 						<p className="px-1 pt-1 text-[11px] leading-relaxed text-zinc-500">
@@ -566,6 +560,26 @@ export function CamerasPage({
 						)}
 					</div>
 
+					{editingCamera?.findable && editingCamera.enabled && (editingSignal === "offline" || findNow === editingId) && (
+						<FindCamera
+							key={editingCamera.id}
+							camera={editingCamera}
+							startNow={findNow === editingId}
+							onMoved={async (result) => {
+								if (!accept(result) || result.state === "rejected") return;
+								const others = result.alsoUpdated ?? 0;
+								setWarning("");
+								setNotice(
+									others
+										? `Endereço trocado nesta e em ${others} ${others === 1 ? "outra câmera" : "outras câmeras"} do mesmo aparelho.`
+										: "Endereço trocado.",
+								);
+								resetForm();
+								await refresh();
+							}}
+						/>
+					)}
+
 					<form onSubmit={handleSubmit} onChange={() => setTestResult(null)}>
 						<fieldset disabled={saving || testing} className="flex flex-col gap-6">
 							<div className="space-y-3">
@@ -631,7 +645,7 @@ export function CamerasPage({
 													Busca na rede local
 												</div>
 												<p className="mt-0.5 text-[11px] text-zinc-500">
-													Encontra câmeras ONVIF no mesmo Wi-Fi ou cabo.
+													Encontra câmeras ONVIF e aparelhos XMEye em todas as redes deste computador.
 												</p>
 											</div>
 											<button
@@ -649,31 +663,8 @@ export function CamerasPage({
 												{discoveryMessage}
 											</p>
 										)}
-										{found.length > 0 && (
-											<ul className="mt-2.5 flex flex-col gap-1">
-												{found.map((address) => (
-													<li key={address}>
-														<button
-															type="button"
-															disabled={saving || testing}
-															className="w-full break-all rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left font-mono text-xs text-zinc-200 transition-colors hover:border-zinc-600"
-															onClick={async () => {
-																if (changed && !(await confirmDiscard())) return;
-																resetForm();
-																setForm({
-																	...emptyForm,
-																	xaddrs: address,
-																	name: new URL(address).hostname,
-																});
-																setFound([]);
-																setDiscoveryMessage("");
-															}}
-														>
-															{address}
-														</button>
-													</li>
-												))}
-											</ul>
+										{found && (
+											<FoundDevices devices={found} disabled={saving || testing} onChoose={(device) => void choose(device)} />
 										)}
 									</div>
 								)}
@@ -816,6 +807,7 @@ export function CamerasPage({
 							{/* Stays in view on short windows, so results show up next to the buttons. */}
 							<div className="sticky bottom-0 -mx-6 -mb-6 flex flex-wrap items-center gap-2.5 rounded-b-2xl border-t border-zinc-800/80 bg-zinc-950 px-6 py-4">
 								{formError && <p role="alert" className="w-full text-xs text-red-400">{formError}</p>}
+								{testResult && <TestPictures result={testResult} />}
 								{testResult && (
 									<p
 										role="status"

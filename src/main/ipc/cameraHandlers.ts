@@ -2,7 +2,8 @@ import { guarded as ipcMain } from "./guard";
 import { z } from "zod";
 import { cameraErrorMessage } from "../cameras/destinations";
 import { notify } from "./windowHandlers";
-import { discover, cancelDiscovery, ptz, ptzCapabilities } from "../cameras/devices";
+import { cancelDiscovery } from "../cameras/discovery";
+import { ptz, ptzCapabilities } from "../cameras/devices";
 import type {
 	CameraEditableFields,
 	CameraFitMode,
@@ -11,17 +12,23 @@ import type {
 	CameraViewModel,
 } from "@shared/camera.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema } from "@shared/schemas";
+import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema, orientationSchema } from "@shared/schemas";
 import {
 	checkCamera,
+	confirmMove,
 	createCamera,
+	findAgain,
 	getEditableFields,
+	identifyCameras,
 	listCameras,
 	reconnectCamera,
+	reorderCameras,
 	removeCamera,
 	restoreCamera,
+	searchDevices,
 	setCameraEnabled,
 	setCameraFitMode,
+	setCameraOrientation,
 	testCameraInput,
 	toViewModel,
 	updateDevice,
@@ -38,10 +45,18 @@ export async function synchronizeCameras() {
 	try {
 		notify("data");
 		await syncBridge();
+		learnDevices();
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+/** In the background: not knowing a device only means the app cannot offer to look for it. */
+export function learnDevices(): void {
+	void identifyCameras()
+		.then((learned) => learned && notify("data"))
+		.catch(() => {});
 }
 
 async function mutate(write: () => Promise<string | { id: string; alsoUpdated: number }>): Promise<CameraMutation> {
@@ -55,8 +70,20 @@ async function mutate(write: () => Promise<string | { id: string; alsoUpdated: n
 }
 
 export function registerCameraHandlers(): void {
-	ipcMain.handle(IPC_CHANNELS.camerasDiscover, () => discover());
+	ipcMain.handle(IPC_CHANNELS.camerasDiscover, async () => {
+		const found = await searchDevices();
+		// The search also teaches who the registered cameras are.
+		notify("data");
+		return found;
+	});
 	ipcMain.handle(IPC_CHANNELS.camerasCancelDiscovery, () => cancelDiscovery());
+	ipcMain.handle(IPC_CHANNELS.camerasFindAgain, (_event, id: unknown) => findAgain(cameraId.parse(id)));
+	ipcMain.handle(IPC_CHANNELS.camerasConfirmMove, (_event, id: unknown, to: unknown) =>
+		mutate(async () => {
+			const key = cameraId.parse(id);
+			return { id: key, alsoUpdated: confirmMove(key, z.string().max(64).parse(to)) };
+		}),
+	);
 	function camera(raw: unknown) {
 		const id = cameraId.parse(raw);
 		const entry = listCameras().find((candidate) => candidate.id === id);
@@ -94,6 +121,12 @@ export function registerCameraHandlers(): void {
 	ipcMain.handle(IPC_CHANNELS.camerasSetFitMode, (_event, id: unknown, rawFitMode: unknown) => {
 		const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
 		return toViewModel(setCameraFitMode(cameraId.parse(id), fitMode));
+	});
+	ipcMain.handle(IPC_CHANNELS.camerasSetOrientation, (_event, id: unknown, orientation: unknown) =>
+		toViewModel(setCameraOrientation(cameraId.parse(id), orientationSchema.parse(orientation))),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasReorder, (_event, ids: unknown) => {
+		reorderCameras(z.array(cameraId).max(1000).parse(ids));
 	});
 	ipcMain.handle(IPC_CHANNELS.camerasSetEnabled, (_event, id: unknown, enabled: unknown) =>
 		mutate(async () => {

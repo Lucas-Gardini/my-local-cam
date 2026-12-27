@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cameraDirection, type Orientation } from "@shared/orientation";
 import { bindPtz, type Direction } from "../lib/ptz";
 
 const actions: Record<Direction, string> = {
@@ -20,24 +21,27 @@ const names: Record<Direction, string> = {
 
 export function CameraPtz({
 	id,
+	orientation,
 	onOpenChange,
 }: {
 	id: string;
+	orientation: Orientation;
 	onOpenChange: (open: boolean) => void;
 }) {
 	const [caps, setCaps] = useState<{ panTilt: boolean; zoom: boolean }>();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const ptz = useRef<ReturnType<typeof bindPtz>>();
+	const { rotation, mirrored } = orientation;
 	useLayoutEffect(() => {
 		const control = bindPtz(window, (action) => {
 			void window.myLocalCam.cameras
-				.ptz(id, action)
+				.ptz(id, cameraDirection(action, { rotation, mirrored }))
 				.catch(() => setError("Falha no comando PTZ."));
 		});
 		ptz.current = control;
 		return () => control.dispose();
-	}, [id]);
+	}, [id, rotation, mirrored]);
 
 	const open = !!caps || !!error;
 	useEffect(() => {

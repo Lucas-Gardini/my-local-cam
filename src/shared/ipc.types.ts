@@ -3,17 +3,20 @@ import type {
 	CameraFitMode,
 	CameraInput,
 	CameraMutation,
+	CameraSearch,
 	PtzAction,
 	CameraTestResult,
 	CameraViewModel,
 	DvrChannel,
 	DvrInput,
+	FoundDevice,
 	ImportResult,
 } from "./camera.types";
 import type { FloatingPreferences, FloatingState } from "./floating.types";
+import type { Orientation } from "./orientation";
 import type { RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
-import type { AppPreferences, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
+import type { AppPreferences, MonitorInfo, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
 
 export type BridgeState = "stopped" | "starting" | "ready" | "error";
 
@@ -62,6 +65,9 @@ export interface MyLocalCamApi {
 		getEditable(id: string): Promise<CameraEditableFields>;
 		update(id: string, input: CameraInput): Promise<CameraMutation>;
 		setFitMode(id: string, fitMode: CameraFitMode): Promise<CameraViewModel>;
+		setOrientation(id: string, orientation: Orientation): Promise<CameraViewModel>;
+		/** Every camera, in the new order. */
+		reorder(ids: string[]): Promise<void>;
 		/** A paused camera opens no connection, anywhere. */
 		setEnabled(id: string, enabled: boolean): Promise<CameraMutation>;
 		remove(id: string): Promise<CameraMutation>;
@@ -76,7 +82,12 @@ export interface MyLocalCamApi {
 		testChannel(input: CameraInput): Promise<CameraTestResult>;
 		reconnect(id: string): Promise<CameraMutation>;
 		sync(): Promise<boolean>;
-		discover(): Promise<string[]>;
+		/** Every local network, ONVIF and XMEye. */
+		discover(): Promise<FoundDevice[]>;
+		/** Looks for a camera whose IP may have changed. */
+		findAgain(id: string): Promise<CameraSearch>;
+		/** Accepts the address `findAgain` has just suggested. The password only goes there after this. */
+		confirmMove(id: string, to: string): Promise<CameraMutation>;
 		cancelDiscovery(): Promise<void>;
 		ptzCapabilities(id: string): Promise<{ panTilt: boolean; zoom: boolean }>;
 		ptz(id: string, action: PtzAction): Promise<void>;
@@ -151,7 +162,15 @@ export interface MyLocalCamApi {
 		/** Does nothing without an unlock password. */
 		lock(): Promise<void>;
 		onChange(callback: (kind: string) => void): () => void;
+		/** Opens a window on each chosen monitor. Returns how many there are. */
 		monitors(): Promise<number>;
+		monitorList(): Promise<MonitorInfo[]>;
+		chooseMonitor(id: number, chosen: boolean): Promise<MonitorInfo[]>;
+		/** Layout remembered for the monitor of this window. Null in the main one. */
+		windowLayout(): Promise<string | null>;
+		rememberLayout(id: string): Promise<void>;
+		/** Whether this window is showing Ao vivo, to hold the screen on. */
+		watching(on: boolean): Promise<void>;
 		report(players: { status: string; attempts: number; resolution: string | null }[]): Promise<void>;
 		metrics(): Promise<{
 			uptime: number;
@@ -179,6 +198,8 @@ export const IPC_CHANNELS = {
 	camerasUpdate: "cameras:update",
 	camerasSetFitMode: "cameras:setFitMode",
 	camerasSetEnabled: "cameras:setEnabled",
+	camerasSetOrientation: "cameras:setOrientation",
+	camerasReorder: "cameras:reorder",
 	camerasRemove: "cameras:remove",
 	camerasRestore: "cameras:restore",
 	camerasCheck: "cameras:check",
@@ -189,6 +210,8 @@ export const IPC_CHANNELS = {
 	camerasSync: "cameras:sync",
 	camerasDiscover: "cameras:discover",
 	camerasCancelDiscovery: "cameras:cancelDiscovery",
+	camerasFindAgain: "cameras:findAgain",
+	camerasConfirmMove: "cameras:confirmMove",
 	camerasPtzCapabilities: "cameras:ptzCapabilities",
 	camerasPtz: "cameras:ptz",
 

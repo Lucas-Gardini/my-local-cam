@@ -1,4 +1,4 @@
-import { dialog, app, BrowserWindow, screen, type IpcMainInvokeEvent } from "electron";
+import { dialog, app, BrowserWindow, type Display, screen, type IpcMainInvokeEvent } from "electron";
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 import pidusage from "pidusage";
@@ -6,7 +6,9 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { guarded, isLocked } from "./guard";
 import { summarizeMemory } from "../appMetrics";
 import { createMainWindow } from "../createWindow";
-import { unlockAttempts } from "../settings/settingsService";
+import { chooseMonitor, describeMonitors, layoutFor, rememberLayout, type SavedMonitor, toOpen } from "../monitors";
+import { applicationStore } from "../storage/applicationStore";
+import { getPreferences, unlockAttempts } from "../settings/settingsService";
 import { hasWeakStorage } from "../storage/vault";
 import { go2rtcService } from "../bridge/go2rtcService";
 
@@ -23,9 +25,20 @@ function watch(win: BrowserWindow) {
 	win.on("maximize", send);
 	win.on("unmaximize", send);
 }
-export function registerWindowHandlers(main: BrowserWindow) {
+/** `onWatching` hears which windows show Ao vivo. */
+export function registerWindowHandlers(main: BrowserWindow, onWatching: (window: number, on: boolean) => void) {
 	const extra = new Map<number, BrowserWindow>();
 	watch(main);
+	const mainId = main.id;
+	main.once("closed", () => onWatching(mainId, false));
+	const saved = () => applicationStore.getSettings().monitors ?? [];
+	const save = (monitors: SavedMonitor[]) =>
+		applicationStore.setSettings({ ...applicationStore.getSettings(), monitors });
+	const home = () => screen.getDisplayMatching(main.getBounds()).id;
+	const monitorOf = (event: IpcMainInvokeEvent) => {
+		const id = [...extra].find(([, win]) => win.webContents === event.sender)?.[0];
+		return screen.getAllDisplays().find((display) => display.id === id);
+	};
 	guarded.handle(C.windowMinimize, (e) => owner(e).minimize());
 	guarded.handle(C.windowClose, (e) => owner(e).close());
 	guarded.handle(C.windowIsMaximized, (e) => owner(e).isMaximized());
@@ -81,19 +94,57 @@ export function registerWindowHandlers(main: BrowserWindow) {
 				),
 			);
 	});
-	guarded.handle("session:monitors", () => {
-		const home = screen.getDisplayMatching(main.getBounds()).id;
-		extra.get(home)?.close();
-		for (const { id, workArea } of screen.getAllDisplays()) {
-			if (id === home || extra.has(id)) continue;
-			const win = createMainWindow({ ...workArea, maximized: true });
-			extra.set(id, win);
-			watch(win);
-			win.once("closed", () => extra.delete(id));
-		}
+	function openOn({ id, workArea }: Display) {
+		if (extra.has(id)) return;
+		const win = createMainWindow({ ...workArea, maximized: true }, getPreferences().panel.fullscreen);
+		const windowId = win.id;
+		extra.set(id, win);
+		watch(win);
+		win.once("closed", () => {
+			extra.delete(id);
+			onWatching(windowId, false);
+		});
+	}
+	function openMonitors() {
+		extra.get(home())?.close();
+		for (const display of toOpen(saved(), screen.getAllDisplays(), home())) openOn(display);
 		return extra.size;
+	}
+	guarded.handle("session:monitors", openMonitors);
+	guarded.handle("session:monitorList", () => describeMonitors(saved(), screen.getAllDisplays(), home()));
+	guarded.handle("session:chooseMonitor", (_event, id: unknown, raw: unknown) => {
+		const chosen = z.boolean().parse(raw);
+		const display = screen.getAllDisplays().find((entry) => entry.id === id);
+		if (!display) throw new Error("Monitor desconectado.");
+		save(chooseMonitor(saved(), display, chosen));
+		if (!chosen) extra.get(display.id)?.close();
+		return describeMonitors(saved(), screen.getAllDisplays(), home());
 	});
-	screen.on("display-removed", (_, display) => extra.get(display.id)?.close());
+	guarded.handle("session:windowLayout", (event) => {
+		const monitor = monitorOf(event);
+		return monitor ? layoutFor(saved(), monitor) : null;
+	});
+	guarded.handle("session:rememberLayout", (event, id: unknown) => {
+		const monitor = monitorOf(event);
+		if (monitor) save(rememberLayout(saved(), monitor, z.string().max(1024).parse(id)));
+	});
+	guarded.handle("session:watching", (event, on: unknown) => onWatching(owner(event).id, z.boolean().parse(on)));
+	/** Closed because the monitor went away, and not by the user. */
+	const lost = new Set<number>();
+	screen.on("display-removed", (_, { id }) => {
+		if (extra.has(id)) lost.add(id);
+		extra.get(id)?.close();
+	});
+	screen.on("display-added", (_, { id }) => {
+		// The system takes a moment to settle where each monitor is.
+		setTimeout(() => {
+			const wanted = lost.delete(id) || getPreferences().reopenMonitors;
+			if (!wanted || main.isDestroyed()) return;
+			const display = toOpen(saved(), screen.getAllDisplays(), home()).find((entry) => entry.id === id);
+			if (display) openOn(display);
+		}, 1500);
+	});
+	if (getPreferences().reopenMonitors) openMonitors();
 	main.once("closed", () => {
 		for (const win of extra.values()) win.close();
 	});

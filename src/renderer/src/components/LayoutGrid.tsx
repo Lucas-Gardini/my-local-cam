@@ -31,6 +31,7 @@ interface LayoutGridProps {
 	onTilesChange: (tiles: CameraLayoutTile[]) => void;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onEdit?: (cameraId: string) => void;
+	onFind?: (cameraId: string) => void;
 }
 
 export function LayoutGrid({
@@ -48,6 +49,7 @@ export function LayoutGrid({
 	onTilesChange,
 	onStatusChange,
 	onEdit,
+	onFind,
 }: LayoutGridProps) {
 	const [containerHeight, setContainerHeight] = useState<number>(0);
 	/** Null until measured, before any video opens. */
@@ -174,6 +176,7 @@ export function LayoutGrid({
 									onFitModeChange={onFitModeChange}
 									onStatusChange={onStatusChange}
 									onEdit={onEdit}
+									onFind={onFind}
 								/>
 							) : (
 								<div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-zinc-800 text-xs text-zinc-600">

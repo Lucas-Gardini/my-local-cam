@@ -20,6 +20,10 @@ const groups: { title: string; keys: [string, string][] }[] = [
 		],
 	},
 	{
+		title: "Lista de câmeras",
+		keys: [["Alt + ↑ ↓", "Muda a ordem da câmera em foco"]],
+	},
+	{
 		title: "Aplicativo",
 		keys: [
 			["F11", "Tela cheia"],

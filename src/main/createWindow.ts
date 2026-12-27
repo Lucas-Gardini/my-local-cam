@@ -66,7 +66,7 @@ export function loadRenderer(window: BrowserWindow, hash = "", giveUp?: () => vo
 	}
 }
 
-export function createMainWindow(bounds?: WindowBounds): BrowserWindow {
+export function createMainWindow(bounds?: WindowBounds, fullscreen = false): BrowserWindow {
 	// The monitor used last time may be gone, and Windows does not bring the window back.
 	const { x, y, width = 1280, height = 800 } = bounds ?? {};
 	const place =
@@ -88,7 +88,16 @@ export function createMainWindow(bounds?: WindowBounds): BrowserWindow {
 		window.maximize();
 	}
 
-	window.once("ready-to-show", () => window.show());
+	// The same full screen as F11, so the key and the page agree on it. Also after a page that fell comes back.
+	const fill = () => {
+		if (!fullscreen || !window.isVisible()) return;
+		void window.webContents.executeJavaScript("document.documentElement.requestFullscreen()", true).catch(() => {});
+	};
+	window.once("ready-to-show", () => {
+		window.show();
+		fill();
+	});
+	window.webContents.on("did-finish-load", fill);
 
 	loadRenderer(window);
 

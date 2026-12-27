@@ -64,10 +64,30 @@ class RemoteCamera extends VideoRTC {
 }
 customElements.define("remote-camera", RemoteCamera);
 
+/** Same turn and mirror as in the app. On its side, the video takes the height of the frame as its width. */
+function place(node, { rotation, mirrored }) {
+	if (!rotation && !mirrored) return;
+	const turned = rotation % 180 !== 0;
+	node.classList.add("placed");
+	node.style.transform = `translate(-50%, -50%) scaleX(${mirrored ? -1 : 1}) rotate(${rotation}deg)`;
+	const fit = () => {
+		const frame = node.parentElement;
+		if (!frame) return;
+		node.style.width = `${turned ? frame.clientHeight : frame.clientWidth}px`;
+		node.style.height = `${turned ? frame.clientWidth : frame.clientHeight}px`;
+	};
+	requestAnimationFrame(() => {
+		fit();
+		// Old TV browsers do not have it, and there the frame does not change size either.
+		if (window.ResizeObserver && node.parentElement) new ResizeObserver(fit).observe(node.parentElement);
+	});
+}
+
 function player(camera, high) {
 	const status = element("span", { className: "status", textContent: "Conectando…" });
 	const video = document.createElement("remote-camera");
 	video.status = status;
+	place(video, camera);
 	const quality = high ? "&quality=high" : "";
 	video.src = `/ws?camera=${encodeURIComponent(camera.id)}${quality}`;
 	return { video, status };

@@ -7,8 +7,8 @@ import { createAccess, type StoredDevice } from "../src/main/remote/access";
 import { createRemoteServer, type RemoteServer } from "../src/main/remote/server";
 
 const cameras = [
-	{ id: "sala", name: "Sala", lowStreamName: "secret_low", highStreamName: "secret_high" },
-	{ id: "porta", name: "Porta", lowStreamName: "p_low", highStreamName: "p_high" },
+	{ id: "sala", name: "Sala", orientation: { rotation: 90 as const, mirrored: true }, lowStreamName: "secret_low", highStreamName: "secret_high" },
+	{ id: "porta", name: "Porta", orientation: { rotation: 0 as const, mirrored: false }, lowStreamName: "p_low", highStreamName: "p_high" },
 ];
 let shared: typeof cameras;
 let locked: boolean;
@@ -94,7 +94,7 @@ it("não mostra nada a um aparelho sem autorização", async () => {
 	expect(upstream).toHaveLength(0);
 });
 
-it("autoriza com cookie protegido e lista só id e nome", async () => {
+it("autoriza com cookie protegido e lista só id, nome e posição da imagem", async () => {
 	const response = await post(access.pair().code);
 	expect(response.status).toBe(204);
 	const cookie = (response.headers["set-cookie"] as string[])[0];
@@ -104,8 +104,8 @@ it("autoriza com cookie protegido e lista só id e nome", async () => {
 	expect(JSON.parse(state.body)).toEqual({
 		locked: false,
 		cameras: [
-			{ id: "sala", name: "Sala" },
-			{ id: "porta", name: "Porta" },
+			{ id: "sala", name: "Sala", rotation: 90, mirrored: true },
+			{ id: "porta", name: "Porta", rotation: 0, mirrored: false },
 		],
 	});
 	expect(state.headers["set-cookie"]).toBeDefined();

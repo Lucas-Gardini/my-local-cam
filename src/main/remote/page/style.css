@@ -16,6 +16,7 @@ button { cursor: pointer; }
 .single { height: 100%; }
 .single .camera { height: 100%; aspect-ratio: auto; }
 .camera video { width: 100%; height: 100%; object-fit: contain; }
+.placed { position: absolute; left: 50%; top: 50%; }
 .name { position: absolute; left: 12px; bottom: 10px; font-weight: 600; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .single .name { left: 16px; bottom: max(20px, env(safe-area-inset-bottom)); }
 .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: #d4d4d8; pointer-events: none; }

@@ -3,7 +3,7 @@ import { guarded, isTrusted, isLocked, lock, unlock } from "./ipc/guard";
 import { startOfflineAlerts } from "./alerts";
 import { stopCameraOperations } from "./cameras/devices";
 import { notify } from "./ipc/windowHandlers";
-import { app, session, powerMonitor, dialog, safeStorage, type BrowserWindow } from "electron";
+import { app, session, powerMonitor, powerSaveBlocker, dialog, safeStorage, type BrowserWindow } from "electron";
 import { deleteLegacyGo2rtcConfig } from "./bridge/go2rtcConfig";
 import { go2rtcService } from "./bridge/go2rtcService";
 import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRepository";
@@ -18,10 +18,12 @@ import { registerRemoteAccess, type RemoteAccess } from "./remote";
 import { registerIpcHandlers } from "./ipc";
 import { restartBridge } from "./ipc/bridgeHandlers";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
+import { learnDevices } from "./ipc/cameraHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 import { prepareVault } from "./storage/vault";
-import { syncAutostart } from "./settings/settingsService";
+import { getPreferences, syncAutostart } from "./settings/settingsService";
+import { shouldStayAwake } from "./stayAwake";
 import { registerPhotos } from "./photos";
 import { registerUpdates } from "./updates";
 import { createResume } from "./resume";
@@ -47,6 +49,20 @@ const sessionLock = createSessionLock({
 		void go2rtcService.stop();
 	},
 });
+/** Windows showing Ao vivo right now. */
+const watching = new Set<number>();
+let awake: number | null = null;
+function holdScreen() {
+	const hold =
+		!quitting &&
+		shouldStayAwake(getPreferences().panel, { watching: watching.size > 0, locked: isLocked(), now: new Date() });
+	if (hold && awake === null) awake = powerSaveBlocker.start("prevent-display-sleep");
+	else if (!hold && awake !== null) {
+		powerSaveBlocker.stop(awake);
+		awake = null;
+	}
+}
+
 const linuxScreenLock =
 	process.platform === "linux" ? createLinuxScreenLock({ locked: sessionLock.systemLocked }) : null;
 
@@ -81,6 +97,7 @@ async function bootstrap(): Promise<void> {
 	};
 	setInterval(() => {
 		lockIfIdle();
+		holdScreen();
 		if (!quitting) linuxScreenLock?.set(!!applicationStore.getSettings().lockWithSystem);
 	}, 2000).unref();
 	// Never emitted on Linux.
@@ -126,6 +143,9 @@ async function bootstrap(): Promise<void> {
 		console.error("[autostart] não foi possível atualizar o início automático");
 	}
 	ensureDefaultLayout();
+	const { layoutId, fullscreen } = getPreferences().panel;
+	if (layoutId !== applicationStore.getSelectedLayoutId() && applicationStore.getLayouts().some(({ id }) => id === layoutId))
+		applicationStore.setSelectedLayoutId(layoutId);
 
 	try {
 		if (!isLocked()) await go2rtcService.start(listResolvedCameras());
@@ -136,9 +156,15 @@ async function bootstrap(): Promise<void> {
 		);
 	}
 
+	if (!isLocked()) learnDevices();
+
 	const bounds = applicationStore.getWindowBounds();
-	mainWindow = createMainWindow(bounds);
-	registerWindowHandlers(mainWindow);
+	mainWindow = createMainWindow(bounds, fullscreen);
+	registerWindowHandlers(mainWindow, (id, on) => {
+		if (on) watching.add(id);
+		else watching.delete(id);
+		holdScreen();
+	});
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
 	registerPhotos();
@@ -171,6 +197,7 @@ async function bootstrap(): Promise<void> {
 async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
+	holdScreen();
 	gpuMonitor.stop();
 	stopAlerts?.();
 	linuxScreenLock?.set(false);

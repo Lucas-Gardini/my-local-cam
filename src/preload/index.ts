@@ -9,6 +9,9 @@ const api: MyLocalCamApi = {
 		getEditable: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasGetEditable, id),
 		update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.camerasUpdate, id, input),
 		setFitMode: (id, fitMode) => ipcRenderer.invoke(IPC_CHANNELS.camerasSetFitMode, id, fitMode),
+		setOrientation: (id, orientation) =>
+			ipcRenderer.invoke(IPC_CHANNELS.camerasSetOrientation, id, orientation),
+		reorder: (ids) => ipcRenderer.invoke(IPC_CHANNELS.camerasReorder, ids),
 		setEnabled: (id, enabled) => ipcRenderer.invoke(IPC_CHANNELS.camerasSetEnabled, id, enabled),
 		remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRemove, id),
 		restore: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRestore, id),
@@ -19,6 +22,8 @@ const api: MyLocalCamApi = {
 		sync: () => ipcRenderer.invoke(IPC_CHANNELS.camerasSync),
 		discover: () => ipcRenderer.invoke(IPC_CHANNELS.camerasDiscover),
 		cancelDiscovery: () => ipcRenderer.invoke(IPC_CHANNELS.camerasCancelDiscovery),
+		findAgain: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasFindAgain, id),
+		confirmMove: (id, to) => ipcRenderer.invoke(IPC_CHANNELS.camerasConfirmMove, id, to),
 		ptzCapabilities: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzCapabilities, id),
 		ptz: (id, action) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtz, id, action),
 		reconnect: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasReconnect, id),
@@ -84,6 +89,11 @@ const api: MyLocalCamApi = {
 		lock: () => ipcRenderer.invoke("session:lock"),
 		report: (players) => ipcRenderer.invoke("session:report", players),
 		monitors: () => ipcRenderer.invoke("session:monitors"),
+		monitorList: () => ipcRenderer.invoke("session:monitorList"),
+		chooseMonitor: (id, chosen) => ipcRenderer.invoke("session:chooseMonitor", id, chosen),
+		windowLayout: () => ipcRenderer.invoke("session:windowLayout"),
+		rememberLayout: (id) => ipcRenderer.invoke("session:rememberLayout", id),
+		watching: (on) => ipcRenderer.invoke("session:watching", on),
 		metrics: () => ipcRenderer.invoke("session:metrics"),
 		onChange(callback) {
 			const listener = (_: IpcRendererEvent, kind: string) => callback(kind);

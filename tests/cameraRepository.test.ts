@@ -14,11 +14,19 @@ import {
 	reconnectCamera,
 	listResolvedCameras,
 	setCameraEnabled,
+	setCameraOrientation,
+	confirmMove,
+	findAgain,
+	identifyCameras,
+	searchDevices,
+	reorderCameras,
 } from "../src/main/cameras/cameraRepository";
 import { registerCameraHandlers } from "../src/main/ipc/cameraHandlers";
 import { stopCameraOperations } from "../src/main/cameras/devices";
 
-const { probe, sync, handlers, bridge } = vi.hoisted(() => ({
+const { probe, sync, handlers, bridge, search, identify } = vi.hoisted(() => ({
+	search: vi.fn(),
+	identify: vi.fn(),
 	bridge: { state: "ready" },
 	probe: vi.fn(),
 	sync: vi.fn(),
@@ -49,6 +57,7 @@ vi.mock("../src/main/storage/applicationStore", () => ({
 vi.mock("../src/main/bridge/go2rtcService", () => ({
 	go2rtcService: { probe, getStatus: () => bridge },
 }));
+vi.mock("../src/main/cameras/discovery", () => ({ search, identify, cancelDiscovery: vi.fn() }));
 vi.mock("../src/main/ipc/windowHandlers", () => ({ notify: vi.fn() }));
 vi.mock("../src/main/ipc/bridgeHandlers", () => ({
 	syncBridge: sync,
@@ -72,6 +81,8 @@ const input = {
 beforeEach(() => {
 	cameras = [];
 	bridge.state = "ready";
+	search.mockReset().mockResolvedValue([]);
+	identify.mockReset().mockResolvedValue(new Map());
 	probe.mockReset().mockResolvedValue({ ok: true });
 });
 it("retains embedded credentials and sensitive query fields on rename, test and reconnect", async () => {
@@ -96,7 +107,7 @@ it("retains embedded credentials and sensitive query fields on rename, test and 
 	expect(renamed.lowQualitySource).toBe(source);
 	expect(toViewModel(renamed)).toEqual({ ...before, name: "Sala" });
 	await testCameraInput({ ...editable, password: "" }, id);
-	expect(probe).toHaveBeenCalledWith(source);
+	expect(probe).toHaveBeenCalledWith(source, true);
 	expect((await reconnectCamera(id)).lowQualitySource).toBe(source);
 });
 it("retains embedded RTSP credentials across a path change only at the same destination", async () => {
@@ -150,7 +161,7 @@ it("checks independent HD and SD with a retained password", async () => {
 	probe.mockResolvedValueOnce({ ok: false, reason: "timeout" });
 	const result = await testCameraInput({ ...input, password: "", lowQualityUrl: "rtsp://CAM:554/sd" }, id);
 	expect(probe).toHaveBeenCalledTimes(2);
-	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/hd");
+	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/hd", true);
 	expect(result.ok).toBe(false);
 	expect(result.message).toMatch(/SD.*tempo/i);
 });
@@ -209,7 +220,7 @@ it("verifica a fonte salva sem resolver o cadastro de novo", async () => {
 	const { id } = await createCamera(input);
 	const check = () => handlers.get("cameras:check")({}, id);
 	expect(await check()).toEqual({ ok: true, message: "conectada" });
-	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/sd");
+	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/sd", false);
 	expect(probe).toHaveBeenCalledTimes(1);
 	probe.mockResolvedValueOnce({ ok: false, reason: "authentication" });
 	expect(await check()).toEqual({ ok: false, message: "autenticação recusada" });
@@ -322,4 +333,114 @@ it("pausar tira a câmera do serviço de vídeo e ativar traz de volta com a mes
 	// The old address must not open again.
 	expect(toViewModel(cameras[0]).lowStreamName).not.toBe(before.lowStreamName);
 	expect(() => setCameraEnabled("outra", false)).toThrow();
+});
+it("girar vale só para a câmera escolhida e não mexe na conexão", async () => {
+	const first = await createCamera(input);
+	const second = await createCamera(input);
+	expect(toViewModel(first).orientation).toEqual({ rotation: 0, mirrored: false });
+	const before = toViewModel(first);
+	setCameraOrientation(first.id, { rotation: 90, mirrored: true });
+	expect(toViewModel(cameras[0])).toEqual({ ...before, orientation: { rotation: 90, mirrored: true } });
+	expect(cameras[1]).toEqual(second);
+	const edited = await updateCamera(first.id, { ...input, lowQualityUrl: "rtsp://cam/novo" });
+	expect(edited.orientation).toEqual({ rotation: 90, mirrored: true });
+});
+it("a ordem nova precisa ter exatamente as câmeras cadastradas", async () => {
+	const ids: string[] = [];
+	for (const name of ["A", "B", "C"]) ids.push((await createCamera({ ...input, name })).id);
+	reorderCameras([ids[2], ids[0], ids[1]]);
+	expect(cameras.map((camera) => camera.name)).toEqual(["C", "A", "B"]);
+	for (const wrong of [[ids[0], ids[1]], [ids[0], ids[0], ids[1]], [...ids, "outra"]])
+		expect(() => reorderCameras(wrong)).toThrow(/lista/i);
+	expect(cameras.map((camera) => camera.name)).toEqual(["C", "A", "B"]);
+});
+it("o teste mostra SD e HD, e avisa quando são a mesma transmissão", async () => {
+	const picture = (codec: string) => ({ codec, frame: new Uint8Array([1]) });
+	probe.mockResolvedValueOnce({ ok: true, picture: picture("H.264") });
+	probe.mockResolvedValueOnce({ ok: true, picture: picture("H.265") });
+	const both = await testCameraInput(input);
+	expect(both).toMatchObject({ ok: true, same: false, low: picture("H.264"), high: picture("H.265") });
+	probe.mockResolvedValueOnce({ ok: true, picture: picture("H.264") });
+	const single = await testCameraInput({ ...input, highQualityUrl: "" });
+	expect(single).toMatchObject({ ok: true, same: true, low: picture("H.264"), high: picture("H.264") });
+	expect(probe).toHaveBeenCalledTimes(3);
+});
+it("a busca de canais do DVR não pede imagem", async () => {
+	const result = await testCameraInput(input, undefined, true);
+	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/sd", false);
+	expect(result).not.toHaveProperty("low");
+});
+const lan = (host: string, extra = {}) => ({
+	...input,
+	xaddrs: "",
+	lowQualityUrl: `rtsp://${host}/sd`,
+	highQualityUrl: `rtsp://${host}/hd`,
+	...extra,
+});
+const seen = (host: string, deviceId: string | null = "urn:a") => ({
+	kind: "onvif",
+	host,
+	address: `http://${host}/onvif`,
+	name: "IPC",
+	model: null,
+	channels: null,
+	deviceId,
+});
+it("a busca marca as cadastradas, sem entregar o identificador à tela", async () => {
+	await createCamera(lan("192.168.0.5", { name: "Portão" }));
+	search.mockResolvedValue([seen("192.168.0.5"), seen("192.168.0.6", "urn:b")]);
+	const found = await searchDevices();
+	expect(found.map(({ host, registered }) => [host, registered])).toEqual([["192.168.0.5", ["Portão"]], ["192.168.0.6", []]]);
+	expect(JSON.stringify(found)).not.toContain("urn:");
+	expect(cameras[0].deviceId).toBe("urn:a");
+	expect(toViewModel(cameras[0]).findable).toBe(true);
+});
+it("aprende o identificador uma vez e não troca pelo de outro aparelho", async () => {
+	const { updatedAt } = await createCamera(lan("192.168.0.5"));
+	identify.mockResolvedValueOnce(new Map([["192.168.0.5", "urn:a"]]));
+	expect(await identifyCameras()).toBe(true);
+	expect(cameras[0]).toMatchObject({ deviceId: "urn:a", updatedAt });
+	expect(await identifyCameras()).toBe(false);
+	expect(identify).toHaveBeenLastCalledWith([]);
+	search.mockResolvedValue([seen("192.168.0.5", "urn:intruso")]);
+	await searchDevices();
+	expect(cameras[0].deviceId).toBe("urn:a");
+});
+it("esquece o identificador quando o endereço é trocado à mão", async () => {
+	const { id } = await createCamera(lan("192.168.0.5"));
+	search.mockResolvedValue([seen("192.168.0.5")]);
+	await searchDevices();
+	expect((await updateCamera(id, lan("192.168.0.5", { lowQualityUrl: "rtsp://192.168.0.5/outra" }))).deviceId).toBe("urn:a");
+	expect((await updateCamera(id, lan("192.168.0.8"))).deviceId).toBeUndefined();
+});
+it("reencontra a câmera e só troca o endereço depois da confirmação, com os outros canais", async () => {
+	const { id } = await createCamera(lan("192.168.0.5", { name: "Um" }));
+	await createCamera(lan("192.168.0.5", { name: "Dois" }));
+	await createCamera(lan("192.168.0.7", { name: "Outra" }));
+	search.mockResolvedValueOnce([seen("192.168.0.5")]);
+	await searchDevices();
+	const before = structuredClone(cameras);
+	search.mockResolvedValueOnce([seen("192.168.0.9")]);
+	expect(await findAgain(id)).toEqual({ state: "moved", from: "192.168.0.5", to: "192.168.0.9", others: ["Dois"] });
+	expect(cameras).toEqual(before);
+	expect(probe).not.toHaveBeenCalled();
+	expect(() => confirmMove(id, "192.168.0.66")).toThrow(/de novo/i);
+	expect(cameras).toEqual(before);
+	expect(confirmMove(id, "192.168.0.9")).toBe(1);
+	expect(cameras.map((camera) => camera.lowQualitySource)).toEqual([
+		"rtsp://ana:key@192.168.0.9/sd",
+		"rtsp://ana:key@192.168.0.9/sd",
+		"rtsp://ana:key@192.168.0.7/sd",
+	]);
+	expect(cameras[0]).toMatchObject({ id, name: "Um", deviceId: "urn:a" });
+	expect(() => confirmMove(id, "192.168.0.9")).toThrow(/de novo/i);
+});
+it("bloquear o app descarta a sugestão de troca", async () => {
+	const { id } = await createCamera(lan("192.168.0.5"));
+	search.mockResolvedValueOnce([seen("192.168.0.5")]);
+	await searchDevices();
+	search.mockResolvedValueOnce([seen("192.168.0.9")]);
+	await findAgain(id);
+	invalidateCameraSources();
+	expect(() => confirmMove(id, "192.168.0.9")).toThrow(/de novo/i);
 });

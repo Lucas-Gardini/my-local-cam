@@ -1,5 +1,6 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
+import type { Orientation } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
@@ -21,9 +22,11 @@ interface ViewerPageProps {
 	baseUrl: string;
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
+	onOrientationChange: (cameraId: string, orientation: Orientation) => Promise<void>;
 	onActivate: (cameraId: string) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onEdit?: (cameraId: string) => void;
+	onFind?: (cameraId: string) => void;
 	/** What to offer while the layout is empty. Absent in the extra windows. */
 	empty?: React.ReactNode;
 }
@@ -40,9 +43,11 @@ export function ViewerPage({
 	onTilesChange,
 	onExpandedChange,
 	onFitModeChange,
+	onOrientationChange,
 	onActivate,
 	onStatusChange,
 	onEdit,
+	onFind,
 	empty,
 }: ViewerPageProps) {
 	/** Only while expanded: the choice for the grid stays as it was. */
@@ -108,6 +113,7 @@ export function ViewerPage({
 				onTilesChange={onTilesChange}
 				onStatusChange={onStatusChange}
 				onEdit={onEdit}
+				onFind={onFind}
 			/>
 
 			{expandedCamera && (
@@ -122,8 +128,10 @@ export function ViewerPage({
 						quality={chooseQuality(defaultQuality, adaptive, true, expandedQuality ?? expandedTile?.quality)}
 						onQualityChange={setExpandedQuality}
 						onFitModeChange={onFitModeChange}
+						onOrientationChange={onOrientationChange}
 						onStatusChange={onStatusChange}
 						onEdit={onEdit}
+						onFind={onFind}
 						fullscreen
 					/>
 				</div>

@@ -4,16 +4,19 @@ import type {
 	CameraEditableFields,
 	CameraFitMode,
 	CameraInput,
+	CameraSearch,
 	CameraViewModel,
 	CameraTestResult,
 	DvrChannel,
 	DvrInput,
+	FoundDevice,
 	ImportedCamera,
 	ImportResult,
 	ResolvedCamera,
 } from "@shared/camera.types";
 import { assertUnlocked } from "../ipc/guard";
 import { onvifChannelOf, withOnvifChannel } from "@shared/dvr";
+import { type Orientation, UPRIGHT } from "@shared/orientation";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { AUTHENTICATION_REFUSED, destination, prepareInput, CameraError, cameraErrorMessage, retainRtspCredentials } from "./destinations";
 import { go2rtcService } from "../bridge/go2rtcService";
@@ -23,6 +26,8 @@ import { resolveCameraSources, type ResolvedSources } from "./cameraResolver";
 import { countOnvifChannels } from "./onvifResolver";
 import { resolveXmCamera } from "./xmResolver";
 import { injectCredentials, slugify } from "./sourceUtils";
+import { type Discovered, identify, search } from "./discovery";
+import { hostOf, locate, moveCamera } from "./relocation";
 import { cameraGeneration, invalidateController, stopCameraOperations } from "./devices";
 
 function makeCameraId(name: string): string {
@@ -54,6 +59,7 @@ export function listCameras(): Camera[] {
 const streams = new Map<string, { source: string | null; name: string }>();
 export function invalidateCameraSources() {
 	streams.clear();
+	suggestion = null;
 	removals.clear();
 	void stopCameraOperations();
 }
@@ -92,6 +98,8 @@ export function toViewModel(camera: Camera): CameraViewModel {
 		onvif: camera.sourceType === "onvif",
 		enabled: camera.enabled,
 		fitMode: camera.fitMode,
+		orientation: camera.orientation ?? UPRIGHT,
+		findable: !!camera.deviceId,
 		lowStreamName: streamName(camera, "low"),
 		highStreamName: streamName(camera, "high"),
 	};
@@ -112,11 +120,13 @@ async function buildCamera(
 		createdAt: string;
 		enabled: boolean;
 		fitMode: CameraFitMode;
+		orientation?: Orientation;
 	},
 	input: CameraInput,
+	previous?: Camera,
 ): Promise<Camera> {
 	const resolved = await resolveCameraSources(toImportedShape(prepareInput(input)));
-	return {
+	const camera: Camera = {
 		id: base.id,
 		name: input.name,
 		sourceType: resolved.sourceType,
@@ -127,9 +137,13 @@ async function buildCamera(
 		highQualitySource: resolved.highSource,
 		enabled: base.enabled,
 		fitMode: base.fitMode,
+		...(base.orientation && { orientation: base.orientation }),
 		createdAt: base.createdAt,
 		updatedAt: nowIso(),
 	};
+	// Another address may be another device.
+	if (previous?.deviceId && hostOf(previous) === hostOf(camera)) camera.deviceId = previous.deviceId;
+	return camera;
 }
 
 export async function importCameras(imported: ImportedCamera[]): Promise<ImportResult> {
@@ -372,7 +386,7 @@ export async function updateCamera(id: string, input: CameraInput, reconnect = f
 	const base = { ...current, enabled: input.enabled ?? current.enabled };
 	const updated = unchanged
 		? { ...base, name: input.name, updatedAt: nowIso() }
-		: await buildCamera(base, effective);
+		: await buildCamera(base, effective, current);
 	operation.check();
 	applicationStore.setCameras(listCameras().map((camera) => (camera.id === id ? updated : camera)));
 	invalidateController(id);
@@ -384,6 +398,83 @@ export function setCameraFitMode(id: string, fitMode: CameraFitMode): Camera {
 	const updated = { ...findCamera(id), fitMode, updatedAt: nowIso() };
 	applicationStore.setCameras(listCameras().map((camera) => (camera.id === id ? updated : camera)));
 	return updated;
+}
+
+/** Only fills what is missing: another device may have taken the address meanwhile. */
+function rememberDevices(ids: Map<string, string>): void {
+	const learned = (camera: Camera) => (camera.deviceId ? undefined : ids.get(hostOf(camera) ?? ""));
+	const cameras = listCameras();
+	// Without `updatedAt`, since nothing the user sees has changed.
+	if (cameras.some(learned))
+		applicationStore.setCameras(cameras.map((camera) => ({ ...camera, ...(learned(camera) && { deviceId: learned(camera) }) })));
+}
+const idsOf = (found: Discovered[]) =>
+	new Map(found.flatMap(({ host, deviceId }): [string, string][] => (deviceId ? [[host, deviceId]] : [])));
+
+export async function searchDevices(): Promise<FoundDevice[]> {
+	const start = cameraGeneration();
+	const found = await search();
+	checkEpoch(start);
+	rememberDevices(idsOf(found));
+	const cameras = listCameras();
+	return found.map(({ deviceId: _, ...device }) => ({
+		...device,
+		registered: cameras.filter((camera) => hostOf(camera) === device.host).map((camera) => camera.name),
+	}));
+}
+
+/** Learns who each camera is while its address still works, to find it again later. True if it learned any. */
+export async function identifyCameras(): Promise<boolean> {
+	const start = cameraGeneration();
+	const unknown = listCameras().filter((camera) => camera.enabled && !camera.deviceId);
+	const ids = await identify(unknown.flatMap((camera) => hostOf(camera) ?? []));
+	if (!ids.size) return false;
+	checkEpoch(start);
+	rememberDevices(ids);
+	return true;
+}
+
+let suggestion: { id: string; from: string; to: string } | null = null;
+const sameDevice = (from: string) => listCameras().filter((camera) => hostOf(camera) === from);
+
+/** Nothing is sent to the new address besides the search itself, which carries no password. */
+export async function findAgain(id: string): Promise<CameraSearch> {
+	const start = cameraGeneration();
+	suggestion = null;
+	const found = await search();
+	checkEpoch(start);
+	const location = locate(findCamera(id), listCameras(), found);
+	if (location.state !== "moved") return location;
+	suggestion = { id, from: location.from, to: location.to };
+	const others = sameDevice(location.from).filter((camera) => camera.id !== id);
+	return { ...location, others: others.map((camera) => camera.name) };
+}
+
+/** Only accepts the address the user was just shown. Returns how many other cameras moved along. */
+export function confirmMove(id: string, to: string): number {
+	const agreed = suggestion;
+	if (!agreed || agreed.id !== id || agreed.to !== to || hostOf(findCamera(id)) !== agreed.from)
+		throw new CameraError("A busca não vale mais. Procure de novo.");
+	suggestion = null;
+	const moving = new Set(sameDevice(agreed.from).map((camera) => camera.id));
+	applicationStore.setCameras(listCameras().map((camera) => (moving.has(camera.id) ? moveCamera(camera, to) : camera)));
+	for (const camera of moving) invalidateController(camera);
+	return moving.size - 1;
+}
+
+export function setCameraOrientation(id: string, orientation: Orientation): Camera {
+	const updated = { ...findCamera(id), orientation, updatedAt: nowIso() };
+	applicationStore.setCameras(listCameras().map((camera) => (camera.id === id ? updated : camera)));
+	return updated;
+}
+
+/** The order of the list is the channel number, and also the order of the floating camera and of the remote page. */
+export function reorderCameras(ids: string[]): void {
+	const cameras = new Map(listCameras().map((camera) => [camera.id, camera]));
+	const ordered = [...new Set(ids)].flatMap((id) => cameras.get(id) ?? []);
+	if (ids.length !== cameras.size || ordered.length !== cameras.size)
+		throw new CameraError("A lista de câmeras mudou. Tente de novo.");
+	applicationStore.setCameras(ordered);
 }
 
 /** Paused, a camera keeps its registration and its places, but nothing connects to it. */
@@ -419,12 +510,12 @@ const failureMessages = {
 	unknown: "falha desconhecida",
 };
 
-async function probe(source: string) {
+async function probe(source: string, withPicture = false) {
 	try {
-		const result = await go2rtcService.probe(source);
-		return result.ok ? "online" : (result.reason ?? "unknown");
+		const { ok, reason, picture } = await go2rtcService.probe(source, withPicture);
+		return { state: ok ? "online" : (reason ?? "unknown"), picture } as const;
 	} catch {
-		return "unavailable";
+		return { state: "unavailable" } as const;
 	}
 }
 
@@ -435,7 +526,7 @@ export async function checkCamera(id: string): Promise<{ ok: boolean; message: s
 		if (go2rtcService.getStatus().state !== "ready") throw new Error("Serviço de vídeo indisponível.");
 	};
 	assertBridge();
-	const result = lowQualitySource ? await probe(lowQualitySource) : "unavailable";
+	const result = lowQualitySource ? (await probe(lowQualitySource)).state : "unavailable";
 	// The bridge may have stopped meanwhile, which says nothing about the camera.
 	assertBridge();
 	return result === "online" ? { ok: true, message: "conectada" } : { ok: false, message: failureMessages[result] };
@@ -449,17 +540,19 @@ export async function testCameraInput(input: CameraInput, id?: string, quick = f
 			toImportedShape(editInput(input, operation.current)),
 		);
 		operation.check();
-		const low = await probe(resolved.lowSource);
+		const same = resolved.lowSource === resolved.highSource;
+		const low = await probe(resolved.lowSource, !quick);
 		operation.check();
-		const high = quick || resolved.lowSource === resolved.highSource ? low : await probe(resolved.highSource);
+		const high = quick || same ? low : await probe(resolved.highSource, true);
 		operation.check();
-		const ok = low === "online" && high === "online";
-		const describe = (value: Awaited<ReturnType<typeof probe>>) =>
-			value === "online" ? "conectada" : failureMessages[value];
+		const ok = low.state === "online" && high.state === "online";
+		const describe = ({ state }: Awaited<ReturnType<typeof probe>>) =>
+			state === "online" ? "conectada" : failureMessages[state];
 		return {
 			ok,
-			status: ok ? "online" : [low, high].includes("authentication") ? "authentication-error" : "offline",
+			status: ok ? "online" : [low.state, high.state].includes("authentication") ? "authentication-error" : "offline",
 			message: quick ? describe(low) : "SD — " + describe(low) + "\nHD — " + describe(high),
+			...(!quick && { low: low.picture, high: high.picture, same }),
 		};
 	} catch (error) {
 		const message = cameraErrorMessage(error);

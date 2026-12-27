@@ -42,6 +42,8 @@ class Child extends EventEmitter {
 }
 let child: Child;
 const writes: string[] = [];
+const frames: string[] = [];
+let frame: Uint8Array<ArrayBuffer> | null = null;
 const streams = new Map<string, string>();
 let refused = "",
 	probeError = "",
@@ -55,6 +57,11 @@ beforeEach(() => {
 		const { pathname, searchParams: q } = new URL(url);
 		if (pathname === "/api/schemes") return Response.json(["rtsp"]);
 		if (pathname === "/api") return Response.json({});
+		if (pathname === "/api/frame.mp4") {
+			frames.push(q.get("src")!);
+			if (!frame) throw new DOMException("timeout", "TimeoutError");
+			return new Response(frame);
+		}
 		const name = q.get("name") || q.get("src") || "";
 		if (init.method && init.method !== "GET") {
 			writes.push(init.method + " " + pathname + " " + name);
@@ -74,7 +81,7 @@ beforeEach(() => {
 				[...streams].map(([name, url]) => [
 					name,
 					{
-						producers: [connected ? { id: 1, url, medias: ["video"] } : { url }],
+						producers: [connected ? { id: 1, url, medias: ["audio, recvonly, PCMA/8000", "video, recvonly, H265"] } : { url }],
 					},
 				]),
 			),
@@ -87,6 +94,8 @@ afterEach(async () => {
 	vi.unstubAllGlobals();
 	streams.clear();
 	writes.length = 0;
+	frames.length = 0;
+	frame = null;
 	busy = false;
 	refused = "";
 	connected = false;
@@ -203,4 +212,22 @@ it("cancels a pending launch before touching cameras when the session closes", a
 	await stop;
 	expect(spawn).not.toHaveBeenCalled();
 	expect(writes).toEqual([]);
+});
+it("o teste traz um quadro pela conexão já aberta, só quando pedido", async () => {
+	await bridge.start([]);
+	connected = true;
+	frame = new Uint8Array([1, 2, 3]);
+	expect(await bridge.probe(a.lowSource)).not.toHaveProperty("picture");
+	expect(frames).toEqual([]);
+	const { ok, picture } = await bridge.probe(a.lowSource, true);
+	expect(ok).toBe(true);
+	expect(picture).toEqual({ codec: "H.265", frame: new Uint8Array([1, 2, 3]) });
+	// Asked by the name already registered: no other connection, no other password attempt.
+	expect(frames[0]).toMatch(/^probe_/);
+	expect(writes.at(-1)).toBe(`DELETE /api/streams ${frames[0]}`);
+});
+it("sem quadro, a câmera continua conectada", async () => {
+	await bridge.start([]);
+	connected = true;
+	expect(await bridge.probe(a.lowSource, true)).toMatchObject({ ok: true, picture: { codec: "H.265", frame: null } });
 });

@@ -2,18 +2,21 @@ import { type FormEvent, useRef, useState } from "react";
 import { AlertSettings } from "../components/AlertSettings";
 import { DataSettings } from "../components/DataSettings";
 import { FloatingSettings } from "../components/FloatingSettings";
+import { PanelSettings } from "../components/PanelSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
 import { UpdateSettings } from "../components/UpdateSettings";
 import { Toggle } from "../components/Toggle";
+import type { CameraLayout } from "@shared/layout.types";
 import { useUnsaved } from "../lib/unsaved";
 import type { useSettings } from "../stores/settingsStore";
 
 interface SettingsPageProps {
 	settingsState: ReturnType<typeof useSettings>;
+	layouts: CameraLayout[];
 	onShowShortcuts: () => void;
 }
 
-export function SettingsPage({ settingsState, onShowShortcuts }: SettingsPageProps) {
+export function SettingsPage({ settingsState, layouts, onShowShortcuts }: SettingsPageProps) {
 	const { preferences, updatePreferences, silentRefresh } = settingsState;
 
 	const [currentPassword, setCurrentPassword] = useState("");
@@ -135,6 +138,8 @@ export function SettingsPage({ settingsState, onShowShortcuts }: SettingsPagePro
 					</div>
 				</div>
 			</section>
+
+			<PanelSettings preferences={preferences} layouts={layouts} update={updatePreferences} />
 
 			<UpdateSettings preferences={preferences} update={updatePreferences} />
 

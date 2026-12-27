@@ -1,4 +1,5 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
+import { isTurned, videoTransform } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
 import type { FailureReason } from "@shared/streamFailure";
 import { useLayoutEffect, useRef } from "react";
@@ -135,5 +136,19 @@ export function CameraPlayer({
 		};
 	}, [cameraId, baseUrl, streamName, streams, onState, onMedia, onAudio, onMuted]);
 	useLayoutEffect(() => visibility.current?.(covered));
-	return <div ref={containerRef} className="h-full w-full" />;
+	const transform = videoTransform(camera.orientation);
+	const [width, height] = isTurned(camera.orientation) ? ["100cqh", "100cqw"] : ["100%", "100%"];
+	return (
+		<div className="relative h-full w-full overflow-hidden [container-type:size]">
+			{/* On its side, the video takes the height of the area as its width. */}
+			<div
+				ref={containerRef}
+				style={
+					transform
+						? { position: "absolute", left: "50%", top: "50%", width, height, transform: `translate(-50%, -50%) ${transform}` }
+						: { width, height }
+				}
+			/>
+		</div>
+	);
 }
