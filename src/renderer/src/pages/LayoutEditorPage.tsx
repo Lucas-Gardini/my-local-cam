@@ -64,6 +64,30 @@ const presetMeta: Array<{
 	},
 ];
 
+/** Saves on `Enter` or when the field loses focus. An empty name goes back to the saved one. */
+function LayoutName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+	const [draft, setDraft] = useState<string | null>(null);
+
+	function commit() {
+		const next = draft?.trim();
+		setDraft(null);
+		if (next && next !== name) onRename(next);
+	}
+
+	return (
+		<input
+			id="layout-name"
+			value={draft ?? name}
+			onChange={(event) => setDraft(event.target.value)}
+			onBlur={commit}
+			onKeyDown={(event) => {
+				if (event.key === "Enter") commit();
+			}}
+			className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-zinc-100 focus:border-zinc-500 focus:outline-none"
+		/>
+	);
+}
+
 export function LayoutEditorPage({
 	layoutsState,
 	cameras,
@@ -193,12 +217,7 @@ export function LayoutEditorPage({
 						<label htmlFor="layout-name" className="mb-1.5 block text-xs font-medium text-zinc-300">
 							Nome do layout
 						</label>
-						<input
-							id="layout-name"
-							value={selected.name}
-							onChange={(event) => handleRename(event.target.value)}
-							className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-zinc-100 focus:border-zinc-500 focus:outline-none"
-						/>
+						<LayoutName key={selected.id} name={selected.name} onRename={handleRename} />
 					</div>
 
 					<div>

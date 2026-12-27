@@ -113,6 +113,41 @@ async function checkRemovals(run) {
 	await run(`myLocalCam.cameras.remove(${JSON.stringify(cameras[0].id)})`);
 	await click(run, "Ao vivo");
 }
+
+async function checkLayoutName(run) {
+	await click(run, "Editar layout");
+	const type = (value) =>
+		run(`{
+			const input = document.querySelector("#layout-name")
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,${JSON.stringify(value)})
+			input.dispatchEvent(new Event("input",{bubbles:true}))
+		}`).then(() => wait(150));
+	// A hidden window has no focus, so the events are sent by hand.
+	const send = (event) => run(`document.querySelector("#layout-name").dispatchEvent(${event})`).then(() => wait(150));
+	const leave = () => send('new FocusEvent("focusout",{bubbles:true})');
+	const shown = () => run('document.querySelector("#layout-name").value');
+	const saved = () => run("myLocalCam.layouts.getSelected().then(l => l.name)");
+	const original = await saved();
+	await type("");
+	assert.equal(await shown(), "", "O nome pode ficar vazio durante a edição");
+	await type("Sala");
+	assert.equal(await saved(), original, "Digitar não grava");
+	await send('new KeyboardEvent("keydown",{key:"Enter",bubbles:true})');
+	assert.equal(await saved(), "Sala", "Enter grava");
+	await type("  ");
+	await leave();
+	assert.equal(await shown(), "Sala", "Vazio volta ao nome anterior");
+	await type("Quintal");
+	// Another change right after leaving the field must not bring the old name back.
+	await run(`(async () => {
+		document.querySelector("#layout-name").dispatchEvent(new FocusEvent("focusout",{bubbles:true}));
+		await null; // real events never share a microtask checkpoint
+		[...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Tira").click()
+	})()`);
+	await wait(200);
+	assert.equal(await saved(), "Quintal", "Sair do campo grava");
+	await click(run, "Ao vivo");
+}
 app.once("before-quit", () => {
 	process.exitCode = result;
 });
@@ -152,6 +187,7 @@ app.on("browser-window-created", (_, win) => {
 			}
 			await checkUnsaved(run);
 			await checkRemovals(run);
+			await checkLayoutName(run);
 			await run("document.querySelector('[title=\"Editar layout\"]').click()");
 			await wait(120);
 			assert.equal(

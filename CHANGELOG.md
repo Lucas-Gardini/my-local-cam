@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.20.1 — 2026-12-26
+
+- Editor de layout: dá para apagar o nome e digitar outro. Ele é salvo com `Enter` ou ao sair do campo, e volta ao anterior se ficar vazio.
+- A janela principal não abre mais fora da tela quando o monitor usado antes foi desconectado.
+
 ## 0.20.0 — 2026-12-26
 
 - DVR ou NVR por ONVIF: SD e HD saem sempre do mesmo canal, o primeiro do aparelho, e o PTZ controla esse canal. Se uma câmera já cadastrada troca de imagem entre SD e HD, clique em **Reconectar** nela.

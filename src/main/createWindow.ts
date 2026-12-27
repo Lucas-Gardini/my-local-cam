@@ -1,8 +1,9 @@
 import { trust } from "./ipc/guard";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BrowserWindow } from "electron";
+import { BrowserWindow, screen } from "electron";
 import type { WindowBounds } from "./storage/applicationStore";
+import { placeMain } from "./windowPlacement";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -27,11 +28,14 @@ export function loadRenderer(window: BrowserWindow, hash = ""): void {
 }
 
 export function createMainWindow(bounds?: WindowBounds): BrowserWindow {
+	// The monitor used last time may be gone, and Windows does not bring the window back.
+	const { x, y, width = 1280, height = 800 } = bounds ?? {};
+	const place =
+		x === undefined || y === undefined
+			? { width, height }
+			: placeMain({ x, y, width, height }, screen.getAllDisplays(), screen.getPrimaryDisplay());
 	const window = new BrowserWindow({
-		width: bounds?.width ?? 1280,
-		height: bounds?.height ?? 800,
-		x: bounds?.x,
-		y: bounds?.y,
+		...place,
 		minWidth: 800,
 		minHeight: 500,
 		backgroundColor: "#09090b",

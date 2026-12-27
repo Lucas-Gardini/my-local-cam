@@ -34,11 +34,20 @@ export function useLayouts(auxiliary = false) {
 		[auxiliary, layouts, refresh],
 	);
 
-	const saveLayout = useCallback(async (layout: CameraLayout) => {
-		await window.myLocalCam.layouts.update(layout);
-		setLayouts((prev) => prev.map((item) => (item.id === layout.id ? layout : item)));
-		setSelected((prev) => (prev?.id === layout.id ? layout : prev));
-	}, []);
+	const saveLayout = useCallback(
+		async (layout: CameraLayout) => {
+			// Shown before it is stored, so the next change does not start from the old layout.
+			setLayouts((prev) => prev.map((item) => (item.id === layout.id ? layout : item)));
+			setSelected((prev) => (prev?.id === layout.id ? layout : prev));
+			try {
+				await window.myLocalCam.layouts.update(layout);
+			} catch (error) {
+				await refresh();
+				throw error;
+			}
+		},
+		[refresh],
+	);
 
 	const createLayout = useCallback(
 		async (name: string) => {
