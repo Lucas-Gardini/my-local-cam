@@ -1,5 +1,6 @@
 import { Cam, type OnvifProfile } from "onvif";
 import type { ImportedCamera } from "@shared/camera.types";
+import { onvifChannelOf } from "@shared/dvr";
 import { injectCredentials } from "./sourceUtils";
 import { CameraError, parseRtsp } from "./destinations";
 import type { ResolvedPair } from "./xmResolver";
@@ -75,19 +76,30 @@ function profilePixelCount(profile: OnvifProfile): number {
 	return (resolution?.width ?? 0) * (resolution?.height ?? 0);
 }
 
-/** A DVR lists the profiles of all its channels together. Keeps only the ones of the first channel. */
-export function mainSourceProfiles(profiles: OnvifProfile[]): OnvifProfile[] {
-	const sourceOf = (profile: OnvifProfile) => profile.videoSourceConfiguration?.sourceToken;
-	const sources = new Set(profiles.map(sourceOf).filter((source) => source !== undefined));
-	if (sources.size < 2) return profiles;
-	const [first] = sources;
-	return profiles.filter((profile) => sourceOf(profile) === first);
+const sourceOf = (profile: OnvifProfile) => profile.videoSourceConfiguration?.sourceToken;
+const sourcesOf = (profiles: OnvifProfile[]) => [
+	...new Set(profiles.map(sourceOf).filter((source) => source !== undefined)),
+];
+
+/** A DVR lists the profiles of all its channels together. Keeps only the ones of one channel. */
+export function channelProfiles(profiles: OnvifProfile[], channel: number): OnvifProfile[] {
+	const sources = sourcesOf(profiles);
+	if (channel > Math.max(sources.length, 1)) throw new CameraError(`O aparelho não tem o canal ${channel}.`);
+	if (sources.length < 2) return profiles;
+	return profiles.filter((profile) => sourceOf(profile) === sources[channel - 1]);
+}
+
+export async function countOnvifChannels(
+	device: Pick<ImportedCamera, "xaddrs" | "username" | "password">,
+): Promise<number> {
+	const { profiles } = await connectCam(device);
+	return Math.max(sourcesOf(profiles ?? []).length, 1);
 }
 
 /** Applies plan §7 Regra 2: resolve RTSP URIs from ONVIF media profiles, lowest/highest resolution. */
 export async function resolveOnvifCamera(camera: ImportedCamera): Promise<ResolvedPair> {
 	const cam = await connectCam(camera);
-	const profiles = mainSourceProfiles(cam.profiles ?? []);
+	const profiles = channelProfiles(cam.profiles ?? [], onvifChannelOf(camera.xaddrs));
 
 	if (profiles.length === 0) {
 		throw new Error(`Nenhum perfil ONVIF encontrado para a câmera "${camera.name}".`);

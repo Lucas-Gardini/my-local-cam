@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
 	ChevronRight,
+	HardDrive,
 	PlugZap,
 	Plus,
 	Radar,
@@ -11,6 +12,7 @@ import {
 import type { CameraInput, CameraMutation } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { BrandAddress } from "../components/BrandAddress";
+import { DvrChannels } from "../components/DvrChannels";
 import { ShowInLayout } from "../components/ShowInLayout";
 import { ImportCameras } from "../components/ImportCameras";
 import type { OfferUndo } from "../components/UndoNotice";
@@ -35,7 +37,8 @@ interface CamerasPageProps {
 	onSearchStarted: () => void;
 	/** Name of the layout new cameras can go to. */
 	layoutName: string;
-	onShow: (cameraIds: string[]) => Promise<void>;
+	/** With `newLayout`, creates a layout with that name instead of using the current one. */
+	onShow: (cameraIds: string[], newLayout?: string) => Promise<void>;
 }
 
 const emptyForm: CameraInput = {
@@ -86,6 +89,7 @@ export function CamerasPage({
 	} | null>(null);
 
 	const [importOpen, setImportOpen] = useState(false);
+	const [dvrOpen, setDvrOpen] = useState(false);
 
 	const [pending, setPending] = useState(false);
 	const [discovering, setDiscovering] = useState(false);
@@ -138,9 +142,9 @@ export function CamerasPage({
 
 	const [showInLayout, setShowInLayout] = useState(true);
 	/** The cameras are already saved: a failure here only asks the user to place them by hand. */
-	async function show(ids: string[]) {
-		if (!showInLayout || !ids.length) return true;
-		return onShow(ids).then(
+	async function show(ids: string[], wanted = showInLayout, newLayout?: string) {
+		if (!wanted || !ids.length) return true;
+		return onShow(ids, newLayout).then(
 			() => true,
 			() => false,
 		);
@@ -148,6 +152,7 @@ export function CamerasPage({
 	const notShown = "Cadastro salvo, mas não foi possível mostrar no layout. Use Editar layout.";
 
 	const [warning, setWarning] = useState("");
+	const [notice, setNotice] = useState("");
 	const isXmEye = isXmAddress(form.xaddrs);
 	let xmAddress: { host: string; port: number; channel: number } | null = null;
 	let xmError: string | null = null;
@@ -174,7 +179,15 @@ export function CamerasPage({
 		if (hasUnsaved() && !(await confirmDiscard())) return;
 		resetForm();
 		setImportOpen(false);
+		setDvrOpen(false);
 		window.setTimeout(() => nameInputRef.current?.focus(), 0);
+	}
+
+	async function toggleSection(section: "import" | "dvr") {
+		const open = section === "import" ? importOpen : dvrOpen;
+		if ((importOpen || dvrOpen) && hasUnsaved() && !(await confirmDiscard())) return;
+		setImportOpen(section === "import" && !open);
+		setDvrOpen(section === "dvr" && !open);
 	}
 
 	async function handleEdit(id: string) {
@@ -211,6 +224,12 @@ export function CamerasPage({
 				: await window.myLocalCam.cameras.create(form);
 			if (!accept(result)) return;
 			const shown = editingId || result.state === "rejected" || (await show([result.id]));
+			const others = result.state === "rejected" ? 0 : (result.alsoUpdated ?? 0);
+			setNotice(
+				others
+					? `Senha atualizada também em ${others} ${others === 1 ? "câmera" : "câmeras"} do mesmo aparelho.`
+					: "",
+			);
 			setWarning(
 				testResult && !testResult.ok
 					? "Cadastro salvo. Há falhas no último teste.\n" + testResult.message
@@ -298,7 +317,15 @@ export function CamerasPage({
 					<div className="flex items-center gap-2">
 						<button
 							type="button"
-							onClick={() => setImportOpen((open) => !open)}
+							onClick={() => void toggleSection("dvr")}
+							className="settings-secondary flex items-center gap-1.5"
+						>
+							<HardDrive className="h-3.5 w-3.5" />
+							Adicionar DVR
+						</button>
+						<button
+							type="button"
+							onClick={() => void toggleSection("import")}
 							className="settings-secondary flex items-center gap-1.5"
 						>
 							<Upload className="h-3.5 w-3.5" />
@@ -319,6 +346,14 @@ export function CamerasPage({
 				</p>
 			</header>
 
+			{notice && (
+				<p
+					role="status"
+					className="rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-xs text-zinc-300"
+				>
+					{notice}
+				</p>
+			)}
 			{warning && (
 				<p
 					role="status"
@@ -355,6 +390,24 @@ export function CamerasPage({
 				>
 					<ShowInLayout checked={showInLayout} layoutName={layoutName} onChange={setShowInLayout} />
 				</ImportCameras>
+			)}
+
+			{dvrOpen && (
+				<DvrChannels
+					layoutName={layoutName}
+					fieldClasses={fieldClasses}
+					onClose={() => setDvrOpen(false)}
+					onSaved={async (result, destination, dvrName) => {
+						if (result.imported) setPending(Boolean(result.pending));
+						const shown = await show(
+							result.ids,
+							destination !== "none",
+							destination === "new" ? dvrName : undefined,
+						);
+						setWarning(shown ? "" : notShown);
+						await refresh();
+					}}
+				/>
 			)}
 
 			<div className="grid gap-6 lg:grid-cols-[280px_1fr]">

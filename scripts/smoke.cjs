@@ -174,6 +174,34 @@ async function checkBrand(run) {
 	await click(run, "Descartar");
 }
 
+async function checkDvr(run) {
+	await click(run, "Câmeras");
+	await click(run, "Adicionar DVR");
+	await fill(run, "#dvr-address", "127.0.0.1:9");
+	await fill(run, "#dvr-user", "admin");
+	await fill(run, "#dvr-name", "Loja");
+	await fill(run, "#dvr-count", "3");
+	await click(run, "Buscar canais");
+	// Nothing answers on this port: no channel comes checked, but they can be chosen by hand.
+	await until(run, 'document.body.innerText.includes("Busca concluída")', "A busca de canais não terminou", 40_000);
+	const boxes = '[...document.querySelectorAll("[aria-label^=\'Cadastrar canal\']")]';
+	assert.deepEqual(await run(`${boxes}.map(box => box.checked)`), [false, false, false]);
+	await run(`${boxes}[0].click()`);
+	await run(`${boxes}[2].click()`);
+	await click(run, "Cadastrar 2 canais");
+	await until(run, 'myLocalCam.layouts.getSelected().then(l => l.name === "Loja" && l.tiles.length === 2)', "O layout do DVR não foi criado");
+	await until(run, '!document.querySelector("#dvr-address")', "A tela do DVR não fechou");
+	assert.deepEqual(await run('myLocalCam.cameras.list().then(list => list.slice(-2).map(c => c.name))'), ["Loja · Canal 1", "Loja · Canal 3"]);
+
+	await click(run, "Adicionar DVR");
+	await fill(run, "#dvr-address", "127.0.0.1:9");
+	await fill(run, "#dvr-count", "3");
+	await click(run, "Buscar canais");
+	await until(run, 'document.body.innerText.includes("Busca concluída")', "A segunda busca não terminou", 40_000);
+	assert.deepEqual(await run(`${boxes}.map(box => box.disabled)`), [true, false, true], "Canais cadastrados não podem repetir");
+	await run('document.querySelector("[aria-label=\\"Fechar DVR\\"]").click()');
+}
+
 async function checkShortcuts(run) {
 	const press = async (key, options = {}) => {
 		await run(`(document.activeElement ?? document.body).dispatchEvent(
@@ -305,6 +333,7 @@ async function checkScreens(run) {
 		})
 	`);
 	assert.deepEqual(exportStyle, passwordStyle);
+	await checkDvr(run);
 }
 async function checkLock(run, win) {
 	camera = await startCamera();

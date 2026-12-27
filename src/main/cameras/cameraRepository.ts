@@ -6,17 +6,23 @@ import type {
 	CameraInput,
 	CameraViewModel,
 	CameraTestResult,
+	DvrChannel,
+	DvrInput,
 	ImportedCamera,
 	ImportResult,
 	ResolvedCamera,
 } from "@shared/camera.types";
 import { assertUnlocked } from "../ipc/guard";
-import { prepareInput, CameraError, cameraErrorMessage, retainRtspCredentials } from "./destinations";
+import { onvifChannelOf, withOnvifChannel } from "@shared/dvr";
+import { isXmAddress, parseXmAddress } from "@shared/xmeye";
+import { AUTHENTICATION_REFUSED, destination, prepareInput, CameraError, cameraErrorMessage, retainRtspCredentials } from "./destinations";
 import { go2rtcService } from "../bridge/go2rtcService";
 import { applicationStore } from "../storage/applicationStore";
 import { removals } from "../storage/removals";
 import { resolveCameraSources, type ResolvedSources } from "./cameraResolver";
-import { slugify } from "./sourceUtils";
+import { countOnvifChannels } from "./onvifResolver";
+import { resolveXmCamera } from "./xmResolver";
+import { injectCredentials, slugify } from "./sourceUtils";
 import { cameraGeneration, invalidateController, stopCameraOperations } from "./devices";
 
 function makeCameraId(name: string): string {
@@ -269,6 +275,85 @@ function editInput(input: CameraInput, current?: Camera) {
 	};
 }
 
+/** Cameras with the same answer are channels of the same device. */
+function deviceOf(camera: Camera): string | null {
+	try {
+		return destination((camera.sourceType === "rtsp" ? camera.lowQualitySource : camera.xaddrs) ?? "");
+	} catch {
+		return null;
+	}
+}
+
+type Credentials = Pick<Camera, "username" | "password">;
+const sameCredentials = (a: Credentials, b: Credentials) => a.username === b.username && a.password === b.password;
+
+function changeCredentials(camera: Camera, { username, password }: Credentials): Camera {
+	const updated = { ...camera, username, password, updatedAt: nowIso() };
+	if (camera.sourceType === "dvrip") {
+		const { lowSource, highSource } = resolveXmCamera(toImportedShape({ ...updated, lowQualityUrl: "", highQualityUrl: "" }));
+		return { ...updated, lowQualitySource: lowSource, highQualitySource: highSource };
+	}
+	const change = (source: string | null) => {
+		if (!source) return source;
+		const url = new URL(source);
+		// A URL typed with another user inside keeps it.
+		if (
+			decodeURIComponent(url.username) !== camera.username ||
+			decodeURIComponent(url.password) !== camera.password
+		)
+			return source;
+		url.username = "";
+		url.password = "";
+		return injectCredentials(url.toString(), username, password);
+	};
+	return {
+		...updated,
+		lowQualitySource: change(camera.lowQualitySource),
+		highQualitySource: change(camera.highQualitySource),
+	};
+}
+
+/** A new password on one channel goes to the other channels of the same DVR that used the old one. */
+export async function updateDevice(id: string, input: CameraInput): Promise<{ camera: Camera; alsoUpdated: number }> {
+	const before = findCamera(id);
+	const camera = await updateCamera(id, input);
+	const device = deviceOf(before);
+	if (sameCredentials(before, camera) || !device || device !== deviceOf(camera)) return { camera, alsoUpdated: 0 };
+	const siblings = new Set(
+		listCameras()
+			.filter((other) => other.id !== id && sameCredentials(other, before) && deviceOf(other) === device)
+			.map((other) => other.id),
+	);
+	if (siblings.size) {
+		applicationStore.setCameras(
+			listCameras().map((other) => (siblings.has(other.id) ? changeCredentials(other, camera) : other)),
+		);
+		for (const other of siblings) invalidateController(other);
+	}
+	return { camera, alsoUpdated: siblings.size };
+}
+
+const channelOf = (xaddrs: string) =>
+	isXmAddress(xaddrs) ? parseXmAddress(xaddrs).channel + 1 : onvifChannelOf(xaddrs);
+
+export async function listDvrChannels({ xaddrs, username, password, count }: DvrInput): Promise<DvrChannel[]> {
+	const start = cameraGeneration();
+	const device = destination(xaddrs);
+	const xm = isXmAddress(xaddrs);
+	const total = xm ? count : await countOnvifChannels({ xaddrs, username, password });
+	checkEpoch(start);
+	const taken = new Set(
+		listCameras()
+			.filter((camera) => camera.sourceType !== "rtsp" && deviceOf(camera) === device)
+			.map((camera) => channelOf(camera.xaddrs)),
+	);
+	return Array.from({ length: total }, (_, index) => ({
+		channel: index + 1,
+		xaddrs: xm ? xaddrs.replace(/:\d+\/?$/, `:${index}`) : withOnvifChannel(xaddrs, index + 1),
+		registered: taken.has(index + 1),
+	}));
+}
+
 export async function updateCamera(id: string, input: CameraInput, reconnect = false): Promise<Camera> {
 	const operation = snapshot(id);
 	const current = operation.current;
@@ -346,7 +431,8 @@ export async function checkCamera(id: string): Promise<{ ok: boolean; message: s
 	return result === "online" ? { ok: true, message: "conectada" } : { ok: false, message: failureMessages[result] };
 }
 
-export async function testCameraInput(input: CameraInput, id?: string): Promise<CameraTestResult> {
+/** `quick` tests only SD, enough to know whether a DVR channel has a picture. */
+export async function testCameraInput(input: CameraInput, id?: string, quick = false): Promise<CameraTestResult> {
 	try {
 		const operation = snapshot(id);
 		const resolved: ResolvedSources = await resolveCameraSources(
@@ -355,7 +441,7 @@ export async function testCameraInput(input: CameraInput, id?: string): Promise<
 		operation.check();
 		const low = await probe(resolved.lowSource);
 		operation.check();
-		const high = resolved.lowSource === resolved.highSource ? low : await probe(resolved.highSource);
+		const high = quick || resolved.lowSource === resolved.highSource ? low : await probe(resolved.highSource);
 		operation.check();
 		const ok = low === "online" && high === "online";
 		const describe = (value: Awaited<ReturnType<typeof probe>>) =>
@@ -363,13 +449,10 @@ export async function testCameraInput(input: CameraInput, id?: string): Promise<
 		return {
 			ok,
 			status: ok ? "online" : [low, high].includes("authentication") ? "authentication-error" : "offline",
-			message: "SD — " + describe(low) + "\nHD — " + describe(high),
+			message: quick ? describe(low) : "SD — " + describe(low) + "\nHD — " + describe(high),
 		};
 	} catch (error) {
-		return {
-			ok: false,
-			status: "invalid-source",
-			message: cameraErrorMessage(error),
-		};
+		const message = cameraErrorMessage(error);
+		return { ok: false, status: message === AUTHENTICATION_REFUSED ? "authentication-error" : "invalid-source", message };
 	}
 }

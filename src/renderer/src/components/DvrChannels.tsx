@@ -1,0 +1,381 @@
+import type { DvrChannel, ImportResult } from "@shared/camera.types";
+import { type DvrKind, dvrAddress } from "@shared/dvr";
+import { Search, X } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { scanChannels } from "../lib/dvrScan";
+import { useUnsaved } from "../lib/unsaved";
+
+export type DvrDestination = "new" | "current" | "none";
+
+interface DvrChannelsProps {
+	layoutName: string;
+	fieldClasses: string;
+	onClose: () => void;
+	onSaved: (result: ImportResult, destination: DvrDestination, dvrName: string) => Promise<void>;
+}
+
+interface Row extends DvrChannel {
+	name: string;
+	checked: boolean;
+	state: "waiting" | "testing" | "online" | "failed";
+	message: string;
+}
+
+const stateLabel = (row: Row) =>
+	row.registered
+		? "Já cadastrado"
+		: { waiting: "Não testado", testing: "Testando…", online: "Com imagem", failed: row.message }[row.state];
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Finds the channels of a DVR and registers the chosen ones at once. */
+export function DvrChannels({ layoutName, fieldClasses, onClose, onSaved }: DvrChannelsProps) {
+	const [kind, setKind] = useState<DvrKind>("xm");
+	const [address, setAddress] = useState("");
+	const [username, setUsername] = useState("");
+	const [password, setPassword] = useState("");
+	const [name, setName] = useState("DVR");
+	const [count, setCount] = useState("8");
+	const [rows, setRows] = useState<Row[]>([]);
+	const [destination, setDestination] = useState<DvrDestination>("new");
+	const [busy, setBusy] = useState<"scan" | "save" | null>(null);
+	const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+	const scan = useRef(0);
+	useUnsaved(!!address || !!password || rows.length > 0);
+	useEffect(
+		() => () => {
+			scan.current++;
+		},
+		[],
+	);
+
+	const change = (channel: number, values: Partial<Row>) =>
+		setRows((current) => current.map((row) => (row.channel === channel ? { ...row, ...values } : row)));
+	/** The channels found belong to the data that was typed. */
+	const edit = (set: (value: string) => void) => (value: string) => {
+		set(value);
+		setRows([]);
+		setMessage(null);
+	};
+
+	async function search(event: FormEvent) {
+		event.preventDefault();
+		const xaddrs = dvrAddress(kind, address);
+		if (!xaddrs) {
+			setMessage({ error: true, text: "Informe o IP do DVR, como 192.168.0.10. Usuário e senha vão nos campos próprios." });
+			return;
+		}
+		const id = ++scan.current;
+		const stopped = () => id !== scan.current;
+		setBusy("scan");
+		setMessage(null);
+		setRows([]);
+		try {
+			const found = await window.myLocalCam.cameras.dvrChannels({ xaddrs, username, password, count: Number(count) });
+			if (stopped()) return;
+			if (!found.ok) {
+				setMessage({ error: true, text: found.message });
+				return;
+			}
+			const label = name.trim() || "DVR";
+			setRows(
+				found.channels.map((channel) => ({
+					...channel,
+					name: `${label} · Canal ${channel.channel}`,
+					checked: false,
+					state: "waiting",
+					message: "",
+				})),
+			);
+			const free = found.channels.filter((channel) => !channel.registered);
+			if (!free.length) {
+				setMessage({ error: false, text: "Todos os canais deste DVR já estão cadastrados." });
+				return;
+			}
+			const end = await scanChannels(
+				free,
+				(channel) =>
+					window.myLocalCam.cameras.testChannel({
+						name: label,
+						xaddrs: channel.xaddrs,
+						username,
+						password,
+						lowQualityUrl: "",
+						highQualityUrl: "",
+					}),
+				{
+					onStart: ({ channel }) => change(channel, { state: "testing" }),
+					onResult: ({ channel }, result) =>
+						change(channel, {
+							state: result.ok ? "online" : "failed",
+							message: result.message,
+							...(result.ok && { checked: true }),
+						}),
+					stopped,
+				},
+			);
+			if (end === "refused")
+				setMessage({
+					error: true,
+					text: "O DVR recusou o usuário ou a senha. A busca parou para ele não bloquear o acesso. Corrija e busque de novo.",
+				});
+			if (end === "done")
+				setMessage({ error: false, text: "Busca concluída. Canais sem imagem podem ser marcados mesmo assim." });
+		} catch (error) {
+			if (!stopped()) setMessage({ error: true, text: errorText(error) });
+		} finally {
+			if (!stopped()) setBusy(null);
+		}
+	}
+
+	function stop() {
+		scan.current++;
+		setBusy(null);
+		setRows((current) => current.map((row) => (row.state === "testing" ? { ...row, state: "waiting" } : row)));
+		setMessage({ error: false, text: "Busca interrompida. Marque os canais que quer cadastrar." });
+	}
+
+	const chosen = rows.filter((row) => row.checked && !row.registered);
+
+	async function save() {
+		setBusy("save");
+		setMessage(null);
+		try {
+			const result = await window.myLocalCam.cameras.importJson(
+				JSON.stringify(
+					chosen.map((row) => ({
+						name: row.name.trim(),
+						xaddrs: row.xaddrs,
+						username,
+						password,
+						low_quality_url: "",
+						high_quality_url: "",
+					})),
+				),
+			);
+			await onSaved(result, destination, name.trim() || "DVR");
+			if (!result.errors.length) {
+				onClose();
+				return;
+			}
+			const failed = new Map(result.errors.map((error) => [chosen[error.index].channel, error.message]));
+			setRows((current) =>
+				current.map((row) => {
+					if (!chosen.some(({ channel }) => channel === row.channel)) return row;
+					const reason = failed.get(row.channel);
+					return reason
+						? { ...row, state: "failed", message: reason }
+						: { ...row, registered: true, checked: false };
+				}),
+			);
+			// The new layout already exists and is now the current one.
+			if (result.imported && destination === "new") setDestination("current");
+			setMessage({
+				error: true,
+				text: `${result.imported} de ${chosen.length} canais cadastrados. Os que falharam continuam marcados.`,
+			});
+		} catch (error) {
+			setMessage({ error: true, text: errorText(error) });
+		} finally {
+			setBusy(null);
+		}
+	}
+
+	const label = "mb-1.5 block text-xs font-medium text-zinc-300";
+
+	return (
+		<section className="rounded-2xl border border-zinc-800/90 bg-zinc-950/60 p-5">
+			<div className="mb-4 flex items-start justify-between gap-3">
+				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Adicionar canais de um DVR</h2>
+					<p className="mt-0.5 text-xs text-zinc-500">
+						Busca os canais do gravador e cadastra de uma vez os que você escolher.
+					</p>
+				</div>
+				<button
+					type="button"
+					aria-label="Fechar DVR"
+					onClick={onClose}
+					className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100"
+				>
+					<X className="h-4 w-4" />
+				</button>
+			</div>
+
+			<form onSubmit={(event) => void search(event)}>
+				<fieldset disabled={busy !== null} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<div>
+						<label htmlFor="dvr-kind" className={label}>
+							Tipo
+						</label>
+						<select
+							id="dvr-kind"
+							value={kind}
+							onChange={(event) => edit((value) => setKind(value as DvrKind))(event.target.value)}
+							className={fieldClasses}
+						>
+							<option value="xm">XMEye / DVR-IP</option>
+							<option value="onvif">ONVIF</option>
+						</select>
+					</div>
+					<div>
+						<label htmlFor="dvr-address" className={label}>
+							IP do DVR
+						</label>
+						<input
+							id="dvr-address"
+							required
+							placeholder="192.168.0.10"
+							value={address}
+							onChange={(event) => edit(setAddress)(event.target.value)}
+							className={`${fieldClasses} font-mono`}
+						/>
+					</div>
+					{kind === "xm" && (
+						<div>
+							<label htmlFor="dvr-count" className={label}>
+								Número de canais
+							</label>
+							<input
+								id="dvr-count"
+								type="number"
+								required
+								min={1}
+								max={64}
+								value={count}
+								onChange={(event) => edit(setCount)(event.target.value)}
+								className={fieldClasses}
+							/>
+						</div>
+					)}
+					<div>
+						<label htmlFor="dvr-user" className={label}>
+							Usuário
+						</label>
+						<input
+							id="dvr-user"
+							placeholder="admin"
+							value={username}
+							onChange={(event) => edit(setUsername)(event.target.value)}
+							className={fieldClasses}
+						/>
+					</div>
+					<div>
+						<label htmlFor="dvr-pass" className={label}>
+							Senha
+						</label>
+						<input
+							id="dvr-pass"
+							type="password"
+							value={password}
+							onChange={(event) => edit(setPassword)(event.target.value)}
+							className={fieldClasses}
+						/>
+					</div>
+					<div>
+						<label htmlFor="dvr-name" className={label}>
+							Nome do DVR
+						</label>
+						<input
+							id="dvr-name"
+							maxLength={60}
+							placeholder="Ex.: Loja"
+							value={name}
+							onChange={(event) => edit(setName)(event.target.value)}
+							className={fieldClasses}
+						/>
+					</div>
+				</fieldset>
+				<div className="mt-3">
+					{busy === "scan" ? (
+						<button type="button" onClick={stop} className="settings-secondary">
+							Parar busca
+						</button>
+					) : (
+						<button
+							type="submit"
+							disabled={busy !== null}
+							className={`${rows.length ? "settings-secondary" : "settings-primary"} flex items-center gap-1.5`}
+						>
+							<Search className="h-3.5 w-3.5" />
+							{rows.length ? "Buscar de novo" : "Buscar canais"}
+						</button>
+					)}
+				</div>
+			</form>
+
+			{rows.length > 0 && (
+				<ul aria-label="Canais do DVR" className="mt-4 flex max-h-80 flex-col gap-1.5 overflow-y-auto">
+					{rows.map((row) => (
+						<li key={row.channel} className="flex items-center gap-3 rounded-xl border border-zinc-800/80 px-3 py-2">
+							<input
+								type="checkbox"
+								aria-label={`Cadastrar canal ${row.channel}`}
+								checked={row.checked}
+								disabled={busy !== null || row.registered}
+								onChange={(event) => change(row.channel, { checked: event.target.checked })}
+								className="accent-white"
+							/>
+							<input
+								aria-label={`Nome do canal ${row.channel}`}
+								value={row.name}
+								disabled={busy !== null || row.registered}
+								onChange={(event) => change(row.channel, { name: event.target.value })}
+								className={`${fieldClasses} min-w-0 flex-1 py-1.5`}
+							/>
+							<span
+								className={`w-2/5 text-right text-xs first-letter:uppercase ${
+									row.state === "online" && !row.registered ? "text-zinc-100" : "text-zinc-500"
+								}`}
+							>
+								{stateLabel(row)}
+							</span>
+						</li>
+					))}
+				</ul>
+			)}
+
+			{message && (
+				<p
+					role={message.error ? "alert" : "status"}
+					className={`mt-3 text-xs ${message.error ? "text-red-400" : "text-zinc-400"}`}
+				>
+					{message.text}
+				</p>
+			)}
+
+			{rows.some((row) => !row.registered) && (
+				<div className="mt-4 flex flex-wrap items-end gap-3">
+					<div>
+						<label htmlFor="dvr-destination" className={label}>
+							Mostrar em
+						</label>
+						<select
+							id="dvr-destination"
+							value={destination}
+							disabled={busy !== null}
+							onChange={(event) => setDestination(event.target.value as DvrDestination)}
+							className={fieldClasses}
+						>
+							<option value="new">Novo layout ({name.trim() || "DVR"})</option>
+							<option value="current">Layout atual ({layoutName})</option>
+							<option value="none">Nenhum layout</option>
+						</select>
+					</div>
+					<button
+						type="button"
+						disabled={busy !== null || !chosen.length || chosen.some((row) => !row.name.trim())}
+						onClick={() => void save()}
+						className="settings-primary"
+					>
+						{busy === "save"
+							? "Cadastrando…"
+							: chosen.length === 1
+								? "Cadastrar 1 canal"
+								: `Cadastrar ${chosen.length} canais`}
+					</button>
+				</div>
+			)}
+		</section>
+	);
+}

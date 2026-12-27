@@ -4,6 +4,8 @@ import {
 	createCamera,
 	importCameras,
 	updateCamera,
+	updateDevice,
+	listDvrChannels,
 	testCameraInput,
 	removeCamera,
 	toViewModel,
@@ -239,4 +241,68 @@ it("esquece a câmera removida ao bloquear ou restaurar um backup", async () => 
 	await handlers.get("cameras:remove")({}, id);
 	invalidateCameraSources();
 	expect(await handlers.get("cameras:restore")({}, id)).toMatchObject({ state: "rejected" });
+});
+
+const dvr = (channel: number, extra = {}) => ({
+	name: `Canal ${channel}`,
+	xaddrs: `xm://dvr:34567/:${channel}`,
+	username: "admin",
+	password: "antiga",
+	lowQualityUrl: "",
+	highQualityUrl: "",
+	...extra,
+});
+it("mudar a senha de um canal atualiza os outros canais do mesmo DVR", async () => {
+	const first = await createCamera(dvr(0));
+	const second = await createCamera(dvr(1));
+	const otherDvr = await createCamera(dvr(0, { xaddrs: "xm://outro:34567/:0" }));
+	const otherUser = await createCamera(dvr(2, { username: "ana" }));
+	const { alsoUpdated } = await updateDevice(first.id, { ...dvr(0), password: "n@va:1" });
+	expect(alsoUpdated).toBe(1);
+	const now = (id: string) => cameras.find((camera) => camera.id === id);
+	expect(now(second.id)?.password).toBe("n@va:1");
+	expect(now(second.id)?.lowQualitySource).toBe("dvrip://admin:n%40va%3A1@dvr:34567?channel=1&subtype=1");
+	expect(now(otherDvr.id)).toEqual(otherDvr);
+	expect(now(otherUser.id)).toEqual(otherUser);
+});
+it("em RTSP troca a senha dentro das URLs e só no mesmo aparelho", async () => {
+	const rtsp = (channel: number, host = "nvr") => ({
+		name: `R${channel}`,
+		xaddrs: "",
+		username: "admin",
+		password: "antiga",
+		lowQualityUrl: `rtsp://${host}/Streaming/Channels/${channel}02`,
+		highQualityUrl: `rtsp://${host}/Streaming/Channels/${channel}01`,
+	});
+	const first = await createCamera(rtsp(1));
+	await createCamera(rtsp(2));
+	await createCamera(rtsp(3, "outro"));
+	expect((await updateDevice(first.id, { ...rtsp(1), password: "b/c" })).alsoUpdated).toBe(1);
+	expect(cameras.map((camera) => camera.highQualitySource)).toEqual([
+		"rtsp://admin:b%2Fc@nvr/Streaming/Channels/101",
+		"rtsp://admin:b%2Fc@nvr/Streaming/Channels/201",
+		"rtsp://admin:antiga@outro/Streaming/Channels/301",
+	]);
+});
+it("mudar só o nome ou mover a câmera para outro aparelho não mexe nas outras", async () => {
+	const first = await createCamera(dvr(0));
+	const second = await createCamera(dvr(1));
+	expect((await updateDevice(first.id, { ...dvr(0), name: "Portão", password: "" })).alsoUpdated).toBe(0);
+	const moved = dvr(0, { xaddrs: "xm://novo:34567/:0", password: "nova" });
+	expect((await updateDevice(first.id, moved)).alsoUpdated).toBe(0);
+	expect(cameras.find((camera) => camera.id === second.id)).toEqual(second);
+});
+it("lista os canais do DVR e marca os que já foram cadastrados", async () => {
+	await createCamera(dvr(1));
+	expect(await listDvrChannels({ xaddrs: "xm://DVR:34567/:0", username: "admin", password: "x", count: 3 })).toEqual([
+		{ channel: 1, xaddrs: "xm://DVR:34567/:0", registered: false },
+		{ channel: 2, xaddrs: "xm://DVR:34567/:1", registered: true },
+		{ channel: 3, xaddrs: "xm://DVR:34567/:2", registered: false },
+	]);
+});
+it("testa um canal só em SD e avisa quando a senha é recusada", async () => {
+	expect((await testCameraInput(dvr(0), undefined, true)).ok).toBe(true);
+	expect(probe).toHaveBeenCalledTimes(1);
+	probe.mockResolvedValue({ ok: false, reason: "authentication" });
+	expect((await testCameraInput(dvr(0), undefined, true)).status).toBe("authentication-error");
 });

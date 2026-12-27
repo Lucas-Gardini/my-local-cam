@@ -6,6 +6,8 @@ import type {
 	PtzAction,
 	CameraTestResult,
 	CameraViewModel,
+	DvrChannel,
+	DvrInput,
 	ImportResult,
 } from "./camera.types";
 import type { FloatingPreferences, FloatingState } from "./floating.types";
@@ -66,6 +68,10 @@ export interface MyLocalCamApi {
 		/** Connects once to a stored camera. Rejects if the bridge is not available. */
 		check(id: string): Promise<{ ok: boolean; message: string }>;
 		test(input: CameraInput, id?: string): Promise<CameraTestResult>;
+		/** Channels of a DVR, still untested. */
+		dvrChannels(input: DvrInput): Promise<{ ok: true; channels: DvrChannel[] } | { ok: false; message: string }>;
+		/** Like `test`, only in SD. */
+		testChannel(input: CameraInput): Promise<CameraTestResult>;
 		reconnect(id: string): Promise<CameraMutation>;
 		sync(): Promise<boolean>;
 		discover(): Promise<string[]>;
@@ -162,6 +168,8 @@ export const IPC_CHANNELS = {
 	camerasCheck: "cameras:check",
 	camerasTest: "cameras:test",
 	camerasReconnect: "cameras:reconnect",
+	camerasDvrChannels: "cameras:dvrChannels",
+	camerasTestChannel: "cameras:testChannel",
 	camerasSync: "cameras:sync",
 	camerasDiscover: "cameras:discover",
 	camerasCancelDiscovery: "cameras:cancelDiscovery",

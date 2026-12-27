@@ -43,7 +43,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A ún
 ## Recursos
 
 - Várias câmeras na mesma tela, em layouts que você monta e salva.
-- Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras ONVIF na rede.
+- Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras ONVIF na rede e cadastro de todos os canais de um DVR de uma vez.
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
 - Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
 - Aviso de câmera fora do ar, com há quanto tempo ela está sem imagem.
@@ -143,6 +143,14 @@ Adicione ou edite uma câmera por vez no formulário da página Câmeras. Ao edi
 
 Se a câmera usa RTSP e você não sabe as URLs, abra **Montar as URLs pela marca da câmera**, escolha Intelbras, Hikvision, Dahua, Amcrest, TP-Link Tapo ou Reolink e informe o IP e o canal. O caminho pode mudar com o modelo: teste a conexão e edite se precisar.
 
+### DVR com vários canais
+
+Clique em **Adicionar DVR**, escolha XMEye ou ONVIF e informe o IP, o usuário e a senha. No XMEye, informe também o número de canais. O app testa um canal por vez e marca os que têm imagem. Ajuste os nomes, escolha se eles vão para um layout novo, para o atual ou para nenhum, e cadastre todos de uma vez. Canais já cadastrados não se repetem.
+
+Se o DVR recusar a senha, a busca para no primeiro canal, para ele não bloquear o usuário. Ao trocar a senha de um canal, os outros canais do mesmo aparelho que usavam a senha antiga também são atualizados.
+
+### Verificar e remover
+
 **Verificar agora** testa uma vez todas as câmeras cadastradas e mostra quais respondem, mesmo fora do layout. Ao remover uma câmera, **Desfazer** fica disponível por 10 segundos.
 
 ### Importação em lote
@@ -174,7 +182,7 @@ Regras de resolução de fonte (ver `src/main/cameras/cameraResolver.ts`):
 
 - `xaddrs` no formato `xm://host:porta/:canal` → XMEye/DVR-IP, convertido para `dvrip://`. `low_quality_url`/`high_quality_url` são sempre ignorados nesse caso (o DVR só devolve metadados ali, nunca URL) — pode até omitir as duas chaves.
 - `low_quality_url`/`high_quality_url` com `rtsp://` → usado diretamente, com credenciais injetadas se ausentes.
-- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. Em DVR ou NVR com vários canais, vale o primeiro canal. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
+- `xaddrs` iniciando com `http(s)://` **e** `low_quality_url`/`high_quality_url` vazios ou ausentes → perfis ONVIF resolvidos via `GetProfiles`/`GetStreamUri`, menor resolução vira baixa qualidade e maior vira alta. Em DVR ou NVR com vários canais, vale o primeiro canal; para outro, termine o endereço com `#channel=2`, `#channel=3` e assim por diante. **Preencher essas duas chaves com uma URL RTSP faz a câmera cair na regra anterior e pular a descoberta ONVIF** — pra ONVIF de verdade, deixe as duas de fora ou vazias.
 
 ## Backup
 

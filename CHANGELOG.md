@@ -12,6 +12,9 @@ na versão 0.4.0.
 - Sem câmeras, Ao vivo oferece **Buscar câmeras** e **Adicionar manualmente**. Em um layout vazio, **Adicionar todas** coloca todas de uma vez.
 - **Atalhos em Ao vivo:** `1` a `9` ampliam uma câmera, as setas passam para a anterior ou a próxima, e `Ctrl+1` a `Ctrl+9` trocam de layout. `?` mostra a lista completa.
 - **URLs pela marca:** em câmeras RTSP, escolha Intelbras, Hikvision, Dahua, Amcrest, Tapo ou Reolink, informe o IP e o canal, e o app preenche SD e HD. Dá para editar depois.
+- **DVR de uma vez:** em Câmeras, **Adicionar DVR** busca os canais do gravador (XMEye ou ONVIF), mostra quais têm imagem e cadastra os escolhidos, já em um layout novo se você quiser. A busca para na primeira senha recusada, para o DVR não bloquear o usuário.
+- Ao trocar o usuário ou a senha de um canal, os outros canais do mesmo aparelho que usavam a senha antiga são atualizados juntos.
+- Em DVRs ONVIF, dá para usar qualquer canal, e não só o primeiro: `#channel=2` no fim do endereço.
 
 ## 0.26.0 — 2026-12-27
 

@@ -2,13 +2,14 @@ import type { Camera, CameraInput } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { isMetadataOnly, isRtspUrl } from "./sourceUtils";
 
+export const AUTHENTICATION_REFUSED = "Autenticação recusada.";
 export class CameraError extends Error {}
 
 export function cameraErrorMessage(error: unknown) {
 	if (error instanceof CameraError) return error.message;
 	const message = error instanceof Error ? error.message : "";
 	if (/401|403|authori|authentic|forbidden/i.test(message))
-		return "Autenticação recusada.";
+		return AUTHENTICATION_REFUSED;
 	if (/timeout|timedout/i.test(message)) return "Tempo de conexão esgotado.";
 	if (/ECONN|EHOST|ENET|ENOTFOUND/i.test(message))
 		return "Câmera indisponível.";
@@ -28,7 +29,7 @@ export function parseRtsp(raw: string): URL {
 	return url;
 }
 
-function destination(raw: string) {
+export function destination(raw: string) {
 	if (isXmAddress(raw)) {
 		const { host, port } = parseXmAddress(raw);
 		if (!/^[a-z0-9.-]+$/i.test(host))

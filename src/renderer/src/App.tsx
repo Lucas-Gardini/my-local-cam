@@ -201,9 +201,11 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	}
 
 	/** Starts from what is stored: the list on screen may still be on its way after a registration. */
-	async function showCameras(ids: string[]) {
-		const layout = await window.myLocalCam.layouts.getSelected();
+	async function showCameras(ids: string[], newLayout?: string) {
+		const { create, getSelected, select } = window.myLocalCam.layouts;
+		const layout = newLayout ? await create({ name: newLayout }) : await getSelected();
 		if (layout) await layoutsState.saveLayout(addToLayout(layout, ids));
+		if (layout && newLayout) await select(layout.id);
 		await fetchLayouts();
 	}
 

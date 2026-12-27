@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createSocket } from "node:dgram";
 import type { Cam } from "onvif";
+import { onvifChannelOf } from "@shared/dvr";
 import type { Camera, PtzAction } from "@shared/camera.types";
-import { connectCam, mainSourceProfiles } from "./onvifResolver";
+import { channelProfiles, connectCam } from "./onvifResolver";
 
 let cancel: (() => void) | undefined;
 export function cancelDiscovery() {
@@ -88,7 +89,7 @@ export async function ptzCapabilities(camera: Camera) {
 	const start = generation;
 	const cam = await connectCam(camera);
 	if (start !== generation) throw new Error("Operação cancelada.");
-	const profile = mainSourceProfiles(cam.profiles).find(
+	const profile = channelProfiles(cam.profiles, onvifChannelOf(camera.xaddrs)).find(
 		(p) =>
 			p.PTZConfiguration &&
 			(p.PTZConfiguration.defaultContinuousPanTiltVelocitySpace ||

@@ -62,6 +62,13 @@ export const cameraInputSchema = z
 		"Informe o endereço da câmera ou uma URL RTSP.",
 	);
 
+export const dvrInputSchema = z.object({
+	xaddrs: z.string().min(1).max(1024),
+	username: z.string().max(255),
+	password: z.string().max(4096),
+	count: z.number().int().min(1).max(64),
+});
+
 export const cameraLayoutTileSchema = z.object({
 	id: z.string(),
 	cameraId: z.string(),

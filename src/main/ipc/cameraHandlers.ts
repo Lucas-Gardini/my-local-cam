@@ -11,7 +11,7 @@ import type {
 	CameraViewModel,
 } from "@shared/camera.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { cameraFitModeSchema, cameraInputSchema } from "@shared/schemas";
+import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema } from "@shared/schemas";
 import {
 	checkCamera,
 	createCamera,
@@ -23,7 +23,8 @@ import {
 	setCameraFitMode,
 	testCameraInput,
 	toViewModel,
-	updateCamera,
+	updateDevice,
+	listDvrChannels,
 } from "../cameras/cameraRepository";
 import { syncBridge } from "./bridgeHandlers";
 
@@ -42,10 +43,11 @@ export async function synchronizeCameras() {
 	}
 }
 
-async function mutate(write: () => Promise<string>): Promise<CameraMutation> {
+async function mutate(write: () => Promise<string | { id: string; alsoUpdated: number }>): Promise<CameraMutation> {
 	try {
-		const id = await write();
-		return { id, state: (await synchronizeCameras()) ? "saved" : "pending" };
+		const written = await write();
+		const result = typeof written === "string" ? { id: written } : written;
+		return { ...result, state: (await synchronizeCameras()) ? "saved" : "pending" };
 	} catch (error) {
 		return { state: "rejected", message: cameraErrorMessage(error) };
 	}
@@ -83,7 +85,10 @@ export function registerCameraHandlers(): void {
 		(_event, id: unknown): CameraEditableFields => getEditableFields(cameraId.parse(id)),
 	);
 	ipcMain.handle(IPC_CHANNELS.camerasUpdate, (_event, id: unknown, input: unknown) =>
-		mutate(async () => (await updateCamera(cameraId.parse(id), parseInput(input))).id),
+		mutate(async () => {
+			const { camera, alsoUpdated } = await updateDevice(cameraId.parse(id), parseInput(input));
+			return { id: camera.id, alsoUpdated };
+		}),
 	);
 	ipcMain.handle(IPC_CHANNELS.camerasSetFitMode, (_event, id: unknown, rawFitMode: unknown) => {
 		const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
@@ -106,6 +111,17 @@ export function registerCameraHandlers(): void {
 	ipcMain.handle(IPC_CHANNELS.camerasCheck, (_event, id: unknown) => checkCamera(cameraId.parse(id)));
 	ipcMain.handle(IPC_CHANNELS.camerasTest, (_event, input: unknown, id?: unknown) =>
 		testCameraInput(parseInput(input), cameraId.optional().parse(id)),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasDvrChannels, async (_event, raw: unknown) => {
+		const input = dvrInputSchema.parse(raw);
+		try {
+			return { ok: true, channels: await listDvrChannels(input) };
+		} catch (error) {
+			return { ok: false, message: cameraErrorMessage(error) };
+		}
+	});
+	ipcMain.handle(IPC_CHANNELS.camerasTestChannel, (_event, input: unknown) =>
+		testCameraInput(parseInput(input), undefined, true),
 	);
 	ipcMain.handle(IPC_CHANNELS.camerasReconnect, (_event, id: unknown) =>
 		mutate(async () => (await reconnectCamera(cameraId.parse(id))).id),

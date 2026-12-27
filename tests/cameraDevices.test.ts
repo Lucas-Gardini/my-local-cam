@@ -165,3 +165,25 @@ it("só move o PTZ do canal que está sendo exibido", async () => {
 		expect.any(Function),
 	);
 });
+it("abre o canal pedido no endereço, em vídeo e em PTZ", async () => {
+	profiles = [
+		profile("ch1-hd", 1280, "s1", true),
+		profile("ch2-sd", 320, "s2"),
+		profile("ch2-hd", 3840, "s2", true),
+	];
+	stream = "rtsp://cam/{token}";
+	const second = { ...camera, xaddrs: "https://cam/onvif/device_service#channel=2" };
+	const { lowSource, highSource } = await onvif.resolveOnvifCamera(second);
+	expect([lowSource, highSource].map((source) => new URL(source).pathname)).toEqual(["/ch2-sd", "/ch2-hd"]);
+	expect(options).toHaveBeenLastCalledWith(expect.objectContaining({ path: "/onvif/device_service" }));
+	const devices = await import("../src/main/cameras/devices");
+	move.mockClear();
+	await devices.ptzCapabilities({ ...second, id: "two" });
+	await devices.ptz({ ...second, id: "two" }, "left");
+	expect(move).toHaveBeenCalledWith(expect.objectContaining({ profileToken: "ch2-hd" }), expect.any(Function));
+});
+it("um canal que não existe mais falha em vez de mostrar outro", async () => {
+	profiles = [profile("hd", 1920, "s1"), profile("sd", 640, "s1")];
+	const third = { ...camera, xaddrs: "https://cam/onvif/device_service#channel=3" };
+	await expect(onvif.resolveOnvifCamera(third)).rejects.toThrow(/canal 3/i);
+});

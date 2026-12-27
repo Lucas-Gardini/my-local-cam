@@ -98,6 +98,27 @@ export interface ImportResult {
 }
 
 export type CameraMutation =
-	{ state: "rejected"; message: string } | { state: "saved" | "pending"; id: string };
+	{ state: "rejected"; message: string } | {
+			state: "saved" | "pending";
+			id: string;
+			/** Other cameras of the same device that received the new password. */
+			alsoUpdated?: number;
+	  };
+
+export interface DvrInput {
+	/** Any channel of the device. */
+	xaddrs: string;
+	username: string;
+	password: string;
+	/** XMEye does not say how many channels it has. ONVIF ignores this. */
+	count: number;
+}
+
+export interface DvrChannel {
+	/** As a person counts, from 1. */
+	channel: number;
+	xaddrs: string;
+	registered: boolean;
+}
 
 export type PtzAction = "up" | "down" | "left" | "right" | "in" | "out" | "stop";
