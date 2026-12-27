@@ -21,6 +21,7 @@ export const cameraFitModeSchema = z.enum(["cover", "contain"]);
 const visualPreferences = z.object({
 	adaptive: z.union([z.boolean(), z.literal("auto")]).optional(),
 	theme: z.enum(["dark", "light"]).optional(),
+	smallTilesInSd: z.boolean().optional(),
 	defaultQuality: cameraQualitySchema.optional(),
 });
 export const updatePreferencesInputSchema = visualPreferences.extend({
@@ -76,6 +77,7 @@ export const cameraLayoutTileSchema = z.object({
 	y: z.number().int().min(0),
 	width: z.number().int().min(1),
 	height: z.number().int().min(1),
+	quality: cameraQualitySchema.optional(),
 });
 
 export const cameraLayoutSchema = z.object({

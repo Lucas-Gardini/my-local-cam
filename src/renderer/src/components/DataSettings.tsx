@@ -81,7 +81,7 @@ export function DataSettings({
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Qualidade padrão</div>
 							<p className="mt-0.5 text-xs text-zinc-500">
-								Usada ao abrir uma câmera ampliada.
+								Na grade e ao ampliar. O botão HD ou SD de cada câmera muda só ela, e só naquele layout.
 							</p>
 						</div>
 						<div
@@ -114,6 +114,21 @@ export function DataSettings({
 								SD
 							</button>
 						</div>
+					</div>
+
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<div className="text-sm font-medium text-zinc-100">SD em quadros pequenos</div>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								Alivia o computador onde a diferença não aparece: quadros com menos de 480 pixels de
+								largura. Ao ampliar, volta para a qualidade padrão.
+							</p>
+						</div>
+						<Toggle
+							checked={p.smallTilesInSd}
+							label="SD em quadros pequenos"
+							onChange={(smallTilesInSd) => void update({ smallTilesInSd })}
+						/>
 					</div>
 
 					<div className="flex items-center justify-between gap-4">

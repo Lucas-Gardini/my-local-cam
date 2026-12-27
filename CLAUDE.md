@@ -78,9 +78,11 @@ Input contract (`ImportedCamera`): `{ name, xaddrs, username, password, low_qual
 
 **DVR registration** (`DvrChannels.tsx`, `lib/dvrScan.ts`): `listDvrChannels` gives the addresses, the renderer tests one channel at a time in SD and stops at the first refused password, since DVRs lock the user. Saving goes through `importJson`. `updateDevice` (`cameraRepository.ts`) also passes a new username or password on to the cameras of the same device that had the old one.
 
-Each camera becomes two named go2rtc streams (`<slug>_low`, `<slug>_high`). The quality of each tile comes from `chooseQuality` (`lib/player.ts`): the manual SD/HD choice, the adaptive mode and the `defaultQuality` setting (`high` unless changed). `CameraCard` only shows the toggle; `LayoutGrid` and `ViewerPage` hold the choice.
+Each camera becomes two named go2rtc streams (`<slug>_low`, `<slug>_high`). The quality of each tile comes from `chooseQuality` (`lib/player.ts`): the manual SD/HD choice (saved as `quality` in the layout tile, always wins), the adaptive mode, `smallTiles` (`lib/tileSize.ts`: SD below 480 real pixels, on by default through `smallTilesInSd`) and the `defaultQuality` setting (`high` unless changed). The grid mounts only after being measured, or every small tile would open HD first. `CameraCard` only shows the toggle; a change made on the expanded camera is temporary and lives in `ViewerPage`.
 
 ## Layouts (§10)
+
+The layout rotation (`lib/rotation.ts`) is saved in the `localStorage` of the main window only.
 
 Grid layouts are free-form (`react-grid-layout`), not fixed presets — no artificial limit on camera count or layout count. A camera not present in the currently-selected layout must not open a stream or consume decoding resources. Layout changes (create, delete, duplicate, tiles, columns) are saved at once; the name is saved on `Enter` or when the field loses focus. Removing a layout or a camera can be undone for a few seconds: `src/main/storage/removals.ts` holds it in main-process memory only (never the renderer) and is cleared on lock and backup restore.
 

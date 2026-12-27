@@ -4,11 +4,15 @@ import type { CameraQuality } from "@shared/settings.types";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import GridLayout, { type Layout, WidthProvider } from "react-grid-layout";
 import { chooseQuality, type PlayerState } from "../lib/player";
+import { GRID_MARGIN, type GridArea, rowHeightFor, rowsOf, smallTiles } from "../lib/tileSize";
 import { CameraCard } from "./CameraCard";
 import { PausedCamera } from "./PausedCamera";
 
 const ResponsiveGridLayout = WidthProvider(GridLayout);
-const GRID_MARGIN: [number, number] = [6, 6];
+const MARGIN: [number, number] = [GRID_MARGIN, GRID_MARGIN];
+/** Resizing the window goes through many sizes. Only the last one counts. */
+const SETTLE = 1000;
+const NONE: ReadonlySet<string> = new Set();
 
 interface LayoutGridProps {
 	layout: CameraLayout;
@@ -17,8 +21,10 @@ interface LayoutGridProps {
 	editable: boolean;
 	defaultQuality: CameraQuality;
 	adaptive?: boolean;
+	/** SD in the tiles too small to show the difference. */
+	smallInSd?: boolean;
 	expandedId?: string;
-	onExpand: (cameraId: string, manual?: CameraQuality) => void;
+	onExpand: (cameraId: string) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	/** Brings a paused camera back. */
 	onActivate: (cameraId: string) => Promise<void>;
@@ -34,6 +40,7 @@ export function LayoutGrid({
 	editable,
 	defaultQuality,
 	adaptive = false,
+	smallInSd = false,
 	expandedId,
 	onExpand,
 	onFitModeChange,
@@ -42,22 +49,35 @@ export function LayoutGrid({
 	onStatusChange,
 	onEdit,
 }: LayoutGridProps) {
-	const [manual, setManual] = useState<Record<string, CameraQuality>>({});
 	const [containerHeight, setContainerHeight] = useState<number>(0);
+	/** Null until measured, before any video opens. */
+	const [settled, setSettled] = useState<GridArea | null>(null);
+	const lastSmall = useRef(NONE);
 	const wrapperRef = useRef<HTMLDivElement>(null);
 
 	const empty = layout.tiles.length === 0;
 	useLayoutEffect(() => {
 		const el = wrapperRef.current;
 		if (!el) return;
+		const measure = () => {
+			const { width, height } = el.getBoundingClientRect();
+			setSettled({ width, height, scale: window.devicePixelRatio });
+		};
+		let timer: number | undefined;
 		setContainerHeight(el.getBoundingClientRect().height);
+		measure();
 		const observer = new ResizeObserver((entries) => {
 			for (const entry of entries) {
 				setContainerHeight(entry.contentRect.height);
 			}
+			window.clearTimeout(timer);
+			timer = window.setTimeout(measure, SETTLE);
 		});
 		observer.observe(el);
-		return () => observer.disconnect();
+		return () => {
+			window.clearTimeout(timer);
+			observer.disconnect();
+		};
 	}, [empty]);
 
 	const camerasById = useMemo(
@@ -77,14 +97,27 @@ export function LayoutGrid({
 		h: tile.height,
 	}));
 
-	const maxRows = layout.tiles.reduce((max, tile) => Math.max(max, tile.y + tile.height), 0);
+	const small = useMemo(() => {
+		lastSmall.current = smallInSd && settled ? smallTiles(layout, settled, lastSmall.current) : NONE;
+		return lastSmall.current;
+	}, [layout, settled, smallInSd]);
+
+	const maxRows = rowsOf(layout);
 	const computedRowHeight =
 		containerHeight > 0 && maxRows > 0
-			? Math.max(
-					editable ? 32 : 24,
-					Math.floor((containerHeight - GRID_MARGIN[1] * maxRows) / maxRows),
-				)
+			? rowHeightFor(containerHeight, maxRows, editable ? 32 : 24)
 			: layout.rowHeight;
+
+	/** Without a quality, the tile goes back to following the settings. */
+	function chooseTileQuality(tileId: string, quality?: CameraQuality) {
+		onTilesChange(
+			layout.tiles.map((tile) => {
+				if (tile.id !== tileId) return tile;
+				const { quality: _previous, ...rest } = tile;
+				return quality ? { ...rest, quality } : rest;
+			}),
+		);
+	}
 
 	function handleLayoutChange(items: Layout[]) {
 		if (!editable) return;
@@ -107,12 +140,12 @@ export function LayoutGrid({
 
 	return (
 		<div ref={wrapperRef} className="h-full w-full">
-			<ResponsiveGridLayout
+			{settled && <ResponsiveGridLayout
 				className="layout"
 				layout={gridItems}
 				cols={layout.columns}
 				rowHeight={computedRowHeight}
-				margin={GRID_MARGIN}
+				margin={MARGIN}
 				containerPadding={[0, 0]}
 				isDraggable={editable}
 				isResizable={editable}
@@ -134,11 +167,10 @@ export function LayoutGrid({
 									layoutId={layout.id}
 									camera={camera}
 									baseUrl={baseUrl}
-									onExpand={editable ? undefined : () => onExpand(camera.id, manual[camera.id])}
-									quality={chooseQuality(defaultQuality, adaptive, false, manual[camera.id])}
-									onQualityChange={(value) => {
-										setManual((prev) => ({ ...prev, [camera.id]: value }));
-									}}
+									onExpand={editable ? undefined : () => onExpand(camera.id)}
+									quality={chooseQuality(defaultQuality, adaptive, false, tile.quality, small.has(tile.id))}
+									onQualityChange={(value) => chooseTileQuality(tile.id, value)}
+									onQualityReset={tile.quality && (() => chooseTileQuality(tile.id))}
 									onFitModeChange={onFitModeChange}
 									onStatusChange={onStatusChange}
 									onEdit={onEdit}
@@ -151,7 +183,7 @@ export function LayoutGrid({
 						</div>
 					);
 				})}
-			</ResponsiveGridLayout>
+			</ResponsiveGridLayout>}
 		</div>
 	);
 }

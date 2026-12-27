@@ -1,3 +1,5 @@
+import type { CameraQuality } from "./settings.types";
+
 export interface CameraLayoutTile {
 	id: string;
 	cameraId: string;
@@ -5,6 +7,8 @@ export interface CameraLayoutTile {
 	y: number;
 	width: number;
 	height: number;
+	/** Chosen by hand for this camera in this layout. Absent follows the settings. */
+	quality?: CameraQuality;
 }
 
 export interface CameraLayout {

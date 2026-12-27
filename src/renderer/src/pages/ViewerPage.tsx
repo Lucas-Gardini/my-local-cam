@@ -1,5 +1,5 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
-import type { CameraLayout } from "@shared/layout.types";
+import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
@@ -10,6 +10,8 @@ import { chooseQuality, type PlayerState } from "../lib/player";
 
 interface ViewerPageProps {
 	adaptive?: boolean;
+	smallInSd: boolean;
+	onTilesChange: (tiles: CameraLayoutTile[]) => void;
 	onExpandedChange?: (expanded: boolean) => void;
 	layout: CameraLayout;
 	/** In the order of the list, for the shortcuts. */
@@ -34,6 +36,8 @@ export function ViewerPage({
 	baseUrl,
 	defaultQuality,
 	adaptive = false,
+	smallInSd,
+	onTilesChange,
 	onExpandedChange,
 	onFitModeChange,
 	onActivate,
@@ -41,6 +45,7 @@ export function ViewerPage({
 	onEdit,
 	empty,
 }: ViewerPageProps) {
+	/** Only while expanded: the choice for the grid stays as it was. */
 	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -74,6 +79,8 @@ export function ViewerPage({
 	const expandedIndex = cameras.findIndex((camera) => camera.id === expandedId && camera.enabled);
 	const expandedCamera = expandedIndex >= 0 ? cameras[expandedIndex] : null;
 
+	const expandedTile = layout.tiles.find((tile) => tile.cameraId === expandedCamera?.id);
+
 	useEffect(() => {
 		onExpandedChange?.(!!expandedCamera);
 	}, [onExpandedChange, expandedCamera]);
@@ -91,13 +98,14 @@ export function ViewerPage({
 				defaultQuality={defaultQuality}
 				adaptive={adaptive}
 				expandedId={expandedCamera?.id}
-				onExpand={(id, manual) => {
-					setExpandedQuality(manual);
+				smallInSd={smallInSd}
+				onExpand={(id) => {
+					setExpandedQuality(undefined);
 					setExpandedId(id);
 				}}
 				onFitModeChange={onFitModeChange}
 				onActivate={onActivate}
-				onTilesChange={() => {}}
+				onTilesChange={onTilesChange}
 				onStatusChange={onStatusChange}
 				onEdit={onEdit}
 			/>
@@ -111,7 +119,7 @@ export function ViewerPage({
 						channelIndex={expandedIndex + 1}
 						baseUrl={baseUrl}
 						onExpand={() => setExpandedId(null)}
-						quality={chooseQuality(defaultQuality, adaptive, true, expandedQuality)}
+						quality={chooseQuality(defaultQuality, adaptive, true, expandedQuality ?? expandedTile?.quality)}
 						onQualityChange={setExpandedQuality}
 						onFitModeChange={onFitModeChange}
 						onStatusChange={onStatusChange}

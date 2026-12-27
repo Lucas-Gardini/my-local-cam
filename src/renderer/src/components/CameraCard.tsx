@@ -35,6 +35,8 @@ interface CameraCardProps {
 	layoutId?: string;
 	quality: CameraQuality;
 	onQualityChange: (quality: CameraQuality) => void;
+	/** Present while the quality was chosen by hand. */
+	onQualityReset?: () => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	/** Absent where cameras can't be edited. */
@@ -61,6 +63,7 @@ export function CameraCard({
 	layoutId = "",
 	quality,
 	onQualityChange,
+	onQualityReset,
 	onFitModeChange,
 	onStatusChange,
 	onEdit,
@@ -394,6 +397,16 @@ export function CameraCard({
 					>
 						{quality === "high" ? "HD" : "SD"}
 					</button>
+					{onQualityReset && (
+						<button
+							type="button"
+							title="Voltar à qualidade padrão"
+							onClick={onQualityReset}
+							className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
+						>
+							Padrão
+						</button>
+					)}
 					{camera.onvif && state.status === "online" && !covered && (
 						<CameraPtz key={quality} id={camera.id} onOpenChange={reveal.hold} />
 					)}

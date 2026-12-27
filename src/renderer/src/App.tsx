@@ -15,6 +15,7 @@ import { useUndo } from "./components/UndoNotice";
 import { addToLayout, applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
 import type { SessionState } from "@shared/ipc.types";
 import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
+import type { CameraLayoutTile } from "@shared/layout.types";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
 import { keyboardBusy } from "./lib/viewerKeys";
 import { escapeAction } from "./lib/unsaved";
@@ -200,6 +201,10 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		});
 	}
 
+	function saveTiles(tiles: CameraLayoutTile[]) {
+		if (layoutsState.selected) void layoutsState.saveLayout({ ...layoutsState.selected, tiles });
+	}
+
 	/** Starts from what is stored: the list on screen may still be on its way after a registration. */
 	async function showCameras(ids: string[], newLayout?: string) {
 		const { create, getSelected, select } = window.myLocalCam.layouts;
@@ -263,6 +268,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 					{page === "viewer" && layoutsState.selected && (
 						<ViewerPage
 							adaptive={adaptive}
+							smallInSd={settingsState.preferences?.smallTilesInSd ?? true}
+							onTilesChange={saveTiles}
 							onExpandedChange={setExpanded}
 							layout={layoutsState.selected}
 							layoutIds={layoutIds}

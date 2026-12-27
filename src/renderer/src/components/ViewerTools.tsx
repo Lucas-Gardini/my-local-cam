@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
+import { INTERVALS, readRotation, type Rotation, saveRotation } from "../lib/rotation";
 import { getPlayerDiagnostics, type PlayerState, retryOffline } from "../lib/player";
 
 const labels: Record<PlayerState["status"], string> = {
@@ -40,8 +41,15 @@ export function ViewerTools({
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [visible, show] = useState(false);
-	const [seconds, setSeconds] = useState(0);
-	const [skip, setSkip] = useState<string[]>([]);
+	// The windows on the other monitors start without rotation, or they would all change together.
+	const [{ seconds, skip }, setRotation] = useState<Rotation>(() =>
+		auxiliary ? { seconds: 0, skip: [] } : readRotation(),
+	);
+	function changeRotation(change: Partial<Rotation>) {
+		const next = { seconds, skip, ...change };
+		setRotation(next);
+		if (!auxiliary) saveRotation(next);
+	}
 	const [message, setMessage] = useState("");
 	const [players, setPlayers] = useState(getPlayerDiagnostics);
 	const [bridge, setBridge] = useState("");
@@ -257,9 +265,9 @@ export function ViewerTools({
 						<select
 							value={seconds}
 							className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
-							onChange={(e) => setSeconds(+e.target.value)}
+							onChange={(e) => changeRotation({ seconds: +e.target.value })}
 						>
-							{[0, 5, 10, 30, 60, 120].map((n) => (
+							{INTERVALS.map((n) => (
 								<option key={n} value={n}>
 									{n ? `${n} s` : "Desligada"}
 								</option>
@@ -273,7 +281,9 @@ export function ViewerTools({
 									type="checkbox"
 									checked={!skip.includes(l.id)}
 									onChange={(e) =>
-										setSkip(e.target.checked ? skip.filter((x) => x !== l.id) : [...skip, l.id])
+										changeRotation({
+											skip: e.target.checked ? skip.filter((x) => x !== l.id) : [...skip, l.id],
+										})
 									}
 								/>
 								{l.name}

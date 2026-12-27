@@ -216,8 +216,12 @@ export function chooseQuality(
 	adaptive: boolean,
 	expanded: boolean,
 	manual?: CameraQuality,
+	/** Too small on screen for HD to make a difference. */
+	small = false,
 ) {
-	return manual ?? (adaptive ? (expanded ? "high" : "low") : defaultQuality);
+	if (manual) return manual;
+	if (adaptive) return expanded ? "high" : "low";
+	return small && !expanded ? "low" : defaultQuality;
 }
 
 type AudioTarget = Pick<HTMLVideoElement, "muted">;

@@ -220,6 +220,15 @@ async function checkShortcuts(run) {
 	await wait(300);
 	await click(run, "Adicionar todas");
 	await wait(200);
+	const chosen = () => run("myLocalCam.layouts.getSelected().then(l => l.tiles.map(t => t.quality ?? null))");
+	assert.equal(await run(`document.querySelectorAll('[title="Trocar para SD"]').length`), 3, "A grade abre em HD");
+	await click(run, "Trocar para SD");
+	assert.deepEqual(await chosen(), ["low", null, null], "A qualidade é salva só naquela câmera");
+	await click(run, "Câmeras");
+	await click(run, "Ao vivo");
+	await until(run, `document.querySelectorAll('[title="Trocar para HD"]').length === 1`, "A qualidade escolhida se perdeu");
+	await click(run, "Voltar à qualidade padrão");
+	assert.deepEqual(await chosen(), [null, null, null]);
 	await press("2");
 	assert.equal(await expanded(), "Dois");
 	await press("ArrowRight");

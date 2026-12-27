@@ -182,9 +182,9 @@ export const applicationStore = {
 	},
 
 	exportPlaintext(): PlaintextSettingsExport {
-		const { defaultQuality, theme, adaptive } = this.getSettings();
+		const { defaultQuality, theme, adaptive, smallTilesInSd } = this.getSettings();
 		return {
-			visual: { defaultQuality, theme, adaptive },
+			visual: { defaultQuality, theme, adaptive, smallTilesInSd },
 			cameras: this.getCameras(),
 			layouts: this.getLayouts(),
 			selectedLayoutId: this.getSelectedLayoutId(),

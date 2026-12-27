@@ -9,6 +9,9 @@ na versão 0.4.0.
 ## 0.28.0 — 2026-12-27
 
 - **Pausar uma câmera:** em Câmeras, **Pausar** fecha a conexão em todas as telas, na câmera flutuante e nos outros aparelhos, sem apagar o cadastro. No layout ela aparece como **Pausada**, com um botão para ativar.
+- **A qualidade escolhida fica salva:** o botão HD/SD de cada câmera vale para ela naquele layout, mesmo depois de fechar o app. **Padrão** volta a seguir os Ajustes.
+- **A rotação de layouts fica salva**, com o intervalo e os layouts marcados. As janelas dos outros monitores continuam começando sem rotação.
+- **SD em quadros pequenos:** câmeras com menos de 480 pixels de largura na tela passam para SD, onde a diferença não aparece, para aliviar o computador. As maiores e a ampliada continuam em HD. Dá para desligar em Ajustes, e a sua escolha manual sempre vence.
 
 ## 0.27.2 — 2026-12-27
 

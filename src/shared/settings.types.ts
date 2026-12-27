@@ -6,9 +6,12 @@ export type AdaptiveMode = boolean | "auto";
 export interface VisualPreferences {
 	adaptive?: AdaptiveMode;
 	theme?: "dark" | "light";
+	/** SD in the tiles too small to show the difference. On by default. */
+	smallTilesInSd?: boolean;
 	defaultQuality?: CameraQuality;
 }
 export interface AppPreferences extends VisualPreferences {
+	smallTilesInSd: boolean;
 	idleMinutes?: number;
 	/** Locks together with Windows or Linux. */
 	lockWithSystem: boolean;

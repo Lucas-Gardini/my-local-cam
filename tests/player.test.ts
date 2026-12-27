@@ -152,6 +152,11 @@ it("respeita preferência manual e restaura qualidade da grade", () => {
 	expect(chooseQuality("low", true, true)).toBe("high");
 	expect(chooseQuality("low", false, true)).toBe("low");
 	expect(chooseQuality("low", true, false, "high")).toBe("high");
+	// A small tile goes to SD, except by choice or expanded.
+	expect(chooseQuality("high", false, false, undefined, true)).toBe("low");
+	expect(chooseQuality("high", false, false, "high", true)).toBe("high");
+	expect(chooseQuality("high", false, true, undefined, true)).toBe("high");
+	expect(chooseQuality("high", true, true, undefined, true)).toBe("high");
 });
 
 it("silencia o player anterior ao mudar áudio e ao sair", () => {
