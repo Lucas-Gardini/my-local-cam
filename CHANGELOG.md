@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.21.1 — 2026-12-26
+
+- Ferramentas que geram o app e o instalador atualizadas. Nada muda no uso.
+
 ## 0.21.0 — 2026-12-26
 
 - Navegador embutido atualizado: do Electron 33, sem correções de segurança desde abril de 2025, para o 45. Câmeras, layouts e senhas salvos continuam os mesmos.

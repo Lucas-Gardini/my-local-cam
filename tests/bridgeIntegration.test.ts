@@ -104,6 +104,15 @@ it.runIf(["win32", "linux"].includes(process.platform))(
 		};
 		const registry = async () =>
 			(await fetch(base + "streams", { signal: AbortSignal.timeout(3000) })).json();
+		// go2rtc answers before the first packet arrives, so the counters may not exist yet.
+		const received = async (names: string[], from: Record<string, number> = {}) => {
+			for (let i = 0; i < 60; i++) {
+				const now = await registry();
+				if (names.every((name) => now[name]?.producers?.[0]?.bytes_recv > (from[name] ?? 0))) return now;
+				await wait(50);
+			}
+			throw new Error("Sem dados: " + names.join());
+		};
 		try {
 			await bridge.start([camera("a"), camera("b")]);
 			expect(await handshake(base, "null")).toBe(403);
@@ -111,19 +120,14 @@ it.runIf(["win32", "linux"].includes(process.platform))(
 			expect(await handshake(base, go2rtcBaseUrl())).toBe(101);
 			await preload("a");
 			await preload("b");
-			const before = await registry();
-			expect(before.a.producers[0].bytes_recv).toBeGreaterThan(0);
-			expect(before.b.producers[0].bytes_recv).toBeGreaterThan(0);
+			const before = await received(["a", "b"]);
 			await bridge.sync([{ ...camera("a"), lowSource: source + "new", lowStreamName: "a2" }, camera("b")]);
 			await preload("a2");
 			expect(await bridge.probe(source + "probe")).toMatchObject({ ok: true });
-			await wait(140);
-			const after = await registry();
+			const after = await received(["a2", "b"], { b: before.b.producers[0].bytes_recv });
 			expect(Object.keys(after).sort()).toEqual(["a2", "ahd", "b", "bhd"]);
 			expect(after.a2.producers[0].url).toBe(source + "new");
-			expect(after.a2.producers[0].bytes_recv).toBeGreaterThan(0);
 			expect(after.b.producers[0].id).toBe(before.b.producers[0].id);
-			expect(after.b.producers[0].bytes_recv).toBeGreaterThan(before.b.producers[0].bytes_recv);
 		} finally {
 			await bridge.stop();
 			server.closeAllConnections();
