@@ -16,6 +16,8 @@ interface ViewerPageProps {
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
 	onEdit?: (cameraId: string) => void;
+	/** What to offer while the layout is empty. Absent in the extra windows. */
+	empty?: React.ReactNode;
 }
 
 export function ViewerPage({
@@ -28,6 +30,7 @@ export function ViewerPage({
 	onFitModeChange,
 	onStatusChange,
 	onEdit,
+	empty,
 }: ViewerPageProps) {
 	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -47,6 +50,8 @@ export function ViewerPage({
 		onExpandedChange?.(!!expandedCamera);
 	}, [onExpandedChange, expandedCamera]);
 	useEffect(() => () => onExpandedChange?.(false), [onExpandedChange]);
+
+	if (empty && !layout.tiles.length) return <div className="h-full p-1.5">{empty}</div>;
 
 	return (
 		<div className="h-full p-1.5">

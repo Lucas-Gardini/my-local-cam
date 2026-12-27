@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CameraLayoutTile } from "../src/shared/layout.types";
 import {
+	addToLayout,
 	applyLayoutPreset,
 	detectLayoutPreset,
 	swapTilePositions,
@@ -50,5 +51,38 @@ describe("layoutPresets", () => {
 		const t1 = swapped.find((t) => t.id === "t1");
 		expect(t3).toMatchObject({ x: 0, y: 0, width: 8, height: 12 });
 		expect(t1).toMatchObject({ x: 8, y: 4, width: 4, height: 4 });
+	});
+});
+
+describe("addToLayout", () => {
+	const base = { id: "l", name: "L", rowHeight: 80, createdAt: "", updatedAt: "" };
+
+	it("coloca as primeiras câmeras em grade", () => {
+		const next = addToLayout({ ...base, columns: 12, tiles: [] }, ["a", "b", "c"]);
+		expect(next.tiles.map((tile) => tile.cameraId)).toEqual(["a", "b", "c"]);
+		expect(detectLayoutPreset(next.tiles, next.columns)).toBe("grid");
+	});
+
+	it("mantém a composição que o layout já usa", () => {
+		const focus = applyLayoutPreset(addToLayout({ ...base, columns: 12, tiles: [] }, ["a", "b", "c"]).tiles, "focus");
+		const next = addToLayout({ ...base, ...focus }, ["d"]);
+		expect(detectLayoutPreset(next.tiles, next.columns)).toBe("focus");
+		expect(next.tiles).toHaveLength(4);
+	});
+
+	it("em um layout livre, põe embaixo sem mexer no resto", () => {
+		const tiles = [{ id: "t", cameraId: "a", x: 3, y: 1, width: 5, height: 3 }];
+		const next = addToLayout({ ...base, columns: 12, tiles }, ["b", "c"]);
+		expect(next.tiles[0]).toEqual(tiles[0]);
+		expect(next.tiles.slice(1).map(({ x, y, width, height }) => [x, y, width, height])).toEqual([
+			[0, 4, 6, 4],
+			[6, 4, 6, 4],
+		]);
+	});
+
+	it("não repete uma câmera que já está no layout", () => {
+		const layout = addToLayout({ ...base, columns: 12, tiles: [] }, ["a"]);
+		expect(addToLayout(layout, ["a"])).toBe(layout);
+		expect(addToLayout(layout, ["a", "b", "b"]).tiles).toHaveLength(2);
 	});
 });

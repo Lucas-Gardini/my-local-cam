@@ -91,6 +91,8 @@ export interface CameraTestResult {
 export interface ImportResult {
 	pending?: boolean;
 	imported: number;
+	/** The new cameras. */
+	ids: string[];
 	skipped: number;
 	errors: Array<{ index: number; name: string; message: string }>;
 }

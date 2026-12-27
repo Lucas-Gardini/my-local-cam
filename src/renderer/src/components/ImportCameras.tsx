@@ -7,11 +7,12 @@ import { type DragEvent, useRef, useState } from "react";
 interface ImportCamerasProps {
 	onClose: () => void;
 	onImported: (result: ImportResult) => Promise<void>;
+	children?: React.ReactNode;
 }
 
 const plural = (count: number) => `${count} ${count === 1 ? "câmera" : "câmeras"}`;
 
-export function ImportCameras({ onClose, onImported }: ImportCamerasProps) {
+export function ImportCameras({ onClose, onImported, children }: ImportCamerasProps) {
 	const [text, setText] = useState("");
 	// The content holds passwords: it is never shown, only the name and the count.
 	const [file, setFile] = useState<{ name: string; json: string; count: number } | null>(null);
@@ -180,6 +181,7 @@ export function ImportCameras({ onClose, onImported }: ImportCamerasProps) {
 				</>
 			)}
 
+			{children && <div className="mt-3">{children}</div>}
 			<div className="mt-3 flex flex-wrap items-center gap-3">
 				<button
 					type="button"

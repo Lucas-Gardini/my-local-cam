@@ -146,6 +146,19 @@ async function checkRemovals(run) {
 	await click(run, "Ao vivo");
 }
 
+/** A layout with no cameras offers all of them at once. */
+async function checkEmptyLayout(run) {
+	await run(`myLocalCam.cameras.create({ name: "Portão", xaddrs: "", username: "", password: "",
+		lowQualityUrl: "rtsp://127.0.0.1:9/sd", highQualityUrl: "" })`);
+	await wait(300);
+	await click(run, "Adicionar todas");
+	const [layout, [camera]] = await run("Promise.all([myLocalCam.layouts.getSelected(), myLocalCam.cameras.list()])");
+	assert.deepEqual(layout.tiles.map((tile) => tile.cameraId), [camera.id]);
+	assert.equal(await run("document.querySelectorAll('.camera-card').length"), 1);
+	await run(`myLocalCam.cameras.remove(${JSON.stringify(camera.id)})`);
+	await wait(200);
+}
+
 async function checkLayoutName(run) {
 	await click(run, "Editar layout");
 	const type = (value) =>
@@ -212,6 +225,7 @@ async function checkScreens(run) {
 	await checkUpdates(run);
 	await checkUnsaved(run);
 	await checkRemovals(run);
+	await checkEmptyLayout(run);
 	await checkLayoutName(run);
 	await run("document.querySelector('[title=\"Editar layout\"]').click()");
 	await wait(120);

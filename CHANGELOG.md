@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.27.0 — 2026-12-27
+
+- **Câmera nova já na tela:** ao cadastrar ou importar, a opção **Mostrar no layout atual** vem marcada.
+- Sem câmeras, Ao vivo oferece **Buscar câmeras** e **Adicionar manualmente**. Em um layout vazio, **Adicionar todas** coloca todas de uma vez.
+
 ## 0.26.0 — 2026-12-27
 
 - **Aviso de versão nova:** ao abrir e uma vez por dia, o app pergunta ao GitHub qual é a última versão e mostra um aviso com link se houver uma nova. Nada é baixado sozinho, e nada sobre você ou as câmeras é enviado.

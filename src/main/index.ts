@@ -39,8 +39,7 @@ const sessionLock = createSessionLock({
 		floating?.hide();
 		remote?.sweep();
 		notify("session");
-		// The page can no longer send the PTZ stop.
-		void stopCameraOperations();
+		// Also stops a PTZ movement, which the page can no longer do.
 		invalidateCameraSources();
 		void go2rtcService.stop();
 	},

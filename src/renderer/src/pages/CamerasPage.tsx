@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { CameraInput, CameraMutation } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
+import { ShowInLayout } from "../components/ShowInLayout";
 import { ImportCameras } from "../components/ImportCameras";
 import type { OfferUndo } from "../components/UndoNotice";
 import { type CameraSignal, type SignalCount, signalLabels } from "../lib/cameraSignal";
@@ -28,6 +29,12 @@ interface CamerasPageProps {
 	/** Camera whose refused password brought the user here. */
 	cameraToEdit: string | null;
 	onEditOpened: () => void;
+	/** Came from the empty screen to look for cameras. */
+	searchOnOpen: boolean;
+	onSearchStarted: () => void;
+	/** Name of the layout new cameras can go to. */
+	layoutName: string;
+	onShow: (cameraIds: string[]) => Promise<void>;
 }
 
 const emptyForm: CameraInput = {
@@ -49,6 +56,10 @@ export function CamerasPage({
 	onRemoved,
 	cameraToEdit,
 	onEditOpened,
+	searchOnOpen,
+	onSearchStarted,
+	layoutName,
+	onShow,
 }: CamerasPageProps) {
 	const { cameras, refresh } = camerasState;
 	const [form, setForm] = useState<CameraInput>(emptyForm);
@@ -107,6 +118,25 @@ export function CamerasPage({
 			if (id === discoveryId.current) setDiscovering(false);
 		}
 	}
+
+	const startSearch = useRef(discovery);
+	startSearch.current = discovery;
+	useEffect(() => {
+		if (!searchOnOpen) return;
+		onSearchStarted();
+		void startSearch.current();
+	}, [searchOnOpen, onSearchStarted]);
+
+	const [showInLayout, setShowInLayout] = useState(true);
+	/** The cameras are already saved: a failure here only asks the user to place them by hand. */
+	async function show(ids: string[]) {
+		if (!showInLayout || !ids.length) return true;
+		return onShow(ids).then(
+			() => true,
+			() => false,
+		);
+	}
+	const notShown = "Cadastro salvo, mas não foi possível mostrar no layout. Use Editar layout.";
 
 	const [warning, setWarning] = useState("");
 	const isXmEye = isXmAddress(form.xaddrs);
@@ -167,10 +197,13 @@ export function CamerasPage({
 				? await window.myLocalCam.cameras.update(editingId, form)
 				: await window.myLocalCam.cameras.create(form);
 			if (!accept(result)) return;
+			const shown = editingId || result.state === "rejected" || (await show([result.id]));
 			setWarning(
 				testResult && !testResult.ok
 					? "Cadastro salvo. Há falhas no último teste.\n" + testResult.message
-					: "",
+					: shown
+						? ""
+						: notShown,
 			);
 			resetForm();
 			await refresh();
@@ -303,9 +336,12 @@ export function CamerasPage({
 					onClose={() => setImportOpen(false)}
 					onImported={async (result) => {
 						if (result.imported) setPending(Boolean(result.pending));
+						setWarning((await show(result.ids)) ? "" : notShown);
 						await refresh();
 					}}
-				/>
+				>
+					<ShowInLayout checked={showInLayout} layoutName={layoutName} onChange={setShowInLayout} />
+				</ImportCameras>
 			)}
 
 			<div className="grid gap-6 lg:grid-cols-[280px_1fr]">
@@ -682,6 +718,11 @@ export function CamerasPage({
 									>
 										{testResult.message}
 									</p>
+								)}
+								{!editingId && (
+									<div className="w-full">
+										<ShowInLayout checked={showInLayout} layoutName={layoutName} onChange={setShowInLayout} />
+									</div>
 								)}
 								<button type="submit" disabled={saving} className="settings-primary">
 									{saving ? "Salvando…" : editingId ? "Salvar alterações" : "Adicionar câmera"}

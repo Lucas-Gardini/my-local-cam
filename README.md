@@ -73,11 +73,11 @@ Sem um cofre de senhas ativo (GNOME Keyring ou KWallet), o app avisa e continua 
 
 O computador precisa estar na mesma rede das câmeras. Tenha em mãos o usuário e a senha da câmera.
 
-1. No app, abra **Câmeras** na barra lateral.
-2. Clique em **Buscar câmeras** e escolha a sua na lista. Se ela não aparecer, digite o endereço indicado no manual ou no aplicativo do fabricante.
+1. Na tela **Ao vivo**, clique em **Buscar câmeras**.
+2. Escolha a sua na lista. Se ela não aparecer, digite o endereço indicado no manual ou no aplicativo do fabricante.
 3. Dê um nome, preencha usuário e senha e clique em **Testar conexão**.
-4. Se o teste passar, clique em **Adicionar câmera**.
-5. Abra **Ao vivo**, clique em **Editar layout** e adicione a câmera à grade. Clique em **Concluir**.
+4. Se o teste passar, clique em **Adicionar câmera**. Com **Mostrar no layout atual** marcado, ela já aparece em **Ao vivo**.
+5. Para mudar a posição ou o tamanho, use **Editar layout**.
 
 ## Interface
 

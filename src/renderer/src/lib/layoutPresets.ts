@@ -1,4 +1,4 @@
-import type { CameraLayoutTile } from "@shared/layout.types";
+import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 
 export type LayoutPreset = "focus" | "grid" | "strip";
 
@@ -110,6 +110,31 @@ export function detectLayoutPreset(
 	}
 
 	return null;
+}
+
+const NEW_TILE = { width: 6, height: 4 };
+
+/** Adds cameras at the end, keeping the arrangement in use. An empty layout becomes a grid. */
+export function addToLayout(layout: CameraLayout, cameraIds: string[]): CameraLayout {
+	const present = new Set(layout.tiles.map((tile) => tile.cameraId));
+	const missing = [...new Set(cameraIds)].filter((id) => !present.has(id));
+	if (!missing.length) return layout;
+	const bottom = layout.tiles.reduce((max, tile) => Math.max(max, tile.y + tile.height), 0);
+	const width = Math.min(NEW_TILE.width, layout.columns);
+	const perRow = Math.floor(layout.columns / width);
+	const tiles = [
+		...layout.tiles,
+		...missing.map((cameraId, index) => ({
+			id: crypto.randomUUID(),
+			cameraId,
+			x: (index % perRow) * width,
+			y: bottom + Math.floor(index / perRow) * NEW_TILE.height,
+			width,
+			height: NEW_TILE.height,
+		})),
+	];
+	const preset = layout.tiles.length ? detectLayoutPreset(layout.tiles, layout.columns) : "grid";
+	return preset ? { ...layout, ...applyLayoutPreset(tiles, preset) } : { ...layout, tiles };
 }
 
 export function swapTilePositions(

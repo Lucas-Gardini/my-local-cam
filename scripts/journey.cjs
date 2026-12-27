@@ -34,20 +34,16 @@ async function fill(run, selector, value) {
 /** The question of the first opening. */
 const answerUpdates = (run, label) => click(run, label);
 
+/** From the empty screen to the live picture, without opening the layout editor. */
 async function registerCamera(run, url) {
-	await click(run, "Câmeras");
+	await click(run, "Ao vivo");
+	await until(run, `Boolean(${button("Buscar câmeras")})`, "A tela vazia não oferece a busca");
+	await click(run, "Adicionar manualmente");
 	await fill(run, "#camera-name", NAME);
 	await fill(run, "#camera-low", url);
 	await fill(run, "#camera-high", url);
 	await click(run, "Adicionar câmera");
 	await until(run, `document.querySelector("aside li button")?.innerText.includes(${text(NAME)})`, "A câmera não entrou na lista");
-	await click(run, "Ao vivo");
-	await click(run, "Editar layout");
-	const list = `[...document.querySelectorAll("aside select")].find(s => s.innerText.includes("Adicionar câmera"))`;
-	await until(run, `Boolean(${list})`, "O editor não oferece a câmera");
-	const id = await run(`{ const s = ${list}; s.id = "add-camera"; [...s.options].find(o => o.text === ${text(NAME)}).value }`);
-	await fill(run, "#add-camera", id);
-	await click(run, "Adicionar câmera ao layout");
 	await click(run, "Ao vivo");
 }
 

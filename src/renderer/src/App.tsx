@@ -1,6 +1,7 @@
 import logo from "./assets/logo.png";
 import { useCallback, useEffect, useState } from "react";
 import { useDiscardDialog } from "./components/DiscardDialog";
+import { EmptyLayout } from "./components/EmptyLayout";
 import { FloatingNotice } from "./components/FloatingNotice";
 import { StorageNotice } from "./components/StorageNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
@@ -10,7 +11,7 @@ import { TopBar } from "./components/TopBar";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { UpdateQuestion } from "./components/UpdateQuestion";
 import { useUndo } from "./components/UndoNotice";
-import { applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
+import { addToLayout, applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
 import type { SessionState } from "@shared/ipc.types";
 import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
@@ -103,6 +104,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		setPage("cameras");
 	};
 	const editOpened = useCallback(() => setCameraToEdit(null), []);
+	const [searchOnOpen, setSearchOnOpen] = useState(false);
+	const searchStarted = useCallback(() => setSearchOnOpen(false), []);
 
 	useEffect(() => {
 		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
@@ -187,6 +190,13 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		});
 	}
 
+	/** Starts from what is stored: the list on screen may still be on its way after a registration. */
+	async function showCameras(ids: string[]) {
+		const layout = await window.myLocalCam.layouts.getSelected();
+		if (layout) await layoutsState.saveLayout(addToLayout(layout, ids));
+		await fetchLayouts();
+	}
+
 	async function handleCreateLayout(name: string) {
 		const created = await layoutsState.createLayout(name);
 		await layoutsState.selectLayout(created.id);
@@ -249,6 +259,19 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							onFitModeChange={camerasState.setFitMode}
 							onStatusChange={handleStatusChange}
 							onEdit={auxiliary ? undefined : editCamera}
+							empty={
+								auxiliary || camerasState.loading ? undefined : (
+									<EmptyLayout
+										cameraCount={camerasState.cameras.length}
+										onSearch={() => {
+											setSearchOnOpen(true);
+											setPage("cameras");
+										}}
+										onAddManually={() => setPage("cameras")}
+										onAddAll={() => showCameras(camerasState.cameras.map((camera) => camera.id))}
+									/>
+								)
+							}
 						/>
 					)}
 					{page === "editor" && layoutsState.selected && (
@@ -273,6 +296,10 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							confirmDiscard={confirmDiscard}
 							cameraToEdit={cameraToEdit}
 							onEditOpened={editOpened}
+							searchOnOpen={searchOnOpen}
+							onSearchStarted={searchStarted}
+							layoutName={layoutsState.selected?.name ?? ""}
+							onShow={showCameras}
 							onRemoved={undo.offer}
 						/>
 					)}

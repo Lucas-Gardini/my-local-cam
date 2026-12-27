@@ -15,6 +15,7 @@ import type { CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { LayoutGrid } from "../components/LayoutGrid";
 import {
+	addToLayout,
 	applyLayoutPreset,
 	detectLayoutPreset,
 	type LayoutPreset,
@@ -140,22 +141,7 @@ export function LayoutEditorPage({
 
 	function handleAddCamera() {
 		if (!selected || !addCameraId) return;
-		const maxY = selected.tiles.reduce((max, tile) => Math.max(max, tile.y + tile.height), 0);
-		const tile: CameraLayoutTile = {
-			id: crypto.randomUUID(),
-			cameraId: addCameraId,
-			x: 0,
-			y: maxY,
-			width: Math.min(6, selected.columns),
-			height: 4,
-		};
-		const nextTiles = [...selected.tiles, tile];
-		if (activePreset) {
-			const arranged = applyLayoutPreset(nextTiles, activePreset);
-			void saveLayout({ ...selected, columns: arranged.columns, tiles: arranged.tiles });
-		} else {
-			void saveLayout({ ...selected, tiles: nextTiles });
-		}
+		void saveLayout(addToLayout(selected, [addCameraId]));
 		setAddCameraId("");
 	}
 

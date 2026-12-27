@@ -128,7 +128,7 @@ async function buildCamera(
 
 export async function importCameras(imported: ImportedCamera[]): Promise<ImportResult> {
 	const start = cameraGeneration();
-	const result: ImportResult = { imported: 0, skipped: 0, errors: [] };
+	const result: ImportResult = { imported: 0, ids: [], skipped: 0, errors: [] };
 	const added: Camera[] = [];
 
 	for (const [index, camera] of imported.entries()) {
@@ -152,6 +152,7 @@ export async function importCameras(imported: ImportedCamera[]): Promise<ImportR
 				},
 			);
 			added.push(resolved);
+			result.ids.push(resolved.id);
 			result.imported += 1;
 		} catch (error) {
 			result.skipped += 1;
