@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.24.1 — 2026-12-27
+
+- Ao desbloquear com a senha, as câmeras aparecem na hora. Antes podiam levar mais de 15 segundos.
+- Cada versão agora só é publicada depois de o instalador ser instalado e aberto em um Windows limpo, com uma câmera de teste mostrando vídeo.
+
 ## 0.24.0 — 2026-12-27
 
 - Se a janela parar de funcionar ou travar, ela volta sozinha. Depois de cinco quedas em 10 minutos, o app pergunta se deve tentar de novo.

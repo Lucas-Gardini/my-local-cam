@@ -34,11 +34,14 @@ npm run typecheck        # tsc --noEmit
 npm run lint             # biome
 npm test                 # vitest
 npm run smoke            # real Electron with a private profile and ports; needs a fresh `build`
+npm run test:installed    # CI only: drives the installed app (it would rewrite this PC's autostart entry)
 npm run build             # electron-vite build
 npm run dist              # typecheck + build + electron-builder --win nsis --x64
 npm run dist:portable     # typecheck + build + electron-builder --win portable --x64
 npm run dist:linux        # AppImage + deb + rpm, x64 and arm64 (run on Linux)
 ```
+
+`scripts/journey.cjs` holds the steps a person takes on screen, shared by `smoke.cjs` (build) and `installed.cjs` (installed package, through the DevTools port). `scripts/camera.cjs` is the test camera. In CI, `ci.yml` builds, installs and opens the installer, and `release.yml` publishes that same file.
 
 `npm run dist` must produce `dist/MyLocalCam-Setup-<version>.exe`. Always run `typecheck` and `build` before considering a change complete.
 

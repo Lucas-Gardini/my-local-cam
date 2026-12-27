@@ -222,7 +222,8 @@ npm run dev
 | `npm run typecheck` | Checagem de tipos (main/preload + renderer) |
 | `npm test` | Testes com Vitest |
 | `npm run build` | Build de produção (electron-vite) |
-| `npm run smoke` | Abre o build em um perfil isolado e confere o básico |
+| `npm run smoke` | Abre o build em um perfil isolado, com uma câmera de teste, e percorre as telas |
+| `npm run test:installed -- <pasta>` | Abre o app instalado e percorre as telas. Só no CI |
 | `npm run dist` | typecheck + build + instalador NSIS (`dist/MyLocalCam-Setup-<versão>.exe`) |
 | `npm run dist:portable` | typecheck + build + versão portátil |
 | `npm run dist:linux` | typecheck + build + AppImage, `.deb` e `.rpm` para x64 e arm64 (rodar no Linux) |
@@ -235,7 +236,7 @@ npm run dev
 
 ## Validação local
 
-Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais 39184 e 39555 e uma janela oculta. Procure a mensagem SMOKE PASS. O teste de senha incorreta gera um erro esperado no console.
+Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais 39184 e 39555 e uma janela fora da tela. Procure a mensagem SMOKE PASS. O teste de senha incorreta gera um erro esperado no console.
 
 ## Empacotamento
 
