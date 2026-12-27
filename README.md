@@ -141,6 +141,8 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 
 Adicione ou edite uma câmera por vez no formulário da página Câmeras. Ao editar, a senha salva não aparece: deixe em branco para mantê-la. O botão **Testar conexão** valida o acesso antes de salvar. Em XMEye, ele testa baixa e alta qualidade separadamente e avisa se só uma das duas está disponível.
 
+Se a câmera usa RTSP e você não sabe as URLs, abra **Montar as URLs pela marca da câmera**, escolha Intelbras, Hikvision, Dahua, Amcrest, TP-Link Tapo ou Reolink e informe o IP e o canal. O caminho pode mudar com o modelo: teste a conexão e edite se precisar.
+
 **Verificar agora** testa uma vez todas as câmeras cadastradas e mostra quais respondem, mesmo fora do layout. Ao remover uma câmera, **Desfazer** fica disponível por 10 segundos.
 
 ### Importação em lote

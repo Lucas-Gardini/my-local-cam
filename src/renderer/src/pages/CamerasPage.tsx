@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { CameraInput, CameraMutation } from "@shared/camera.types";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
+import { BrandAddress } from "../components/BrandAddress";
 import { ShowInLayout } from "../components/ShowInLayout";
 import { ImportCameras } from "../components/ImportCameras";
 import type { OfferUndo } from "../components/UndoNotice";
@@ -46,6 +47,14 @@ const emptyForm: CameraInput = {
 	highQualityUrl: "",
 	enabled: true,
 };
+
+function hostOf(address: string) {
+	try {
+		return new URL(address).hostname;
+	} catch {
+		return "";
+	}
+}
 
 export function CamerasPage({
 	camerasState,
@@ -150,7 +159,10 @@ export function CamerasPage({
 		}
 	}
 
+	/** Another camera on the form starts the brand helper over. */
+	const [formKey, setFormKey] = useState(0);
 	function resetForm() {
+		setFormKey((key) => key + 1);
 		setEditingId(null);
 		setForm(emptyForm);
 		setSavedForm(emptyForm);
@@ -172,6 +184,7 @@ export function CamerasPage({
 		try {
 			const fields = await window.myLocalCam.cameras.getEditable(id);
 			setEditingId(id);
+			setFormKey((key) => key + 1);
 			setForm({ ...fields, password: "" });
 			setSavedForm({ ...fields, password: "" });
 		} catch (error) {
@@ -666,6 +679,15 @@ export function CamerasPage({
 									</div>
 								) : (
 									<div className="flex flex-col gap-3">
+										<BrandAddress
+											key={formKey}
+											suggestedHost={hostOf(form.highQualityUrl || form.lowQualityUrl || form.xaddrs)}
+											fieldClasses={fieldClasses}
+											onFill={({ high, low }) => {
+												setForm({ ...form, highQualityUrl: high, lowQualityUrl: low });
+												setTestResult(null);
+											}}
+										/>
 										<div>
 											<label
 												htmlFor="camera-low"

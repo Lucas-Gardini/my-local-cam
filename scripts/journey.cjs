@@ -32,7 +32,10 @@ async function fill(run, selector, value) {
 }
 
 /** The question of the first opening. */
-const answerUpdates = (run, label) => click(run, label);
+async function answerUpdates(run, label) {
+	await click(run, label);
+	await until(run, `!document.querySelector("dialog[open]")`, "A pergunta sobre versão nova não fechou");
+}
 
 /** From the empty screen to the live picture, without opening the layout editor. */
 async function registerCamera(run, url) {
@@ -122,4 +125,4 @@ async function removeCamera(run) {
 /** Less than the 15 s a player waits after a failed attempt: unlocking must not cost one. */
 const AFTER_UNLOCK = 13_000;
 
-module.exports = { AFTER_UNLOCK, answerUpdates, lockByHand, registerCamera, seeVideo, definePassword, unlockByScreen, removeCamera };
+module.exports = { AFTER_UNLOCK, answerUpdates, fill, until, lockByHand, registerCamera, seeVideo, definePassword, unlockByScreen, removeCamera };

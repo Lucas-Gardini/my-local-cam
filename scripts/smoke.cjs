@@ -22,7 +22,7 @@ const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
-const { AFTER_UNLOCK, answerUpdates, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
+const { AFTER_UNLOCK, answerUpdates, fill, until, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
 app.setPath("sessionData", base);
@@ -159,6 +159,21 @@ async function checkEmptyLayout(run) {
 	await wait(200);
 }
 
+async function checkBrand(run) {
+	await click(run, "Câmeras");
+	await fill(run, "#brand", "hikvision");
+	await fill(run, "#brand-host", "127.0.0.1:9");
+	await click(run, "Preencher URLs");
+	assert.deepEqual(await run('["#camera-high", "#camera-low"].map(s => document.querySelector(s).value)'), [
+		"rtsp://127.0.0.1:9/Streaming/Channels/101",
+		"rtsp://127.0.0.1:9/Streaming/Channels/102",
+	]);
+	await fill(run, "#camera-low", "rtsp://127.0.0.1:9/outro");
+	assert.equal(await run('document.querySelector("#camera-low").value'), "rtsp://127.0.0.1:9/outro", "As URLs podem ser editadas");
+	await click(run, "Ao vivo");
+	await click(run, "Descartar");
+}
+
 async function checkShortcuts(run) {
 	const press = async (key, options = {}) => {
 		await run(`(document.activeElement ?? document.body).dispatchEvent(
@@ -269,6 +284,7 @@ async function checkScreens(run) {
 	await checkRemovals(run);
 	await checkEmptyLayout(run);
 	await checkShortcuts(run);
+	await checkBrand(run);
 	await checkLayoutName(run);
 	await run("document.querySelector('[title=\"Editar layout\"]').click()");
 	await wait(120);
@@ -360,38 +376,33 @@ app.on("browser-window-created", (_, win) => {
 	win.webContents.once("did-finish-load", async () => {
 		try {
 			const run = (code) => win.webContents.executeJavaScript(code);
-			await wait(700);
+			await until(run, "Boolean(document.querySelector('[aria-label=\"Navegação principal\"]'))", "A interface não abriu");
 			assert.equal(await run("document.title"), "MyLocalCam");
-			assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Navegação principal\"]'))"), true);
-			assert.equal(await run("document.querySelector('aside img').naturalWidth > 0"), true);
-			assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
+			await until(run, "document.querySelector('aside img').naturalWidth > 0", "O logo não carregou");
+			assert.deepEqual(await run("myLocalCam.bridge.getStatus().then(({ state, message }) => [state, message ?? null])"), ["ready", null]);
+			// The first connection of a new profile waits for its cookie file, which takes seconds on a slow disk.
 			assert.equal(
 				await run(`new Promise(resolve=>{
  const socket=new WebSocket("ws://127.0.0.1:${API_PORT}/api/ws?src=smoke")
  socket.onopen=()=>{socket.close();resolve(true)}
  socket.onerror=()=>resolve(false)
- setTimeout(()=>resolve(false),3000)
+ setTimeout(()=>resolve(false),15000)
  })`),
 				true,
 			);
 			assert.equal(queries, 0, "O app consultou a internet antes da resposta");
 			await answerUpdates(run, part === "telas" ? "Manter ativado" : "Desativar");
-			assert.equal(await run('Boolean(document.querySelector("dialog[open]"))'), false);
 			assert.equal(queries, part === "telas" ? 1 : 0);
 			for (const selector of ["[title=Câmeras]", "[title=Configurações]"]) {
 				await run(`document.querySelector(${JSON.stringify(selector)}).click()`);
-				await wait(120);
-				assert.equal(
-					await run(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-current')`),
-					"page",
+				await until(
+					run,
+					`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-current') === "page"`,
+					`${selector} não abriu`,
 				);
 				assert.equal(await run("Boolean(document.querySelector('[aria-label=\"Voltar para as câmeras\"]'))"), true);
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
-				await wait(120);
-				assert.equal(
-					await run("document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current')"),
-					"page",
-				);
+				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
 			await (part === "telas" ? checkScreens : checkLock)(run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
