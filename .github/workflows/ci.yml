@@ -112,6 +112,13 @@ jobs:
           if (-not (Test-Path C:\MyLocalCam\MyLocalCam.exe)) { throw 'O instalador não criou o app' }
       - name: Abrir o app instalado
         run: npm run test:installed -- C:\MyLocalCam
+      - name: Atualizar a partir da versão publicada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern 'MyLocalCam-Setup-*.exe' --dir publicada
+          Start-Process -Wait (Get-Item publicada/*.exe) -ArgumentList '/S', '/D=C:\MyLocalCam'
+          npm run test:installed -- C:\MyLocalCam (Get-Item dist/MyLocalCam-Setup-*.exe).FullName
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer

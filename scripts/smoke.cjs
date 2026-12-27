@@ -103,8 +103,38 @@ globalThis.fetch = async (url, options) => {
 	if (!String(url).startsWith("https://github.com/")) return realFetch(url, options);
 	queries++;
 	if (!online) throw new Error("sem internet");
+	if (String(url).includes("/releases/download/")) return release(String(url), options);
 	return new Response(null, { status: 302, headers: { location: String(url).replace("/latest", "/tag/v999.0.0") } });
 };
+// A release with a false installer, sent slowly. It must never be opened.
+const installed = path.join(base, "instalado");
+fs.mkdirSync(installed);
+fs.writeFileSync(path.join(installed, "Uninstall MyLocalCam.exe"), "");
+const { getPath } = app;
+app.getPath = (name) => (name === "exe" ? path.join(installed, "MyLocalCam.exe") : getPath.call(app, name));
+function release(url, { signal }) {
+	let timer;
+	const body = url.endsWith(".json")
+		? "{}"
+		: new ReadableStream({
+				start(controller) {
+					let sent = 0;
+					timer = setInterval(() => {
+						controller.enqueue(new Uint8Array(1000));
+						if (++sent < 40) return;
+						clearInterval(timer);
+						controller.close();
+					}, 50);
+					signal.addEventListener("abort", () => {
+						clearInterval(timer);
+						controller.error(new Error("cancelado"));
+					});
+				},
+			});
+	const response = new Response(body, { headers: url.endsWith(".json") ? {} : { "content-length": "40000" } });
+	Object.defineProperty(response, "url", { value: "https://release-assets.githubusercontent.com/teste" });
+	return response;
+}
 // The real idle time would lock the session midway when nobody is using the computer.
 powerMonitor.getSystemIdleTime = () => 0;
 
@@ -463,6 +493,16 @@ async function checkUpdates(run) {
 	assert.match(await text(), /A 999\.0\.0 está disponível/);
 	await click(run, "Ao vivo");
 	assert.match(await text(), /MyLocalCam 999\.0\.0 disponível/);
+	await click(run, "Baixar e instalar");
+	await until(run, "/Baixando… [1-9]\\d?%/.test(document.body.innerText)", "O download não mostra o andamento");
+	await click(run, "Cancelar");
+	const folder = path.join(base, "atualizacao");
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Baixar e instalar")`, "Cancelar não voltou ao início");
+	assert.equal(fs.existsSync(folder), false, "O download cancelado ficou no disco");
+	await click(run, "Baixar e instalar");
+	await until(run, 'document.body.innerText.includes("Não foi possível confirmar a origem do instalador")', "Um instalador sem origem foi aceito", 15_000);
+	assert.equal(fs.existsSync(folder), false, "O instalador recusado ficou no disco");
+	assert.equal(await run("myLocalCam.updates.install().then(() => true, () => false)"), false);
 	await click(run, "Agora não");
 	assert.doesNotMatch(await text(), /999/);
 	await click(run, "Câmeras");

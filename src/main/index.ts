@@ -175,7 +175,7 @@ async function bootstrap(): Promise<void> {
 	registerClips();
 	registerRecordings();
 	stopAlerts = startOfflineAlerts(() => mainWindow);
-	registerUpdates();
+	registerUpdates(shutdown);
 
 	gpuMonitor.start(
 		() => applicationStore.getSettings().adaptive === "auto",

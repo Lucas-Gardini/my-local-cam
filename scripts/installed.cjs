@@ -1,5 +1,6 @@
 // Opens the packaged app as a user would and controls it from outside, through the DevTools port.
-// Usage: node scripts/installed.cjs <folder of the installed app>
+// Usage: node scripts/installed.cjs <folder of the installed app> [new installer]
+// With an installer, it updates the app already there, as the app does by itself, and checks the user's data.
 const { spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs");
@@ -79,11 +80,50 @@ async function open(command, profile) {
 	};
 }
 
+/** Everything saved before the update must open after it. */
+async function checkUpdate(command, installer) {
+	const profile = fs.mkdtempSync(path.join(os.tmpdir(), "mylocalcam-atualizar-"));
+	const camera = await startCamera();
+	let app;
+	try {
+		app = await open(command, profile);
+		const saved = "Promise.all([myLocalCam.cameras.list(), myLocalCam.layouts.list()]).then(([c, l]) => JSON.stringify([c.map(c => [c.id, c.name]), l.map(l => [l.id, l.name, l.tiles.length])]))";
+		const before = await app.run("myLocalCam.updates.state().then(s => s.version)");
+		// By the API: the screens of an older version may be different.
+		await app.run(`(async () => {
+			await myLocalCam.settings.updatePreferences({ updateCheck: false })
+			const { id } = await myLocalCam.cameras.create({ name: "Antiga", xaddrs: "", username: "", password: "", lowQualityUrl: ${JSON.stringify(camera.url)}, highQualityUrl: "" })
+			const layout = await myLocalCam.layouts.getSelected()
+			await myLocalCam.layouts.update({ ...layout, tiles: [{ id: "t", cameraId: id, x: 0, y: 0, width: 6, height: 4 }] })
+			await myLocalCam.settings.setUnlockPassword(${JSON.stringify(PASSWORD)})
+		})()`);
+		const data = await app.run(saved);
+		await app.close();
+		// The same options of src/main/updates/selfInstall.ts, without opening the app at the end.
+		const { status, error } = spawnSync(installer, ["--updated", "/S"], { timeout: 300_000 });
+		assert.equal(status, 0, `O instalador falhou: ${error ?? status}`);
+		app = await open(command, profile);
+		const { version } = require("../package.json");
+		await unlockByScreen(app.run, PASSWORD);
+		assert.equal(await app.run("myLocalCam.updates.state().then(s => s.version)"), version, "A versão não mudou");
+		assert.equal(await app.run("myLocalCam.updates.state().then(s => s.install.state)"), "idle", "A cópia instalada não se atualiza");
+		assert.equal(await app.run(saved), data, "Os dados mudaram na atualização");
+		await seeVideo(app.run, AFTER_UNLOCK);
+		await app.close();
+		app = undefined;
+		console.log(`UPDATE PASS · ${before} → ${version}`);
+	} finally {
+		app?.kill();
+		camera.stop();
+	}
+}
+
 async function main() {
 	// Starting the packaged app rewrites the Windows autostart entry, which the installed app shares.
 	if (!process.env.CI) throw new Error("Só no CI: aqui mudaria o início automático do MyLocalCam instalado.");
 	assert.equal(await answers(PORT), false, `A porta ${PORT} está ocupada: há outro MyLocalCam aberto`);
 	const folder = path.resolve(process.argv[2]);
+	if (process.argv[3]) return checkUpdate([path.join(folder, "MyLocalCam.exe")], path.resolve(process.argv[3]));
 	checkKoffi(folder);
 	console.log("koffi abre no pacote");
 

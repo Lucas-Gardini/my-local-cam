@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.31.0 — 2026-12-27
+
+- **Atualizar pelo app:** no Windows, o aviso de versão nova agora tem **Baixar e instalar**. O app baixa o instalador do GitHub, confere se ele foi mesmo gerado por este projeto e só então oferece **Reiniciar e instalar**. Câmeras, layouts e senha continuam iguais. Se algo não conferir, o arquivo é apagado e nada é instalado. Nada é baixado nem instalado sem o seu clique. No Linux e em instalações para todos os usuários, continua o link para o GitHub.
+- **Conferir os arquivos:** cada versão passa a trazer `SHA256SUMS.txt` e um atestado de origem, que prova que os arquivos saíram do código deste repositório.
+
 ## 0.30.0 — 2026-12-27
 
 - **Gravar um trecho:** com a câmera ampliada, o botão **Gravar trecho** (`G`) salva o que está na tela em MP4, com som, por até 5 minutos. O vídeo é o original da câmera, sem converter. Um aviso com o tempo fica sempre visível, e sair da câmera, bloquear ou fechar o app termina o trecho. O app continua sem gravar sozinho: não há agenda nem gravação por movimento.

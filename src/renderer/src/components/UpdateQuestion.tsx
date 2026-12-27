@@ -24,7 +24,7 @@ export function UpdateQuestion({ onAnswer }: { onAnswer: (keep: boolean) => Prom
 				houver uma nova.
 			</p>
 			<p className="mt-2 text-zinc-400">
-				Nada sobre você ou suas câmeras é enviado, e nada é baixado sozinho. Dá para mudar depois em
+				Nada sobre você ou suas câmeras é enviado, e nada é baixado sem o seu clique. Dá para mudar depois em
 				Ajustes.
 			</p>
 			{failed && (

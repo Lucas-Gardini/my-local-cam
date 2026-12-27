@@ -15,7 +15,7 @@
 </p>
 
 **Visualizador local de câmeras para Windows 11 e Linux.** Não grava sozinho, sem nuvem, sem conta, sem telemetria.
-Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A única consulta à internet é a de versão nova, e dá para desligar.
+Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A internet só é usada para procurar e baixar versões novas, e dá para desligar.
 
 <img src="docs/images/ao-vivo.png" alt="Quatro câmeras de demonstração em grade, só com o nome de cada uma" width="900">
 
@@ -60,6 +60,16 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A ún
 1. Abra a [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e baixe o arquivo `MyLocalCam-Setup-<versão>.exe`.
 2. Abra o arquivo e siga o instalador.
 3. O instalador não é assinado, então o Windows pode mostrar o aviso **O Windows protegeu o computador**. Confira se o arquivo veio da página acima, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+<details>
+<summary>Conferir o arquivo baixado (opcional)</summary>
+
+A partir da versão 0.31.0, cada versão traz `SHA256SUMS.txt`, com a soma de cada arquivo, e um atestado de que eles foram gerados pelo GitHub a partir deste repositório:
+
+- **Soma:** no PowerShell, `Get-FileHash MyLocalCam-Setup-<versão>.exe` deve mostrar o mesmo valor do `SHA256SUMS.txt`. No Linux, use `sha256sum --check --ignore-missing SHA256SUMS.txt`.
+- **Origem:** com o [GitHub CLI](https://cli.github.com), `gh attestation verify MyLocalCam-Setup-<versão>.exe --repo Lucas-Gardini/my-local-cam`.
+
+</details>
 
 ### Linux
 
@@ -246,11 +256,12 @@ Com uma senha definida, o app pode bloquear de três formas. Todas encerram a re
 
 Depois de três senhas erradas, é preciso esperar para tentar de novo: 5 segundos no começo, até 5 minutos.
 
-**Versão nova:** ao abrir e uma vez por dia, o app consulta o GitHub e avisa se houver uma versão mais recente, com link para baixar. Na primeira abertura, ele pergunta se você quer manter ou desativar. Em **Configurações → Atualização**, dá para mudar a escolha ou clicar em **Procurar atualização**.
+**Versão nova:** ao abrir e uma vez por dia, o app consulta o GitHub e avisa se houver uma versão mais recente. No Windows, **Baixar e instalar** traz o instalador e confere a origem dele. Depois, **Reiniciar e instalar** fecha o app, atualiza e abre de novo, com as mesmas câmeras, layouts e senha. No Linux e em instalações para todos os usuários, o aviso traz o link para baixar. Na primeira abertura, ele pergunta se você quer manter ou desativar. Em **Configurações → Atualização**, dá para mudar a escolha ou clicar em **Procurar atualização**.
 
 ## Segurança
 
-- A consulta de versão nova é a única conexão do app com a internet. Ela pede ao GitHub o número da última versão e não envia nada sobre você, o computador ou as câmeras. Como em qualquer site, o GitHub vê o seu endereço IP. Ela só acontece depois da sua resposta na primeira abertura e para quando desligada.
+- O app só usa a internet para procurar versões novas e, quando você clica, baixar o instalador. Os dois vêm do GitHub, e o app não envia nada sobre você, o computador ou as câmeras. Como em qualquer site, o GitHub vê o seu endereço IP. A consulta só acontece depois da sua resposta na primeira abertura e para quando desligada.
+- Antes de instalar uma versão nova, o app confere no próprio computador um atestado assinado de que aquele arquivo foi gerado pela publicação deste repositório. Um instalador trocado, alterado ou de outra versão é apagado sem ser aberto.
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
 - O acesso por outros aparelhos vem desligado. Quando ligado, um servidor separado (porta 8377) entrega só uma página, os nomes das câmeras liberadas e o vídeo delas. Ele recusa conexões vindas da internet e nunca envia endereços ou senhas das câmeras. Na rede de casa, a transmissão usa HTTP, sem criptografia: quem controlar a rede pode interceptá-la. Pela VPN, ela vai criptografada.
 - Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.

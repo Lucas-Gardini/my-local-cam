@@ -96,6 +96,9 @@ const api: MyLocalCamApi = {
 		check: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),
 		dismiss: () => ipcRenderer.invoke(IPC_CHANNELS.updatesDismiss),
 		open: () => ipcRenderer.invoke(IPC_CHANNELS.updatesOpen),
+		download: () => ipcRenderer.invoke(IPC_CHANNELS.updatesDownload),
+		cancel: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCancel),
+		install: () => ipcRenderer.invoke(IPC_CHANNELS.updatesInstall),
 	},
 
 	session: {

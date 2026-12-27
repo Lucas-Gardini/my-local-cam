@@ -178,6 +178,11 @@ export interface MyLocalCamApi {
 		dismiss(): Promise<void>;
 		/** Opens the page of the new version in the browser. */
 		open(): Promise<void>;
+		/** Settles when the download ends, well or not. The result is in `state`. */
+		download(): Promise<void>;
+		cancel(): Promise<void>;
+		/** Closes the app, installs what was downloaded and opens the new version. */
+		install(): Promise<void>;
 	};
 
 	session: {
@@ -286,6 +291,9 @@ export const IPC_CHANNELS = {
 	updatesCheck: "updates:check",
 	updatesDismiss: "updates:dismiss",
 	updatesOpen: "updates:open",
+	updatesDownload: "updates:download",
+	updatesCancel: "updates:cancel",
+	updatesInstall: "updates:install",
 
 	windowMinimize: "window:minimize",
 	windowToggleMaximize: "window:toggleMaximize",

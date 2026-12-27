@@ -68,6 +68,12 @@ export interface AppPreferences extends VisualPreferences {
 /** GitHub answered, but not with a version. Anything else is a connection problem. */
 export const UPDATE_REFUSED = "O GitHub não aceitou a consulta agora. Tente de novo mais tarde.";
 
+/** `unavailable`: here only the link to the page works. */
+export type InstallState =
+	| { state: "unavailable" | "idle" | "ready" }
+	| { state: "downloading"; progress: number }
+	| { state: "failed"; message: string };
+
 export interface UpdateState {
 	/** Installed version. */
 	version: string;
@@ -75,6 +81,7 @@ export interface UpdateState {
 	latest: string | null;
 	/** The user already closed the notice of this version. */
 	dismissed: boolean;
+	install: InstallState;
 }
 
 export interface UnlockResult {

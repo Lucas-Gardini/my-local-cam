@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type AppPreferences, UPDATE_REFUSED, type UpdatePreferencesInput } from "@shared/settings.types";
 import { useUpdates } from "../stores/updateStore";
 import { Toggle } from "./Toggle";
+import { installNote, UpdateActions } from "./UpdateActions";
 
 export function UpdateSettings({
 	preferences,
@@ -38,7 +39,8 @@ export function UpdateSettings({
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Atualização</h2>
 				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
-					A consulta vai ao GitHub e não envia nada sobre você ou as câmeras. Nada é baixado sozinho.
+					A consulta vai ao GitHub e não envia nada sobre você ou as câmeras. Baixar e instalar
+					só acontecem quando você clica.
 				</p>
 			</div>
 			<div className="flex flex-col gap-5">
@@ -48,20 +50,14 @@ export function UpdateSettings({
 						<p role="status" className="mt-0.5 text-xs text-zinc-500">
 							{updates?.latest ? `A ${updates.latest} está disponível.` : message || "Versão instalada."}
 						</p>
-						{updates?.latest && message && <p className="mt-0.5 text-xs text-zinc-500">{message}</p>}
+						{updates?.latest && installNote(updates) && (
+							<p className="mt-0.5 text-xs text-zinc-500">{installNote(updates)}</p>
+						)}
 					</div>
 					{updates?.latest ? (
-						<button
-							type="button"
-							className="settings-primary shrink-0"
-							onClick={() =>
-								void window.myLocalCam.updates
-									.open()
-									.catch(() => setMessage("Não foi possível abrir o navegador."))
-							}
-						>
-							Ver no GitHub
-						</button>
+						<div className="flex shrink-0 gap-2 text-xs">
+							<UpdateActions updates={updates} />
+						</div>
 					) : (
 						<button
 							type="button"
