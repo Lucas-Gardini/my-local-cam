@@ -20,6 +20,11 @@ const PENDING = "Algumas transmissões estão pendentes. Tente sincronizar novam
 const UNAVAILABLE = "O bridge local não está disponível.";
 const PORT_BUSY = "Porta 1984 indisponível. Feche o serviço que ocupa a porta e tente novamente.";
 
+/** go2rtc's answer when it did what was asked but had no file to save it to. */
+const NOT_SAVED = "config file disabled";
+/** go2rtc hides the user and password in every address it returns. */
+const masked = (source: string) => source.replace(/:\/\/[\w.~!$&'()*+,;=%:-]+@/g, "://***@");
+
 export interface ProbeResult {
 	ok: boolean;
 	message: string;
@@ -255,14 +260,15 @@ class Go2rtcService {
 		let pending = false;
 		// Inline config cannot be persisted. A PUT or DELETE can report 400 after
 		// applying the change. Always inspect the live registry, even on error.
+		// The registry cannot show a change of password: the answer to the PUT does.
 		for (const { name, url, source } of registrations) {
 			if (this.applied.get(name) === source) continue;
 			this.applied.set(name, ""); // retain uncertain PUTs for cleanup on removal
 			try {
 				const response = await this.request(url, "PUT");
-				await response.body?.cancel();
+				if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(PENDING);
 				const producers = (await this.streams())[name]?.producers;
-				if (producers?.length !== 1 || producers[0].url !== source) throw new Error(PENDING);
+				if (producers?.length !== 1 || producers[0].url !== masked(source)) throw new Error(PENDING);
 				this.applied.set(name, source);
 			} catch {
 				pending = true;

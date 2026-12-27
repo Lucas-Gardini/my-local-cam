@@ -241,7 +241,7 @@ Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm 
 
 `npm run dist` gera `dist/MyLocalCam-Setup-<versão>.exe` via NSIS, incluindo `go2rtc.exe` como recurso extra. O aplicativo não cria ícone na bandeja e encerra completamente (incluindo o `go2rtc.exe`) ao fechar a janela. O registro de inicialização com o Windows é opt-in pela tela de Configurações (desligado por padrão).
 
-O binário `resources/go2rtc/go2rtc.exe` já está incluído no repositório (baixado da release oficial `AlexxIT/go2rtc`, checksum verificado). Para atualizá-lo, baixe `go2rtc_win64.zip` da [página de releases](https://github.com/AlexxIT/go2rtc/releases) e substitua o executável.
+O binário `resources/go2rtc/go2rtc.exe` já está incluído no repositório (baixado da release oficial `AlexxIT/go2rtc`, checksum verificado). Para atualizá-lo, baixe `go2rtc_win64.zip`, `go2rtc_linux_amd64` e `go2rtc_linux_arm64` da [página de releases](https://github.com/AlexxIT/go2rtc/releases), confira o SHA-256 e siga o `NOTICE.md` da pasta. Atualize junto o `video-rtc.js`, copiado da mesma versão.
 
 ### Manter o Electron em dia
 

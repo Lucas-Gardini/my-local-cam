@@ -28,9 +28,9 @@ vi.mock("../src/main/bridge/go2rtcConfig", async (importOriginal) => {
 });
 
 it.each([
-	["go2rtc.exe", "923d57252e8139a69c52e4acc1e399a640244a8ef457fd9b7267a25847d68f8c"],
-	["linux-x64/go2rtc", "32d616af226bd731678ffde328b94cfb94e30339bfefc469cfb76323144615a6"],
-	["linux-arm64/go2rtc", "359fabade8a7a51e81a55fe6df6b0ef81764a5e1d63179577534eaaa71904b50"],
+	["go2rtc.exe", "f2a9ab0f10f6e2fc998e320fda15d01edf5b3c66a5f834371e683c1d9bc899ba"],
+	["linux-x64/go2rtc", "1929e3f41bbb9dae76e0180a25271f019c66e291aef316e225fd044fbb51686c"],
+	["linux-arm64/go2rtc", "876cb62cd9140e8bb21db02b4539d44aed5b565bc24996cb94f8b9e87ea035f0"],
 ])("matches the verified official release: %s", async (name, digest) => {
 	const file = await readFile("resources/go2rtc/" + name);
 	expect(createHash("sha256").update(file).digest("hex")).toBe(digest);
@@ -132,6 +132,40 @@ it.runIf(["win32", "linux"].includes(process.platform))(
 			await bridge.stop();
 			server.closeAllConnections();
 			server.close();
+		}
+	},
+	25000,
+);
+
+it.runIf(["win32", "linux"].includes(process.platform))(
+	"registers sources with credentials, which go2rtc hides in its answers",
+	async () => {
+		const reservation = createServer().listen(0, "127.0.0.1");
+		await once(reservation, "listening");
+		port = (reservation.address() as AddressInfo).port;
+		reservation.close();
+		await once(reservation, "close");
+		const camera = (password: string) => ({
+			id: "a",
+			name: "a",
+			lowSource: `rtsp://ana:${password}@127.0.0.1:9/user=1?subtype=1`,
+			highSource: `dvrip://ana:${password}@127.0.0.1:9?channel=0&subtype=0`,
+			lowStreamName: "a",
+			highStreamName: "ahd",
+		});
+		try {
+			await bridge.start([camera("s%40nha-1")]);
+			expect(bridge.getStatus()).toMatchObject({ state: "ready", message: undefined });
+			await bridge.sync([camera("s%40nha-2")]);
+			const answer = await (await fetch(go2rtcBaseUrl() + "/api/streams")).text();
+			expect(Object.keys(JSON.parse(answer)).sort()).toEqual(["a", "ahd"]);
+			expect(answer).not.toContain("nha-");
+			// go2rtc refuses this one, so it must not be taken as registered.
+			await expect(bridge.sync([{ ...camera("x"), lowSource: "nada://ana:x@127.0.0.1/" }])).rejects.toThrow();
+			await bridge.sync([]);
+			expect(await (await fetch(go2rtcBaseUrl() + "/api/streams")).json()).toEqual({});
+		} finally {
+			await bridge.stop();
 		}
 	},
 	25000,

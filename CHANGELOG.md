@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.22.0 — 2026-12-27
+
+- go2rtc atualizado da 1.9.14 para a 1.11.0, com correções na conexão com câmeras RTSP e XMEye, na reconexão e em vídeo malformado.
+- Câmeras com áudio AAC ou vídeo H.265 passam a abrir por WebRTC quando possível, com menos atraso: de cerca de 1 segundo para menos de meio.
+- O go2rtc não mostra mais usuário e senha das câmeras nas respostas internas.
+
 ## 0.21.1 — 2026-12-26
 
 - Ferramentas que geram o app e o instalador atualizadas. Nada muda no uso.
