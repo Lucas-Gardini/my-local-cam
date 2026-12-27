@@ -14,6 +14,7 @@ export declare class VideoRTC extends HTMLElement {
 	ondisconnect(): void;
 	onmjpeg(): void;
 	ondata: (data: ArrayBuffer) => void;
+	onmessage: Record<string, (message: { type: string; value: string }) => void>;
 	pcConfig: RTCConfiguration;
 	wsState: number;
 	ws: WebSocket | null;

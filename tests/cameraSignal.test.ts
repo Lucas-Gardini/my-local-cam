@@ -7,6 +7,7 @@ const state = (status: PlayerState["status"]): PlayerState => ({
 	attempts: 0,
 	resolution: null,
 	lastFailure: null,
+	reason: null,
 	downSince: null,
 });
 

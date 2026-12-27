@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { app } from "electron";
 import type { ResolvedCamera } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
+import { classifyFailure, type FailureReason } from "@shared/streamFailure";
 import {
 	buildGo2rtcLaunchArguments,
 	buildStreamRegistrations,
@@ -28,7 +29,7 @@ const masked = (source: string) => source.replace(/:\/\/[\w.~!$&'()*+,;=%:-]+@/g
 export interface ProbeResult {
 	ok: boolean;
 	message: string;
-	reason?: "authentication" | "timeout" | "unavailable" | "unknown";
+	reason?: FailureReason;
 }
 interface Producer {
 	url?: string;
@@ -37,30 +38,16 @@ interface Producer {
 }
 type Streams = Record<string, { producers?: Producer[] }>;
 
+const probeMessages: Record<FailureReason, string> = {
+	authentication: "O dispositivo recusou as credenciais.",
+	timeout: "Tempo de conexão esgotado.",
+	unavailable: "Câmera indisponível.",
+	"unsupported-codec": "Formato de vídeo não aceito.",
+	unknown: "Não foi possível confirmar a conexão.",
+};
 function probeFailure(detail: string): ProbeResult {
-	if (/401|403|unauthorized|forbidden|authentication|invalid password/i.test(detail))
-		return {
-			ok: false,
-			reason: "authentication",
-			message: "O dispositivo recusou as credenciais.",
-		};
-	if (/timeout|timed out|deadline exceeded/i.test(detail))
-		return {
-			ok: false,
-			reason: "timeout",
-			message: "Tempo de conexão esgotado.",
-		};
-	if (/refused|unreachable|dial tcp|no such host|connectex|fetch failed|offline/i.test(detail))
-		return {
-			ok: false,
-			reason: "unavailable",
-			message: "Câmera indisponível.",
-		};
-	return {
-		ok: false,
-		reason: "unknown",
-		message: "Não foi possível confirmar a conexão.",
-	};
+	const reason = classifyFailure(detail);
+	return { ok: false, reason, message: probeMessages[reason] };
 }
 
 const resourcesPath = () => (app.isPackaged ? process.resourcesPath : join(process.cwd(), "resources"));

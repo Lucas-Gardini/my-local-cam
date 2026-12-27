@@ -4,6 +4,7 @@ import { CameraPlayer } from "./components/CameraPlayer";
 import { CameraStatus, StatusDot } from "./components/CameraStatus";
 import { OutageTime } from "./components/OutageTime";
 import { type PlayerState, toggleAudio } from "./lib/player";
+import { describeFailure } from "./lib/streamFailure";
 import { useFloating } from "./stores/floatingStore";
 
 const ignore = () => {};
@@ -56,9 +57,9 @@ export default function FloatingCamera() {
 				<>
 					<CameraPlayer
 						key={camera.id}
-						cameraId={camera.id}
+						camera={camera}
 						baseUrl={baseUrl}
-						streamName={quality === "high" ? camera.highStreamName : camera.lowStreamName}
+						quality={quality}
 						fitMode={camera.fitMode}
 						covered={false}
 						onState={onState}
@@ -73,7 +74,7 @@ export default function FloatingCamera() {
 						>
 							<VideoOff className="h-5 w-5 text-zinc-400" strokeWidth={1.6} />
 							<p className="text-sm font-medium">
-								{player.status === "stalled" ? "Vídeo parado" : "Sinal interrompido"}
+								{describeFailure(player, quality).title}
 							</p>
 							{player.downSince !== null && (
 								<p className="font-mono text-[11px] tabular-nums text-zinc-400">

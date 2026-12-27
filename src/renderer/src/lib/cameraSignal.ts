@@ -47,7 +47,8 @@ export function trackStatus(
 		current.status === state.status &&
 		current.attempts === state.attempts &&
 		current.resolution === state.resolution &&
-		current.lastFailure === state.lastFailure
+		current.lastFailure === state.lastFailure &&
+		current.reason === state.reason
 	)
 		return statuses;
 	return { ...statuses, [cameraId]: state };

@@ -5,6 +5,7 @@ import {
 	Copy,
 	Maximize,
 	Minimize,
+	Pencil,
 	RefreshCw,
 	VideoOff,
 	Volume2,
@@ -13,7 +14,9 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copyFrame } from "../lib/capture";
 import { type PlayerState, toggleAudio } from "../lib/player";
+import { forgetRefusal } from "../lib/passwordGuard";
 import { createReveal } from "../lib/reveal";
+import { describeFailure } from "../lib/streamFailure";
 import { useZoom } from "../lib/useZoom";
 import { formatZoom, visibleRect } from "../lib/zoom";
 import { CameraPlayer } from "./CameraPlayer";
@@ -34,10 +37,17 @@ interface CameraCardProps {
 	onQualityChange: (quality: CameraQuality) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
+	/** Absent where cameras can't be edited. */
+	onEdit?: (cameraId: string) => void;
 }
 
 const iconButton =
 	"rounded-full p-1.5 text-zinc-200 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-35";
+
+const action =
+	"flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors";
+const mainAction = `${action} bg-white text-zinc-950 hover:bg-zinc-200`;
+const otherAction = `${action} border border-zinc-600 bg-zinc-950/70 text-zinc-100 hover:border-zinc-400`;
 
 const fade = "transition-opacity duration-200 motion-reduce:transition-none";
 
@@ -53,12 +63,14 @@ export function CameraCard({
 	onQualityChange,
 	onFitModeChange,
 	onStatusChange,
+	onEdit,
 }: CameraCardProps) {
 	const [state, setState] = useState<PlayerState>({
 		status: "connecting",
 		attempts: 0,
 		resolution: null,
 		lastFailure: null,
+		reason: null,
 		downSince: null,
 	});
 	const [reload, setReload] = useState(0);
@@ -68,12 +80,16 @@ export function CameraCard({
 	const [audio, setAudio] = useState(false);
 	const [muted, setMuted] = useState(true);
 	const card = useRef<HTMLButtonElement>(null);
-	const streamName = quality === "high" ? camera.highStreamName : camera.lowStreamName;
 	const area = useRef<HTMLFieldSetElement>(null);
 	// Without onExpand this is the layout editor, where dragging moves the tile.
 	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered, layoutId);
 	const live = video && state.status === "online" && !covered;
 	const showOfflineOverlay = state.status === "offline" || state.status === "stalled";
+	const failure = describeFailure(state, quality);
+	const reconnect = () => {
+		forgetRefusal(camera.id);
+		setReload((key) => key + 1);
+	};
 
 	useEffect(() => {
 		onStatusChange?.(camera.id, state);
@@ -212,9 +228,9 @@ export function CameraCard({
 			>
 				<CameraPlayer
 					key={reload}
-					cameraId={camera.id}
+					camera={camera}
 					baseUrl={baseUrl}
-					streamName={streamName}
+					quality={quality}
 					fitMode={camera.fitMode}
 					covered={covered}
 					onState={setState}
@@ -225,28 +241,50 @@ export function CameraCard({
 			</div>
 
 			{showOfflineOverlay && (
-				<div className="camera-offline-hatch pointer-events-auto absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
-					<div className="flex h-11 w-11 items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-900/70 text-zinc-400">
+				<div className="camera-offline-hatch pointer-events-auto absolute [container-type:size] inset-0 z-10 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
+					<div className="flex h-11 w-11 items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-950/70 text-zinc-400">
 						<VideoOff className="h-5 w-5" strokeWidth={1.6} />
 					</div>
 					<div className="space-y-1">
 						<p className="text-sm font-medium text-zinc-100">
-							{state.status === "stalled" ? "Vídeo parado" : "Sinal interrompido"}
+							{failure.title}
 						</p>
 						{state.downSince !== null && (
 							<p className="font-mono text-[11px] tabular-nums text-zinc-400">
 								<OutageTime since={state.downSince} />
 							</p>
 						)}
+						{failure.hint && (
+							<p className="mx-auto hidden max-w-xs text-xs leading-snug text-zinc-400 [@container(min-height:240px)]:block">
+								{failure.hint}
+							</p>
+						)}
 					</div>
-					<button
-						type="button"
-						onClick={() => setReload((key) => key + 1)}
-						className="mt-1 flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-zinc-200"
-					>
-						<RefreshCw className="h-3.5 w-3.5" />
-						Tentar novamente
-					</button>
+					<div className="mt-1 flex flex-wrap justify-center gap-2">
+						{failure.action === "edit" && onEdit && (
+							<button type="button" onClick={() => onEdit(camera.id)} className={mainAction}>
+								<Pencil className="h-3.5 w-3.5" />
+								Editar câmera
+							</button>
+						)}
+						{failure.action === "sd" && (
+							<button type="button" onClick={() => onQualityChange("low")} className={mainAction}>
+								Usar SD
+							</button>
+						)}
+						<button
+							type="button"
+							onClick={reconnect}
+							className={
+								failure.action === "sd" || (failure.action === "edit" && onEdit)
+									? otherAction
+									: mainAction
+							}
+						>
+							<RefreshCw className="h-3.5 w-3.5" />
+							Tentar novamente
+						</button>
+					</div>
 				</div>
 			)}
 
@@ -357,7 +395,7 @@ export function CameraCard({
 						{quality === "high" ? "HD" : "SD"}
 					</button>
 					{camera.onvif && state.status === "online" && !covered && (
-						<CameraPtz key={streamName} id={camera.id} onOpenChange={reveal.hold} />
+						<CameraPtz key={quality} id={camera.id} onOpenChange={reveal.hold} />
 					)}
 					<div className="flex items-center gap-0.5 rounded-full bg-black/45 px-1 py-0.5 backdrop-blur-sm">
 						<button
@@ -411,7 +449,7 @@ export function CameraCard({
 							type="button"
 							className={iconButton}
 							title="Recarregar"
-							onClick={() => setReload((key) => key + 1)}
+							onClick={reconnect}
 						>
 							<RefreshCw size={14} />
 						</button>

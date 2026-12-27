@@ -15,6 +15,7 @@ interface ViewerPageProps {
 	defaultQuality: CameraQuality;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
+	onEdit?: (cameraId: string) => void;
 }
 
 export function ViewerPage({
@@ -26,6 +27,7 @@ export function ViewerPage({
 	onExpandedChange,
 	onFitModeChange,
 	onStatusChange,
+	onEdit,
 }: ViewerPageProps) {
 	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function ViewerPage({
 				onFitModeChange={onFitModeChange}
 				onTilesChange={() => {}}
 				onStatusChange={onStatusChange}
+				onEdit={onEdit}
 			/>
 
 			{expandedCamera && (
@@ -76,6 +79,7 @@ export function ViewerPage({
 						onQualityChange={setExpandedQuality}
 						onFitModeChange={onFitModeChange}
 						onStatusChange={onStatusChange}
+						onEdit={onEdit}
 						fullscreen
 					/>
 				</div>

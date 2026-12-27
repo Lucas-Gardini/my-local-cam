@@ -86,6 +86,14 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		[page, confirmDiscard],
 	);
 
+	const [cameraToEdit, setCameraToEdit] = useState<string | null>(null);
+	const editCamera = async (id: string) => {
+		if (!(await confirmDiscard())) return;
+		setCameraToEdit(id);
+		setPage("cameras");
+	};
+	const editOpened = useCallback(() => setCameraToEdit(null), []);
+
 	useEffect(() => {
 		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
 	}, []);
@@ -222,6 +230,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
 							onFitModeChange={camerasState.setFitMode}
 							onStatusChange={handleStatusChange}
+							onEdit={auxiliary ? undefined : editCamera}
 						/>
 					)}
 					{page === "editor" && layoutsState.selected && (
@@ -244,6 +253,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							count={count}
 							checks={checks}
 							confirmDiscard={confirmDiscard}
+							cameraToEdit={cameraToEdit}
+							onEditOpened={editOpened}
 							onRemoved={undo.offer}
 						/>
 					)}

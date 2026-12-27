@@ -1,5 +1,8 @@
 import type { AppPreferences, CameraQuality } from "@shared/settings.types";
+import type { FailureReason } from "@shared/streamFailure";
 import { createOutage, type Outage } from "./outage";
+import type { PasswordGuard } from "./passwordGuard";
+import { describeFailure } from "./streamFailure";
 
 export type PlayerState = {
 	status:
@@ -12,13 +15,16 @@ export type PlayerState = {
 	attempts: number;
 	resolution: string | null;
 	lastFailure: string | null;
+	/** Why there is no video now. */
+	reason: FailureReason | null;
 	/** performance.now() of the last frame, or of the first attempt if there was none. */
 	downSince: number | null;
 };
 export type StreamEvents = {
 	frame(resolution: string | null): void;
-	lost(): void;
+	lost(reason?: FailureReason): void;
 };
+const RETRY = 15_000;
 const players = new Map<PlayerState, () => void>();
 export function getPlayerDiagnostics() {
 	return Array.from(players.keys(), (state) => ({ ...state }));
@@ -37,11 +43,13 @@ export function startPlayer(
 	open: (events: StreamEvents) => () => void,
 	notify: (state: PlayerState) => void,
 	outage: Outage = createOutage(),
+	guard?: PasswordGuard,
 ) {
 	const state: PlayerState = {
 		status: "connecting",
 		resolution: null,
 		lastFailure: null,
+		reason: null,
 		attempts: 0,
 		downSince: null,
 	};
@@ -68,18 +76,44 @@ export function startPlayer(
 		close?.();
 		close = undefined;
 	}
-	function fail(frozen: boolean, expired = false) {
+	function fail(frozen: boolean, expired = false, reason: FailureReason | null = null) {
 		stop();
+		if (reason === "authentication") {
+			guard?.refused();
+			hold();
+			return;
+		}
+		guard?.clear();
 		outage.fail();
 		state.attempts++;
-		state.lastFailure = frozen ? "Vídeo parado" : "Sem conexão ou sem quadros";
+		state.reason = reason;
+		state.lastFailure =
+			reason && reason !== "unknown"
+				? describeFailure(state, "high").title
+				: frozen
+					? "Vídeo parado"
+					: "Sem conexão ou sem quadros";
+		const format = reason === "unsupported-codec";
 		publish(
-			state.attempts >= 3 ? "offline" : frozen ? "stalled" : "reconnecting",
+			state.attempts >= 3 || format ? "offline" : frozen ? "stalled" : "reconnecting",
 		);
 		if (visible) {
 			if (expired) connect();
-			else deadline = setTimeout(connect, 15000);
+			// Only a change in the camera's settings solves it.
+			else deadline = setTimeout(connect, format ? RETRY * 4 : RETRY);
 		}
+	}
+	/** Refused password: no connection until the guard allows it. Another window may allow it sooner. */
+	function hold() {
+		stop();
+		outage.fail();
+		if (state.status !== "offline" || state.reason !== "authentication") {
+			state.attempts++;
+			state.reason = "authentication";
+			state.lastFailure = describeFailure(state, "high").title;
+			publish("offline");
+		}
+		if (visible) deadline = setTimeout(connect, Math.min(RETRY, guard?.remaining() || RETRY));
 	}
 	function check() {
 		const remaining = 15000 - (performance.now() - lastFrame);
@@ -95,6 +129,8 @@ export function startPlayer(
 		stop();
 		const current = generation;
 		outage.attempt();
+		if (guard?.remaining()) return hold();
+		guard?.claim();
 		if (!state.attempts) publish("connecting");
 		watch();
 		const cleanup = open({
@@ -105,10 +141,12 @@ export function startPlayer(
 				if (state.status === "online" && resolution === state.resolution)
 					return;
 				state.attempts = 0;
+				state.reason = null;
+				guard?.clear();
 				publish("online", resolution);
 			},
-			lost() {
-				if (current === generation) fail(false);
+			lost(reason) {
+				if (current === generation) fail(false, false, reason);
 			},
 		});
 		if (current === generation) close = cleanup;
@@ -119,7 +157,10 @@ export function startPlayer(
 		state.attempts = 0;
 		connect();
 	}
-	players.set(state, retry);
+	players.set(state, () => {
+		guard?.clear();
+		retry();
+	});
 	connect();
 	return {
 		visible(next: boolean) {

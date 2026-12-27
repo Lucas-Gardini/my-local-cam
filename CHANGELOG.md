@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.23.0 — 2026-12-27
+
+- Uma câmera sem imagem agora diz o motivo: **Senha recusada**, com atalho para editar a câmera; **Formato não aceito**, com a opção de usar SD ou a explicação de como mudar para H.264; ou **Câmera não responde**, com o tempo fora do ar.
+- Com a senha recusada, o app só tenta de novo a cada 30 minutos, em vez de a cada 15 segundos, para a câmera não bloquear o usuário. Corrigir a senha ou clicar em **Tentar novamente** tenta na hora.
+- **Testar conexão** e **Verificar agora** reconhecem a senha errada em câmeras RTSP e XMEye, que antes aparecia como "falha desconhecida", e não confundem mais câmera desligada com senha recusada.
+- Tema claro: o ícone de câmera sem imagem volta a aparecer.
+
 ## 0.22.0 — 2026-12-27
 
 - go2rtc atualizado da 1.9.14 para a 1.11.0, com correções na conexão com câmeras RTSP e XMEye, na reconexão e em vídeo malformado.

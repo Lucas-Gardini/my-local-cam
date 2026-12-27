@@ -319,6 +319,7 @@ const failureMessages = {
 	authentication: "autenticação recusada",
 	timeout: "tempo de conexão esgotado",
 	unavailable: "indisponível",
+	"unsupported-codec": "formato não aceito",
 	unknown: "falha desconhecida",
 };
 

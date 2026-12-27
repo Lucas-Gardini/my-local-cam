@@ -1,3 +1,5 @@
+import type { FailureReason } from "@shared/streamFailure";
+import { watchNegotiation } from "./streamFailure";
 import { VideoRTC } from "./video-rtc.js";
 
 export const CLEAN_VIDEO_STREAM_TAG = "clean-video-stream";
@@ -20,12 +22,23 @@ export class CleanVideoStream extends VideoRTC {
 	// The controller recreates the full element so no callbacks cross sessions.
 	onclose(): boolean {
 		if (this.wsState !== WebSocket.CLOSED && this.isConnected) {
-			this.dispatchEvent(new Event("streamlost"));
+			this.lose();
 		}
 		return false;
 	}
+	private lose(reason?: FailureReason) {
+		this.dispatchEvent(new CustomEvent("streamlost", { detail: reason }));
+	}
 	onopen(): string[] {
-		return this.isConnected && this.ws ? super.onopen() : [];
+		if (!this.isConnected || !this.ws) return [];
+		const modes = super.onopen();
+		// First in line: losing the stream closes the socket before the client asks for JPEG
+		// images, which would try a refused password once more.
+		this.onmessage = {
+			failure: watchNegotiation((reason) => this.lose(reason)),
+			...this.onmessage,
+		};
+		return modes;
 	}
 	onmjpeg() {
 		super.onmjpeg();

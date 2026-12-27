@@ -25,6 +25,9 @@ interface CamerasPageProps {
 	/** Asks before losing what was typed. */
 	confirmDiscard: () => Promise<boolean>;
 	onRemoved: OfferUndo;
+	/** Camera whose refused password brought the user here. */
+	cameraToEdit: string | null;
+	onEditOpened: () => void;
 }
 
 const emptyForm: CameraInput = {
@@ -44,6 +47,8 @@ export function CamerasPage({
 	checks,
 	confirmDiscard,
 	onRemoved,
+	cameraToEdit,
+	onEditOpened,
 }: CamerasPageProps) {
 	const { cameras, refresh } = camerasState;
 	const [form, setForm] = useState<CameraInput>(emptyForm);
@@ -143,6 +148,15 @@ export function CamerasPage({
 			setFormError(error instanceof Error ? error.message : String(error));
 		}
 	}
+
+	const passwordRef = useRef<HTMLInputElement>(null);
+	const openEdit = useRef(handleEdit);
+	openEdit.current = handleEdit;
+	useEffect(() => {
+		if (!cameraToEdit) return;
+		onEditOpened();
+		void openEdit.current(cameraToEdit).then(() => passwordRef.current?.focus());
+	}, [cameraToEdit, onEditOpened]);
 
 	async function handleSubmit(event: FormEvent) {
 		event.preventDefault();
@@ -553,6 +567,7 @@ export function CamerasPage({
 										</label>
 										<input
 											id="camera-pass"
+											ref={passwordRef}
 											placeholder={editingId ? "Deixe em branco para manter" : "Senha"}
 											type="password"
 											value={form.password}

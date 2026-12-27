@@ -1,13 +1,16 @@
-import type { CameraFitMode } from "@shared/camera.types";
+import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
+import type { CameraQuality } from "@shared/settings.types";
+import type { FailureReason } from "@shared/streamFailure";
 import { useLayoutEffect, useRef } from "react";
 import { CLEAN_VIDEO_STREAM_TAG, type CleanVideoStream } from "../lib/cleanVideoStream";
 import { outageFor } from "../lib/outage";
+import { createPasswordGuard } from "../lib/passwordGuard";
 import { type PlayerState, releaseAudio, startPlayer } from "../lib/player";
 
 interface CameraPlayerProps {
-	cameraId: string;
+	camera: CameraViewModel;
 	baseUrl: string;
-	streamName: string;
+	quality: CameraQuality;
 	fitMode: CameraFitMode;
 	covered: boolean;
 	onState: (state: PlayerState) => void;
@@ -17,9 +20,9 @@ interface CameraPlayerProps {
 }
 
 export function CameraPlayer({
-	cameraId,
+	camera,
 	baseUrl,
-	streamName,
+	quality,
 	fitMode,
 	covered,
 	onState,
@@ -27,6 +30,10 @@ export function CameraPlayer({
 	onAudio,
 	onMuted,
 }: CameraPlayerProps) {
+	const { id: cameraId, lowStreamName, highStreamName } = camera;
+	const streamName = quality === "high" ? highStreamName : lowStreamName;
+	// SD and HD share the password.
+	const streams = `${lowStreamName} ${highStreamName}`;
 	const containerRef = useRef<HTMLDivElement>(null);
 	const visibility = useRef<(covered: boolean) => void>();
 	const fit = useRef(fitMode);
@@ -48,10 +55,20 @@ export function CameraPlayer({
 			video.style.objectFit = fit.current;
 			const listeners = new AbortController();
 			const options = { signal: listeners.signal };
-			element.addEventListener("streamlost", events.lost, options);
+			element.addEventListener(
+				"streamlost",
+				(event) => events.lost((event as CustomEvent<FailureReason | undefined>).detail),
+				options,
+			);
 			element.addEventListener("posterframe", () => events.frame(null), options);
 			video.addEventListener("volumechange", () => onMuted(video.muted), options);
-			video.addEventListener("error", events.lost, options);
+			// The computer announced H.265 but could not decode it.
+			video.addEventListener(
+				"error",
+				() =>
+					events.lost(!ready && /hvc1|hev1/.test(element.mseCodecs) ? "unsupported-codec" : undefined),
+				options,
+			);
 			let hasAudio = false;
 			function frame() {
 				if (!element.isConnected) return;
@@ -94,7 +111,7 @@ export function CameraPlayer({
 				video.removeAttribute("src");
 				video.load();
 			};
-		}, onState, outageFor(cameraId));
+		}, onState, outageFor(cameraId), createPasswordGuard(cameraId, streams));
 
 		let intersecting = true;
 		let obscured = false;
@@ -116,7 +133,7 @@ export function CameraPlayer({
 			document.removeEventListener("visibilitychange", refresh);
 			player.dispose();
 		};
-	}, [cameraId, baseUrl, streamName, onState, onMedia, onAudio, onMuted]);
+	}, [cameraId, baseUrl, streamName, streams, onState, onMedia, onAudio, onMuted]);
 	useLayoutEffect(() => visibility.current?.(covered));
 	return <div ref={containerRef} className="h-full w-full" />;
 }

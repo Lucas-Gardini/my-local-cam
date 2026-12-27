@@ -47,7 +47,6 @@ export type CameraStatus =
 	| "reconnecting"
 	| "offline"
 	| "authentication-error"
-	| "unsupported-codec"
 	| "invalid-source";
 
 /** View model sent to the renderer — never carries source URLs or credentials. */

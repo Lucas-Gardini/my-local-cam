@@ -164,6 +164,8 @@ it("checks a live producer despite preload persistence error", async () => {
 it.each([
 	["timeout", "timeout"],
 	["401 unauthorized", "authentication"],
+	["streams: wrong user/pass", "authentication"],
+	["streams: read tcp 10.0.0.2:54014->10.0.0.9:554: i/o timeout", "timeout"],
 	["config file disabled", "unknown"],
 ])("cleans up temporary preload and stream on %s", async (err, reason) => {
 	await bridge.start([]);
