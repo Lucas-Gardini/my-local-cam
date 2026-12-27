@@ -26,6 +26,13 @@ const visualPreferences = z.object({
 });
 export const updatePreferencesInputSchema = visualPreferences.extend({
 	idleMinutes: z.number().int().min(0).max(1440).optional(),
+	offlineAlerts: z
+		.object({
+			cameraIds: z.array(z.string().max(1024)).max(1000),
+			minutes: z.number().int().min(1).max(60),
+			back: z.boolean(),
+		})
+		.optional(),
 	lockWithSystem: z.boolean().optional(),
 	updateCheck: z.boolean().optional(),
 	autostart: z.boolean().optional(),

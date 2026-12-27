@@ -1,7 +1,7 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
-// Run by Node, it opens both parts at the same time, each with its own profile and ports.
+// Run by Node, it opens all parts at the same time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755] };
 if (!process.versions.electron) {
 	const runs = Object.keys(PARTS).map(
 		(part) =>
@@ -344,6 +344,19 @@ async function checkScreens(run) {
 	assert.deepEqual(exportStyle, passwordStyle);
 	await checkDvr(run);
 }
+async function checkAlerts(run) {
+	const saved = () => run("myLocalCam.settings.getPreferences().then(p => p.offlineAlerts)");
+	assert.deepEqual(await saved(), { cameraIds: [], minutes: 2, back: false }, "Os avisos vêm desligados");
+	await click(run, "Configurações");
+	const box = `[...document.querySelectorAll("fieldset")].find(f => f.innerText.includes("Avisar quando cair"))?.querySelector("input")`;
+	await until(run, `Boolean(${box})`, "Sem a câmera na lista de avisos");
+	await run(`${box}.click()`);
+	await fill(run, "#alert-minutes", "5");
+	const [{ id }] = await run("myLocalCam.cameras.list()");
+	assert.deepEqual(await saved(), { cameraIds: [id], minutes: 5, back: false });
+	await run(`${box}.click()`);
+	await click(run, "Ao vivo");
+}
 /** The first time asks for the folder. Then every photo goes straight to it. */
 async function checkPhotos(run) {
 	const folder = path.join(base, "fotos");
@@ -377,12 +390,18 @@ async function checkPause(run) {
 	await click(run, "Ativar");
 	await seeVideo(run);
 }
-async function checkLock(run, win) {
+async function checkCameras(run) {
 	camera = await startCamera();
 	await registerCamera(run, camera.url);
 	await seeVideo(run);
 	await checkPause(run);
 	await checkPhotos(run);
+	await checkAlerts(run);
+}
+async function checkLock(run, win) {
+	camera = await startCamera();
+	await registerCamera(run, camera.url);
+	await seeVideo(run);
 	await run("document.querySelector('[title=Configurações]').click()");
 	await wait(250);
 	await run(`{
@@ -477,7 +496,7 @@ app.on("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await (part === "telas" ? checkScreens : checkLock)(run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {

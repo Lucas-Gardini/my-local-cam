@@ -1,4 +1,5 @@
 import { type FormEvent, useRef, useState } from "react";
+import { AlertSettings } from "../components/AlertSettings";
 import { DataSettings } from "../components/DataSettings";
 import { FloatingSettings } from "../components/FloatingSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
@@ -138,6 +139,8 @@ export function SettingsPage({ settingsState, onShowShortcuts }: SettingsPagePro
 			<UpdateSettings preferences={preferences} update={updatePreferences} />
 
 			<DataSettings preferences={preferences} update={updatePreferences} />
+
+			<AlertSettings alerts={preferences.offlineAlerts} update={updatePreferences} />
 
 			<FloatingSettings idleLock={!!preferences.idleMinutes} />
 

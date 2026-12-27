@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { guarded, isTrusted, isLocked, lock, unlock } from "./ipc/guard";
+import { startOfflineAlerts } from "./alerts";
 import { stopCameraOperations } from "./cameras/devices";
 import { notify } from "./ipc/windowHandlers";
 import { app, session, powerMonitor, dialog, safeStorage, type BrowserWindow } from "electron";
@@ -29,6 +30,7 @@ import { x11Relaunch } from "./x11Relaunch";
 let mainWindow: BrowserWindow | null = null;
 let floating: FloatingCamera | null = null;
 let remote: RemoteAccess | null = null;
+let stopAlerts: (() => void) | null = null;
 let quitting = false;
 
 const sessionLock = createSessionLock({
@@ -140,6 +142,7 @@ async function bootstrap(): Promise<void> {
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
 	registerPhotos();
+	stopAlerts = startOfflineAlerts(() => mainWindow);
 	registerUpdates();
 
 	gpuMonitor.start(
@@ -169,6 +172,7 @@ async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
 	gpuMonitor.stop();
+	stopAlerts?.();
 	linuxScreenLock?.set(false);
 	floating?.dispose();
 	lock();
@@ -182,6 +186,9 @@ if (again) {
 	spawn(again.command, again.args, { env: again.env, detached: true, stdio: "inherit" }).unref();
 	process.exit(0);
 }
+
+// The same as in electron-builder.yml. Windows shows no notification without it.
+if (process.platform === "win32") app.setAppUserModelId("com.mylocalcam.desktop");
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

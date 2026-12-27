@@ -46,7 +46,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A ún
 - Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras ONVIF na rede e cadastro de todos os canais de um DVR de uma vez.
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
 - Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
-- Aviso de câmera fora do ar, com há quanto tempo ela está sem imagem.
+- Aviso do sistema quando uma câmera cai, e na tela há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir.
 - Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
@@ -195,6 +195,8 @@ Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arq
 ## Configurações
 
 <img src="docs/images/ajustes.png" alt="Tela de Configurações com tema, qualidade e backup" width="720">
+
+**Avisos:** escolha as câmeras e, depois de 1 a 30 minutos sem resposta, o sistema mostra um aviso, mesmo com o app minimizado. O app só vê se a câmera responde na rede: não abre vídeo nem usa a senha. Por isso, uma câmera que responde mas está sem imagem não gera aviso. Com o app fechado, não há avisos.
 
 Escolha tema, qualidade, início com o sistema e senha de abertura. Não há recuperação automática da senha.
 

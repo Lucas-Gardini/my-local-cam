@@ -10,10 +10,20 @@ export interface VisualPreferences {
 	smallTilesInSd?: boolean;
 	defaultQuality?: CameraQuality;
 }
+/** Machine-local, like the remote access. */
+export interface OfflineAlerts {
+	cameraIds: string[];
+	/** Without an answer for this long. */
+	minutes: number;
+	/** Also when the camera comes back. */
+	back: boolean;
+}
+
 export interface AppPreferences extends VisualPreferences {
 	smallTilesInSd: boolean;
 	/** Where photos go without asking. */
 	photoFolder: string | null;
+	offlineAlerts: OfflineAlerts;
 	idleMinutes?: number;
 	/** Locks together with Windows or Linux. */
 	lockWithSystem: boolean;
@@ -49,6 +59,7 @@ export interface UnlockResult {
 }
 
 export interface UpdatePreferencesInput extends VisualPreferences {
+	offlineAlerts?: OfflineAlerts;
 	idleMinutes?: number;
 	lockWithSystem?: boolean;
 	updateCheck?: boolean;

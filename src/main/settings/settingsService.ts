@@ -18,6 +18,7 @@ function toPreferences(): AppPreferences {
 		adaptive: settings.adaptive ?? false,
 		smallTilesInSd: settings.smallTilesInSd ?? true,
 		photoFolder: settings.photoFolder ?? null,
+		offlineAlerts: settings.offlineAlerts ?? { cameraIds: [], minutes: 2, back: false },
 		idleMinutes: settings.idleMinutes ?? 0,
 		lockWithSystem: settings.lockWithSystem ?? false,
 		systemLockReadable,

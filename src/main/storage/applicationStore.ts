@@ -1,7 +1,7 @@
 import type { StoredFloating } from "@shared/floating.types";
 import type { FailedAttempts } from "../settings/unlockAttempts";
 import type { StoredDevice } from "../remote/access";
-import type { VisualPreferences } from "@shared/settings.types";
+import type { OfflineAlerts, VisualPreferences } from "@shared/settings.types";
 import { validateReferences } from "./references";
 import Store from "electron-store";
 import type { Camera } from "@shared/camera.types";
@@ -32,6 +32,7 @@ export interface StoredSettings extends VisualPreferences {
 	updateCheck?: boolean;
 	dismissedUpdate?: string;
 	photoFolder?: string;
+	offlineAlerts?: OfflineAlerts;
 	failedUnlocks?: FailedAttempts;
 	autostart: boolean;
 	defaultQuality: "high" | "low";
