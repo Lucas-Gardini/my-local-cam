@@ -446,9 +446,10 @@ app.on("browser-window-created", (_, win) => {
 });
 setTimeout(() => {
 	console.error(`Smoke timeout · ${part}`);
-	app.quit();
+	app.exit(1);
 }, 70000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
-	app.quit();
+	// Without a window, `quit` would end as a success.
+	app.exit(1);
 });

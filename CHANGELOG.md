@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.27.1 — 2026-12-27
+
+- Ícones atualizados para a versão atual da biblioteca.
+- O teste que abre o app antes de cada publicação agora falha quando o app nem chega a abrir. Antes, esse caso passava, e só o teste do instalador percebia.
+
 ## 0.27.0 — 2026-12-27
 
 - **Câmera nova já na tela:** ao cadastrar ou importar, a opção **Mostrar no layout atual** vem marcada.
