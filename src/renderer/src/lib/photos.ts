@@ -2,6 +2,8 @@ export interface PhotoResult {
 	saved: number;
 	failed: number;
 	message?: string;
+	/** Replaces the count, as for a video clip. */
+	text?: string;
 }
 
 const cameras = new Map<string, () => Promise<Blob>>();

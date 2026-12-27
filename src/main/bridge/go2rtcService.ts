@@ -328,6 +328,29 @@ class Go2rtcService {
 		});
 	}
 
+	/** A stream outside the registered cameras. Whoever opens it must close it. */
+	openExtra(source: string): Promise<string> {
+		const generation = this.generation;
+		return this.enqueue(async () => {
+			if (generation !== this.generation || this.state !== "ready") throw new Error(UNAVAILABLE);
+			const name = "extra_" + randomBytes(12).toString("hex");
+			const response = await this.request(
+				go2rtcBaseUrl() + "/api/streams?name=" + name + "&src=" + encodeURIComponent(source),
+				"PUT",
+			);
+			if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(UNAVAILABLE);
+			return name;
+		});
+	}
+	closeExtra(name: string): Promise<void> {
+		return this.enqueue(async () => {
+			// A stopped or restarted go2rtc has already forgotten it.
+			if (this.state !== "ready") return;
+			const response = await this.request(go2rtcBaseUrl() + "/api/streams?src=" + name, "DELETE");
+			await response.body?.cancel();
+		}).catch(() => {});
+	}
+
 	/** One frame in MP4, as the camera sent it, from the connection already open. Only in memory. */
 	private async frame(name: string): Promise<Uint8Array | null> {
 		try {

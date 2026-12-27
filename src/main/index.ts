@@ -25,6 +25,8 @@ import { prepareVault } from "./storage/vault";
 import { getPreferences, syncAutostart } from "./settings/settingsService";
 import { shouldStayAwake } from "./stayAwake";
 import { registerPhotos } from "./photos";
+import { registerClips, stopClip } from "./clips";
+import { closeRecordings, registerRecordings } from "./recordings";
 import { registerUpdates } from "./updates";
 import { createResume } from "./resume";
 import { x11Relaunch } from "./x11Relaunch";
@@ -43,6 +45,8 @@ const sessionLock = createSessionLock({
 	conceal() {
 		floating?.hide();
 		remote?.sweep();
+		void stopClip();
+		void closeRecordings();
 		notify("session");
 		// Also stops a PTZ movement, which the page can no longer do.
 		invalidateCameraSources();
@@ -168,6 +172,8 @@ async function bootstrap(): Promise<void> {
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
 	registerPhotos();
+	registerClips();
+	registerRecordings();
 	stopAlerts = startOfflineAlerts(() => mainWindow);
 	registerUpdates();
 
@@ -204,6 +210,8 @@ async function shutdown(): Promise<void> {
 	floating?.dispose();
 	lock();
 	await remote?.dispose();
+	// The clip still has to write its index.
+	await Promise.all([stopClip(), closeRecordings()]);
 	await stopCameraOperations();
 	await go2rtcService.stop();
 }

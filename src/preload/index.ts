@@ -77,6 +77,20 @@ const api: MyLocalCamApi = {
 		openFolder: () => ipcRenderer.invoke(IPC_CHANNELS.photosOpenFolder),
 	},
 
+	clips: {
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.clipsState),
+		start: (cameraId, quality) => ipcRenderer.invoke(IPC_CHANNELS.clipsStart, cameraId, quality),
+		stop: () => ipcRenderer.invoke(IPC_CHANNELS.clipsStop),
+	},
+
+	recordings: {
+		list: (cameraId, day) => ipcRenderer.invoke(IPC_CHANNELS.recordingsList, cameraId, day),
+		play: (at) => ipcRenderer.invoke(IPC_CHANNELS.recordingsPlay, at),
+		pause: () => ipcRenderer.invoke(IPC_CHANNELS.recordingsPause),
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.recordingsState),
+		close: () => ipcRenderer.invoke(IPC_CHANNELS.recordingsClose),
+	},
+
 	updates: {
 		state: () => ipcRenderer.invoke(IPC_CHANNELS.updatesState),
 		check: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),

@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/telemetry-none-success" alt="No telemetry">
 </p>
 
-**Visualizador local de câmeras para Windows 11 e Linux.** Sem gravação, sem nuvem, sem conta, sem telemetria.
+**Visualizador local de câmeras para Windows 11 e Linux.** Não grava sozinho, sem nuvem, sem conta, sem telemetria.
 Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A única consulta à internet é a de versão nova, e dá para desligar.
 
 <img src="docs/images/ao-vivo.png" alt="Quatro câmeras de demonstração em grade, só com o nome de cada uma" width="900">
@@ -47,6 +47,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A ún
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
 - Modo painel para telas dedicadas, e janelas em outros monitores, cada uma com o seu layout.
 - Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
+- Trechos curtos salvos em MP4 quando você pede, e acesso ao que um DVR XMEye já gravou.
 - Aviso do sistema quando uma câmera cai, e na tela há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir.
@@ -92,12 +93,31 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - Duplo clique amplia a câmera e `Esc` volta. `F11` alterna a tela cheia. Nos dois casos, os detalhes e o cursor somem após 3 segundos sem mover o mouse.
 - `1` a `9` ampliam a câmera daquela posição. Com uma ampliada, `←` e `→` passam para a anterior ou a próxima. `Ctrl+1` a `Ctrl+9` trocam de layout. `?` mostra todos os atalhos.
 - O botão HD/SD troca a qualidade da câmera e fica salvo para ela naquele layout. **Padrão** volta a seguir os Ajustes. Quadros com menos de 480 pixels de largura usam SD, onde a diferença não aparece; dá para desligar em **Ajustes → Reprodução**. A qualidade adaptativa, opcional, usa SD na grade e HD ao ampliar. Em **Ajustes → Reprodução**, escolha **Sempre** ou, no Windows, **Automática**: só enquanto outro programa, como um jogo, usar muito a placa de vídeo.
-- Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. Em **Ajustes → Fotos**, escolha uma pasta para salvar sem perguntar. **Fotografar todas**, no topo, salva uma imagem de cada câmera que está na tela. O som começa desligado e só uma câmera por janela pode tocar.
+- Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. Em **Ajustes → Fotos e trechos**, escolha uma pasta para salvar sem perguntar. **Fotografar todas**, no topo, salva uma imagem de cada câmera que está na tela. O som começa desligado e só uma câmera por janela pode tocar.
 - A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-` e `0` para voltar ao normal. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - Com a câmera ampliada, **Girar 90°** e **Espelhar** corrigem a imagem de câmeras instaladas no teto ou de lado. A posição fica salva por câmera e vale também para foto, câmera flutuante, outros aparelhos e PTZ.
 - O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
+
+### Gravar um trecho
+
+Amplie a câmera e clique em **Gravar trecho**, ou use `G`. Clique de novo para terminar. O arquivo MP4 vai para a pasta das fotos, com o nome da câmera e a hora.
+
+- Cada trecho tem no máximo 5 minutos, e só um é gravado por vez. O tempo fica visível na tela durante a gravação.
+- O vídeo é o mesmo que está na tela, na qualidade escolhida, sem converter e sem abrir outra conexão com a câmera. **Girar** vale para o arquivo; **Espelhar** e o zoom, não.
+- Sair da câmera ampliada, bloquear ou fechar o app termina o trecho e salva o que já foi gravado.
+- Câmeras em H.265 geram arquivos em H.265, que alguns programas só abrem com um complemento.
+- O app nunca grava por conta própria: não há agenda, gravação contínua nem por movimento.
+
+### Gravações do DVR
+
+Em câmeras XMEye, amplie a câmera e clique em **Gravações**. Escolha o dia e clique na linha do tempo, ou digite o horário e clique em **Ir**. As cores separam gravação contínua, por movimento e por alarme.
+
+- O horário é o do relógio do DVR, o mesmo escrito na imagem.
+- O usuário cadastrado precisa ter permissão para ver gravações no DVR.
+- O app só mostra: não copia, não altera e não apaga nada no DVR.
+- Câmeras ONVIF e RTSP ainda não têm essa opção.
 
 ### Painel e outros monitores
 

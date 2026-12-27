@@ -71,4 +71,4 @@ async function startCamera() {
 		},
 	};
 }
-module.exports = { startCamera, freePort, answers };
+module.exports = { startCamera, freePort, answers, readFrames };

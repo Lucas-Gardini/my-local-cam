@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.30.0 — 2026-12-27
+
+- **Gravar um trecho:** com a câmera ampliada, o botão **Gravar trecho** (`G`) salva o que está na tela em MP4, com som, por até 5 minutos. O vídeo é o original da câmera, sem converter. Um aviso com o tempo fica sempre visível, e sair da câmera, bloquear ou fechar o app termina o trecho. O app continua sem gravar sozinho: não há agenda nem gravação por movimento.
+- **Gravações do DVR:** em câmeras XMEye, **Gravações** abre o que o DVR já gravou. Escolha o dia e clique no horário. A linha do tempo mostra onde há gravação contínua, por movimento ou por alarme. Dá para pausar, avançar e voltar. Nada é copiado para o computador.
+- A pasta das fotos agora também recebe os trechos.
+
 ## 0.29.1 — 2026-12-27
 
 - **Manutenção:** atualização das bibliotecas de ONVIF e da grade, e das ferramentas que montam o app (Vite 8, electron-vite 6 e TypeScript 7). Nada muda no uso.

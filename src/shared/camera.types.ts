@@ -65,6 +65,8 @@ export interface CameraViewModel {
 	orientation: Orientation;
 	/** The app knows how to look for it if the IP changes. */
 	findable: boolean;
+	/** What the DVR recorded can be watched here. */
+	recordings: boolean;
 	lowStreamName: string;
 	highStreamName: string;
 }

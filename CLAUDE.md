@@ -8,7 +8,7 @@ The MVP described in `plan.md` §3–21 is implemented: scaffold, resolvers (RTS
 
 ## What MyLocalCam is
 
-A Windows 11 and Linux desktop app (Electron) for viewing local-network cameras (ONVIF, RTSP, XMEye/DVR-IP) in customizable grid layouts. No recording, no cloud, no telemetry, no external server (the opt-in remote access below is the only listener on the LAN), no tray icon, no background process after close. Windows autostart is available as an opt-in Settings toggle, off by default.
+A Windows 11 and Linux desktop app (Electron) for viewing local-network cameras (ONVIF, RTSP, XMEye/DVR-IP) in customizable grid layouts. It never records by itself (short clips only when the user clicks; see Clips), no cloud, no telemetry, no external server (the opt-in remote access below is the only listener on the LAN), no tray icon, no background process after close. Windows autostart is available as an opt-in Settings toggle, off by default.
 
 ## Stack (per `plan.md` §3)
 
@@ -33,7 +33,7 @@ npm run dev              # electron-vite dev
 npm run typecheck        # tsc --noEmit
 npm run lint             # biome
 npm test                 # vitest
-npm run smoke            # real Electron with a private profile and ports; needs a fresh `build`. Five parts at once: `telas`, `bloqueio`, `cameras`, `cadastro`, `endereco`. Network search is answered by fake devices inside the process
+npm run smoke            # real Electron with a private profile and ports; needs a fresh `build`. Six parts, three at a time: `telas`, `bloqueio`, `cameras`, `cadastro`, `endereco`, `gravacoes`. Network search is answered by fake devices inside the process
 npm run test:installed    # CI only: drives the installed app (it would rewrite this PC's autostart entry)
 npm run build             # electron-vite build
 npm run dist              # typecheck + build + electron-builder --win nsis --x64
@@ -41,7 +41,7 @@ npm run dist:portable     # typecheck + build + electron-builder --win portable 
 npm run dist:linux        # AppImage + deb + rpm, x64 and arm64 (run on Linux)
 ```
 
-`scripts/journey.cjs` holds the steps a person takes on screen, shared by `smoke.cjs` (build) and `installed.cjs` (installed package, through the DevTools port). `scripts/camera.cjs` is the test camera. In CI, `ci.yml` builds, installs and opens the installer, and `release.yml` publishes that same file.
+`scripts/journey.cjs` holds the steps a person takes on screen, shared by `smoke.cjs` (build) and `installed.cjs` (installed package, through the DevTools port). `scripts/camera.cjs` is the test camera and `scripts/dvr.cjs` the test DVR (DVR-IP, live and recorded). In CI, `ci.yml` builds, installs and opens the installer, and `release.yml` publishes that same file.
 
 `npm run dist` must produce `dist/MyLocalCam-Setup-<version>.exe`. Always run `typecheck` and `build` before considering a change complete.
 
@@ -64,6 +64,8 @@ Three-process Electron split: `src/main`, `src/preload`, `src/renderer`, plus `s
 - **Picture position** (`src/shared/orientation.ts`): turned clockwise, then mirrored as seen on screen, saved per camera. CSS, zoom, photos, the floating camera, the remote page and the PTZ directions all follow it; anything new that draws a camera must too.
 - **Panel and monitors** (`monitors.ts`, `stayAwake.ts`, `windowHandlers.ts`): machine-local `settings.panel`, `settings.monitors` and `settings.reopenMonitors`. Full screen is the page's own (`requestFullscreen`), the same as F11, never `setFullScreen`. Holding the screen on never suspends the idle lock, and ends when the app locks. Layout rotation in an extra window is not remembered as its layout.
 - **Photos** (`src/main/photos`, `lib/photos.ts`): with `settings.photoFolder` (machine-local) the main process writes the PNG, never replacing a file. The page never sends a path: the folder comes only from the system dialog. Without a folder, a photo goes through the browser download and its save dialog.
+- **Clips** (`src/main/clips`): the user decided that recording exists only by hand, from the expanded camera, one at a time, up to 5 minutes. Do not add schedules, motion recording or retention. The main process copies go2rtc's `stream.mp4` of the stream already on screen (no second login) to `photoFolder`. `mp4.ts` never touches the video: at the end it appends one ordinary index and hides the fragment headers, so an unfinished file still plays. The clip ends on lock, quit, page loss or leaving the camera; `shutdown` waits for its index before stopping go2rtc.
+- **Recordings of the DVR** (`src/main/recordings`, XMEye only): `dvr.ts` speaks the part of DVR-IP that go2rtc lacks (file list 1440, playback 1424/1420/1426) and only separates frames, never decodes. `playback.ts` sets the pace and skips ahead when a DVR ignores the start time. `relay.ts` hands it to go2rtc as a `dvrip://` camera on loopback, with a random key per session. The DVR is connected only while someone watches, and one refused password goes to `passwordGuard`. Times are the DVR's own clock, never converted. File names and addresses stay in the main process. Go2rtc cannot ask ONVIF Profile G for a start time, so ONVIF has no recordings yet.
 - **Update notice** (`src/main/updates`) is the app's only internet request: the redirect of GitHub's `releases/latest` page, with a fixed `User-Agent`. Do not use the API: it allows 60 requests an hour per IP. On by default, but `settings.updateCheck` stays absent until the user answers `UpdateQuestion`, and nothing is requested before that. Only the version number is read from the answer; the link is built by the app. It never downloads or installs. Automatic failures stay silent.
 - **Floating camera** (`src/main/floating`, opt-in, off by default) is an always-on-top, click-through, non-focusable window running `FloatingCamera.tsx` (`index.html#flutuante`). `floatingCamera.ts` holds the rules with no Electron dependency; `index.ts` wires windows and `globalShortcut`. The window exists only while visible. Never call `destroy()` on it directly: the page must unmount the player first (`"closing"` event), or go2rtc keeps the WebRTC consumer until it times out. It must close, and release the shortcuts, on lock/disable/main window close. While it is visible, the idle lock is suspended (`idleLock.ts`). Its state lives in the machine-local `floating` store key, outside backups.
 - **Remote access** (`src/main/remote`, opt-in, off by default) is the single exception to loopback-only. `server.ts` is a separate HTTP/WebSocket server (port 8377+) that serves a fixed page and relays video of the shared cameras; go2rtc stays on `127.0.0.1`. Keep it view-only: never add a route that changes anything, never forward client messages to go2rtc other than the two in `requestSchema`, never send stream names, sources or credentials. Every request needs a paired device (`access.ts`: one-time code, hashed token, 30 days since last use), a private address and, for POST/WebSocket, the same origin. Locking, unsharing, revoking or disabling must end active streams through `sweep()`/`close()`. The page (`remote/page`) is plain JS with no build step, for TV browsers.

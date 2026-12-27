@@ -1,16 +1,23 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
-// Run by Node, it opens all parts at the same time, each with its own profile and ports.
+// Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055] };
 if (!process.versions.electron) {
-	const runs = Object.keys(PARTS).map(
-		(part) =>
-			new Promise((resolve) => {
+	// More than this at once exhausts the memory of a computer in use.
+	const AT_ONCE = 3;
+	const waiting = Object.keys(PARTS);
+	let failed = false;
+	const next = async () => {
+		for (let part = waiting.pop(); part; part = waiting.pop())
+			await new Promise((resolve) => {
 				const child = spawn(require("electron"), [__filename, part], { stdio: "inherit" });
-				child.once("exit", (code) => resolve(code === 0));
-			}),
-	);
-	Promise.all(runs).then((passed) => process.exit(passed.every(Boolean) ? 0 : 1));
+				child.once("exit", (code) => {
+					failed ||= code !== 0;
+					resolve();
+				});
+			});
+	};
+	Promise.all(Array.from({ length: AT_ONCE }, next)).then(() => process.exit(failed ? 1 : 0));
 	return;
 }
 const part = process.argv.at(-1);
@@ -26,6 +33,7 @@ const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
+const { startDvr } = require("./dvr.cjs");
 const { AFTER_UNLOCK, answerUpdates, fill, until, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
@@ -588,6 +596,87 @@ async function checkNewAddress(run) {
 	await seeVideo(run);
 	devices.clear();
 }
+/** A clip saved here, and what the DVR recorded. The DVR is a fake one, on this computer. */
+async function checkRecordings(run, win) {
+	const two = (value) => String(value).padStart(2, "0");
+	const now = new Date();
+	const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+	const file = (from, to, kind) => ({ FileName: `/idea0/${from}-${to}[${kind}].h264`, BeginTime: `${today} ${from}`, EndTime: `${today} ${to}` });
+	const dvr = await startDvr({ files: [file("10:00:00", "11:00:00", "R"), file("11:00:00", "11:20:00", "M")] });
+	camera = dvr;
+	const save = (name) => win.webContents.capturePage().then((image) => process.env.SMOKE_FOTOS && fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, name), image.toPNG()));
+	await run(`myLocalCam.cameras.create({ name: "Portão", xaddrs: "xm://127.0.0.1:${dvr.port}/:0", username: "admin", password: "segredo", lowQualityUrl: "", highQualityUrl: "" })`);
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Adicionar todas")`, "O layout vazio não oferece as câmeras");
+	await click(run, "Adicionar todas");
+	await seeVideo(run);
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`);
+	await until(run, 'document.querySelector(".fixed video")?.videoWidth === 320', "A câmera ampliada não abriu", 20_000);
+
+	const folder = path.join(base, "trechos");
+	fs.mkdirSync(folder);
+	dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+	const logins = dvr.log.logins;
+	await click(run, "Gravar trecho (G)");
+	await until(run, 'document.body.innerText.includes("Gravando 0:02 / 5:00")', "O trecho não começou", 15_000);
+	await save("trecho.png");
+	assert.equal(dvr.log.logins, logins, "Gravar abriu outra conexão com a câmera");
+	await click(run, "Terminar o trecho (G)");
+	await until(run, 'document.body.innerText.includes("Trecho de 0:0")', "O fim do trecho não foi avisado");
+	const [clip] = fs.readdirSync(folder);
+	assert.match(clip, /^Portão \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.mp4$/);
+	const played = await run(`(async () => {
+		const bytes = Uint8Array.from(atob(${JSON.stringify(fs.readFileSync(path.join(folder, clip)).toString("base64"))}), (c) => c.charCodeAt(0))
+		const video = document.createElement("video")
+		const once = (name) => new Promise((resolve, reject) => { video.addEventListener(name, resolve, { once: true }); video.addEventListener("error", () => reject(Error(video.error.message)), { once: true }) })
+		video.src = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }))
+		await once("loadeddata")
+		video.currentTime = video.duration / 2
+		await once("seeked")
+		return [video.videoWidth, video.duration, video.currentTime]
+	})()`);
+	assert.equal(played[0], 320);
+	assert.ok(played[1] > 1 && played[1] < 10, `Duração do trecho: ${played[1]}`);
+	assert.ok(Math.abs(played[2] - played[1] / 2) < 0.2, "O trecho não deixa avançar");
+
+	await click(run, "Ver o que o DVR gravou");
+	await until(run, "document.querySelectorAll('[data-segment]').length === 2", "As gravações do dia não apareceram");
+	const at = () => run("document.querySelector('[data-recording-at]').textContent");
+	const seconds = (text) => text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+	const go = async (time) => {
+		await fill(run, "#recording-time", time);
+		await click(run, "Ir");
+	};
+	await go("10:30:00");
+	const recorded = "document.querySelector('section[aria-label=\"Gravações de Portão\"] video')";
+	await until(run, `${recorded}?.videoWidth === 320`, "A gravação não abriu", 25_000);
+	await run(`${recorded}.dataset.first = "1"`);
+	await until(run, "document.querySelector('[data-recording-at]').textContent > '10:30:02'", "O horário não anda");
+	assert.equal(await run(`${recorded}.dataset.first`), "1", "O vídeo da gravação foi reaberto sozinho");
+	await save("gravacoes.png");
+	assert.equal(dvr.log.plays[0].StartTime, `${today} 10:30:00`);
+	await click(run, "Pausar");
+	await wait(700);
+	const paused = await at();
+	await wait(1200);
+	assert.equal(await at(), paused, "Pausar não parou");
+	assert.equal(await run("document.querySelector('section canvas').hidden"), false, "A imagem sumiu na pausa");
+	await click(run, "Continuar");
+	await until(run, `document.querySelector('[data-recording-at]').textContent > ${JSON.stringify(paused)}`, "Não continuou de onde parou", 15_000);
+	assert.ok(seconds(await at()) - seconds(paused) < 20);
+	// Before the first recording, it goes to where there is one.
+	await go("08:00:00");
+	await until(run, "document.querySelector('[data-recording-at]').textContent.startsWith('10:00:0')", "Não foi para a primeira gravação");
+	await go("23:00:00");
+	await until(run, 'document.body.innerText.includes("Não há gravação depois desse horário")', "Sem aviso depois da última gravação");
+	await click(run, "Dia anterior");
+	await until(run, 'document.body.innerText.includes("Nenhuma gravação neste dia.")', "O dia vazio não avisa");
+	await escape(run);
+	await until(run, "!document.querySelector('section[aria-label^=Gravações]') && Boolean(document.querySelector('.fixed .camera-card'))", "Esc não volta para a câmera");
+	const names = Object.keys(await (await realFetch(`http://127.0.0.1:${API_PORT}/api/streams`)).json());
+	assert.equal(names.some((name) => name.startsWith("extra_")), false, "A gravação continua no go2rtc");
+	assert.equal(dvr.log.refused, 0);
+	await escape(run);
+}
 /** Paused in Cameras, brought back from the grid. */
 async function checkPause(run) {
 	await click(run, "Câmeras");
@@ -715,7 +804,7 @@ app.on("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {
@@ -729,7 +818,7 @@ app.on("browser-window-created", (_, win) => {
 setTimeout(() => {
 	console.error(`Smoke timeout · ${part}`);
 	app.exit(1);
-}, 70000).unref();
+}, 100_000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
 	// Without a window, `quit` would end as a success.

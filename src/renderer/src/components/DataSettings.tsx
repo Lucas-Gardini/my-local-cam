@@ -169,14 +169,14 @@ export function DataSettings({
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
-					<h2 className="text-sm font-semibold text-zinc-100">Fotos</h2>
+					<h2 className="text-sm font-semibold text-zinc-100">Fotos e trechos</h2>
 					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
-						Onde ficam as imagens salvas das câmeras.
+						Onde ficam as imagens e os trechos de vídeo que você salva.
 					</p>
 				</div>
 				<div className="flex items-center justify-between gap-4">
 					<div className="min-w-0">
-						<div className="text-sm font-medium text-zinc-100">Pasta das fotos</div>
+						<div className="text-sm font-medium text-zinc-100">Pasta das fotos e dos trechos</div>
 						<p className="mt-0.5 break-all text-xs text-zinc-500">
 							{p.photoFolder ?? "O app pergunta onde salvar cada foto."}
 						</p>

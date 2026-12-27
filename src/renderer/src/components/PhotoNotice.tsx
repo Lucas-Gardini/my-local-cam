@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { watchClips } from "../lib/clips";
 import { onPhotos, type PhotoResult } from "../lib/photos";
 
 const VISIBLE = 6000;
 
-function describe({ saved, failed, message }: PhotoResult) {
+function describe({ saved, failed, message, text }: PhotoResult) {
+	if (text) return text;
 	if (!saved && !failed) return "Nenhuma câmera com imagem agora.";
 	const done = `${saved} ${saved === 1 ? "foto salva" : "fotos salvas"}.`;
 	if (!failed) return done;
@@ -14,6 +16,7 @@ function describe({ saved, failed, message }: PhotoResult) {
 export function PhotoNotice() {
 	const [result, setResult] = useState<PhotoResult | null>(null);
 	useEffect(() => onPhotos((next) => setResult({ ...next })), []);
+	useEffect(() => watchClips(), []);
 	useEffect(() => {
 		if (!result) return;
 		const timer = window.setTimeout(() => setResult(null), VISIBLE);

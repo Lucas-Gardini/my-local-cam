@@ -16,6 +16,7 @@ const groups: { title: string; keys: [string, string][] }[] = [
 		keys: [
 			["M", "Liga ou desliga o som"],
 			["S", "Salva uma imagem PNG"],
+			["G", "Grava um trecho, ou termina, com a câmera ampliada"],
 			["+ − 0", "Aproxima, afasta ou volta ao normal"],
 		],
 	},

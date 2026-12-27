@@ -3,14 +3,17 @@ import { type Orientation, pictureMatrix } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
 import {
 	Camera,
+	CircleDot,
 	Copy,
 	FlipHorizontal2,
+	History,
 	Maximize,
 	Minimize,
 	Pencil,
 	RefreshCw,
 	RotateCw,
 	Radar,
+	Square,
 	VideoOff,
 	Volume2,
 	VolumeX,
@@ -18,6 +21,8 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { photoName } from "@shared/photoName";
 import { copyFrame } from "../lib/capture";
+import { CLIP_LIMIT_SECONDS } from "@shared/clips";
+import { useClip } from "../lib/clips";
 import { announcePhotos, registerPhoto, savePicture } from "../lib/photos";
 import { type PlayerState, toggleAudio } from "../lib/player";
 import { forgetRefusal } from "../lib/passwordGuard";
@@ -47,6 +52,8 @@ interface CameraCardProps {
 	/** Present only where there is room for the buttons. */
 	onOrientationChange?: (cameraId: string, orientation: Orientation) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
+	/** Present where the recordings of the DVR can be opened. */
+	onRecordings?: () => void;
 	/** Absent where cameras can't be edited. */
 	onEdit?: (cameraId: string) => void;
 	/** Looks for a camera that may have changed its IP. */
@@ -60,6 +67,8 @@ const action =
 	"flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors";
 const mainAction = `${action} bg-white text-zinc-950 hover:bg-zinc-200`;
 const otherAction = `${action} border border-zinc-600 bg-zinc-950/70 text-zinc-100 hover:border-zinc-400`;
+
+const formatClip = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 const fade = "transition-opacity duration-200 motion-reduce:transition-none";
 
@@ -77,6 +86,7 @@ export function CameraCard({
 	onFitModeChange,
 	onOrientationChange,
 	onStatusChange,
+	onRecordings,
 	onEdit,
 	onFind,
 }: CameraCardProps) {
@@ -202,6 +212,9 @@ export function CameraCard({
 		setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 	}
 
+	const clip = useClip(camera.id, quality, fullscreen);
+	const canRecord = fullscreen && !clip.busy && (!!live || clip.seconds !== null);
+
 	const { rotation, mirrored } = camera.orientation;
 	function turn(orientation: Orientation) {
 		setFitBusy(true);
@@ -242,7 +255,13 @@ export function CameraCard({
 					event.preventDefault();
 					return;
 				}
-				if (event.repeat || !live) return;
+				if (event.repeat) return;
+				if (event.key.toLowerCase() === "g" && canRecord) {
+					event.preventDefault();
+					void clip.toggle();
+					return;
+				}
+				if (!live) return;
 				if (event.key.toLowerCase() === "m" && audio) toggleAudio(video);
 				else if (event.key.toLowerCase() === "s") void capture();
 				else return;
@@ -362,6 +381,20 @@ export function CameraCard({
 				)}
 			</div>
 
+			{/* Never hidden: the user must always see that it is recording */}
+			{clip.seconds !== null && (
+				<button
+					type="button"
+					title="Terminar o trecho (G)"
+					disabled={clip.busy}
+					onClick={() => void clip.toggle()}
+					className="absolute left-3.5 top-3 z-30 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 font-mono text-xs tabular-nums text-white transition-colors hover:bg-black"
+				>
+					<span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />
+					Gravando {formatClip(clip.seconds)} / {formatClip(CLIP_LIMIT_SECONDS)}
+				</button>
+			)}
+
 			{/* Anything other than live stays visible */}
 			<div
 				className={`pointer-events-none absolute right-3.5 top-3 z-20 flex ${fade} ${
@@ -443,6 +476,17 @@ export function CameraCard({
 							Padrão
 						</button>
 					)}
+					{onRecordings && camera.recordings && (
+						<button
+							type="button"
+							title="Ver o que o DVR gravou"
+							onClick={onRecordings}
+							className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:bg-black/75"
+						>
+							<History size={14} />
+							Gravações
+						</button>
+					)}
 					{camera.onvif && state.status === "online" && !covered && (
 						<CameraPtz key={quality} id={camera.id} orientation={camera.orientation} onOpenChange={reveal.hold} />
 					)}
@@ -494,6 +538,17 @@ export function CameraCard({
 						>
 							{camera.fitMode === "cover" ? <Minimize size={14} /> : <Maximize size={14} />}
 						</button>
+						{fullscreen && (
+							<button
+								type="button"
+								className={iconButton}
+								title={clip.seconds === null ? "Gravar trecho (G)" : "Terminar o trecho (G)"}
+								disabled={!canRecord}
+								onClick={() => void clip.toggle()}
+							>
+								{clip.seconds === null ? <CircleDot size={14} /> : <Square size={14} />}
+							</button>
+						)}
 						{onOrientationChange && (
 							<>
 								<button

@@ -14,9 +14,11 @@ import type {
 } from "./camera.types";
 import type { FloatingPreferences, FloatingState } from "./floating.types";
 import type { Orientation } from "./orientation";
+import type { ClipState } from "./clips";
+import type { PlaybackState, RecordingDay } from "./recordings";
 import type { RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
-import type { AppPreferences, MonitorInfo, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
+import type { AppPreferences, CameraQuality, MonitorInfo, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
 
 export type BridgeState = "stopped" | "starting" | "ready" | "error";
 
@@ -148,6 +150,27 @@ export interface MyLocalCamApi {
 		openFolder(): Promise<void>;
 	};
 
+	/** Records what is on screen to the folder of the photos, only when asked and for a few minutes. One at a time. */
+	clips: {
+		state(): Promise<ClipState>;
+		start(
+			cameraId: string,
+			quality: CameraQuality,
+		): Promise<{ state: "recording" | "no-folder" } | { state: "failed"; message: string }>;
+		stop(): Promise<void>;
+	};
+
+	/** What the DVR itself recorded. One playback at a time. */
+	recordings: {
+		/** `day` as `2026-12-27`. */
+		list(cameraId: string, day: string): Promise<RecordingDay>;
+		/** Plays the day last listed. Returns the name of the stream, which stays the same while seeking. */
+		play(at: number): Promise<string>;
+		pause(): Promise<void>;
+		state(): Promise<PlaybackState | null>;
+		close(): Promise<void>;
+	};
+
 	updates: {
 		state(): Promise<UpdateState>;
 		/** Rejects when GitHub does not answer. */
@@ -248,6 +271,16 @@ export const IPC_CHANNELS = {
 	photosChooseFolder: "photos:chooseFolder",
 	photosForgetFolder: "photos:forgetFolder",
 	photosOpenFolder: "photos:openFolder",
+
+	clipsState: "clips:state",
+	clipsStart: "clips:start",
+	clipsStop: "clips:stop",
+
+	recordingsList: "recordings:list",
+	recordingsPlay: "recordings:play",
+	recordingsPause: "recordings:pause",
+	recordingsState: "recordings:state",
+	recordingsClose: "recordings:close",
 
 	updatesState: "updates:state",
 	updatesCheck: "updates:check",

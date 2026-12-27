@@ -33,7 +33,7 @@ export function registerPhotos(): void {
 		const window = BrowserWindow.fromWebContents(event.sender);
 		if (!window) return false;
 		const { filePaths } = await dialog.showOpenDialog(window, {
-			title: "Pasta das fotos",
+			title: "Pasta das fotos e dos trechos",
 			defaultPath: applicationStore.getSettings().photoFolder,
 			properties: ["openDirectory", "createDirectory"],
 		});

@@ -5,6 +5,7 @@ import type { CameraQuality } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
 import { LayoutGrid } from "../components/LayoutGrid";
+import { RecordingsView } from "../components/RecordingsView";
 import { sortTilesByReadingOrder } from "../lib/layoutPresets";
 import { keyboardBusy, viewerAction } from "../lib/viewerKeys";
 import { chooseQuality, type PlayerState } from "../lib/player";
@@ -53,9 +54,15 @@ export function ViewerPage({
 	/** Only while expanded: the choice for the grid stays as it was. */
 	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
+	/** Watching what the DVR recorded, over the expanded camera. */
+	const [recordings, setRecordings] = useState(false);
 
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
+			if (recordings) {
+				if (event.key === "Escape") setRecordings(false);
+				return;
+			}
 			if (event.key === "Escape") setExpandedId(null);
 			const registered = new Set(cameras.filter((camera) => camera.enabled).map((camera) => camera.id));
 			const action = viewerAction(event, {
@@ -76,7 +83,10 @@ export function ViewerPage({
 		}
 		window.addEventListener("keydown", handleKeydown);
 		return () => window.removeEventListener("keydown", handleKeydown);
-	}, [cameras, layout.tiles, layoutIds, expandedId, onSelectLayout]);
+	}, [cameras, layout.tiles, layoutIds, expandedId, onSelectLayout, recordings]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: they belong to the camera that was open
+	useEffect(() => setRecordings(false), [expandedId]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another layout goes back to its grid
 	useEffect(() => setExpandedId(null), [layout.id]);
@@ -132,8 +142,13 @@ export function ViewerPage({
 						onStatusChange={onStatusChange}
 						onEdit={onEdit}
 						onFind={onFind}
+						onRecordings={() => setRecordings(true)}
+						covered={recordings}
 						fullscreen
 					/>
+					{recordings && (
+						<RecordingsView camera={expandedCamera} baseUrl={baseUrl} onClose={() => setRecordings(false)} />
+					)}
 				</div>
 			)}
 		</div>

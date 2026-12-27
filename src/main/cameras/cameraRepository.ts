@@ -100,6 +100,7 @@ export function toViewModel(camera: Camera): CameraViewModel {
 		fitMode: camera.fitMode,
 		orientation: camera.orientation ?? UPRIGHT,
 		findable: !!camera.deviceId,
+		recordings: camera.sourceType === "dvrip",
 		lowStreamName: streamName(camera, "low"),
 		highStreamName: streamName(camera, "high"),
 	};
@@ -239,6 +240,14 @@ export function getEditableFields(id: string): CameraEditableFields {
 		highQualityUrl: generated ? "" : withoutCredentials(camera.highQualitySource),
 		enabled: camera.enabled,
 	};
+}
+
+/** Where to ask for the recordings of an XMEye camera. Never leaves the main process. */
+export function recordingSource(id: string) {
+	const camera = findCamera(id);
+	if (camera.sourceType !== "dvrip") throw new CameraError("Esta câmera não oferece gravações pelo app.");
+	const { host, port, channel } = parseXmAddress(camera.xaddrs);
+	return { channel, target: { host, port, username: camera.username, password: camera.password } };
 }
 
 function checkEpoch(start: number) {
