@@ -231,6 +231,7 @@ npm run dev
 
 - **Pull requests:** lint, tipos, testes e build rodam em paralelo no Windows (`ci.yml`).
 - **Push na `master`:** as mesmas verificações rodam de novo. Se a `version` do `package.json` ainda não tiver uma tag, o instalador é gerado e publicado em uma nova release (`release.yml`). Sem mudança de versão, nada é publicado.
+- **Dependências:** toda segunda-feira o Dependabot abre PRs agrupados com as versões novas do npm e do GitHub Actions (`dependabot.yml`). As ações ficam fixadas por commit.
 
 ## Validação local
 
