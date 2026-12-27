@@ -13,11 +13,13 @@ import type { FloatingCamera } from "./floating/floatingCamera";
 import { shouldLockIdle } from "./idleLock";
 import { registerRemoteAccess, type RemoteAccess } from "./remote";
 import { registerIpcHandlers } from "./ipc";
+import { restartBridge } from "./ipc/bridgeHandlers";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 import { prepareVault } from "./storage/vault";
 import { syncAutostart } from "./settings/settingsService";
+import { createResume } from "./resume";
 import { x11Relaunch } from "./x11Relaunch";
 
 let mainWindow: BrowserWindow | null = null;
@@ -41,7 +43,7 @@ async function bootstrap(): Promise<void> {
 
 	if (!applicationStore.getSettings().unlockPasswordHash) unlock();
 	registerIpcHandlers();
-	setInterval(() => {
+	const lockIfIdle = () => {
 		if (quitting || isLocked()) return;
 		const { idleMinutes, unlockPasswordHash } = applicationStore.getSettings();
 		if (
@@ -59,7 +61,17 @@ async function bootstrap(): Promise<void> {
 			invalidateCameraSources();
 			void go2rtcService.stop();
 		}
-	}, 2000).unref();
+	};
+	setInterval(lockIfIdle, 2000).unref();
+	powerMonitor.on(
+		"resume",
+		createResume({
+			lockIfIdle,
+			isLocked: () => quitting || isLocked(),
+			restartBridge,
+			reconnect: () => notify("resume"),
+		}),
+	);
 	// The file renderer has an opaque origin. Restrict the exception to our own media sockets.
 	session.defaultSession.webRequest.onBeforeSendHeaders(
 		{ urls: ["ws://127.0.0.1:1984/*"] },

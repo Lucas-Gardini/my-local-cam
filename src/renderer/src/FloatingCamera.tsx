@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CameraPlayer } from "./components/CameraPlayer";
 import { CameraStatus, StatusDot } from "./components/CameraStatus";
 import { OutageTime } from "./components/OutageTime";
-import { type PlayerState, toggleAudio } from "./lib/player";
+import { type PlayerState, reconnectAll, toggleAudio } from "./lib/player";
 import { describeFailure } from "./lib/streamFailure";
 import { useFloating } from "./stores/floatingStore";
 
@@ -27,6 +27,7 @@ export default function FloatingCamera() {
 		() =>
 			window.myLocalCam.session.onChange((kind) => {
 				if (kind === "closing") setClosing(true);
+				if (kind === "resume") reconnectAll();
 			}),
 		[],
 	);

@@ -11,7 +11,7 @@ import { useUndo } from "./components/UndoNotice";
 import { applyLayoutPreset, detectLayoutPreset, type LayoutPreset } from "./lib/layoutPresets";
 import type { SessionState } from "@shared/ipc.types";
 import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
-import { adaptiveNow, type PlayerState } from "./lib/player";
+import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
 import { escapeAction } from "./lib/unsaved";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
@@ -105,6 +105,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	useEffect(
 		() =>
 			window.myLocalCam.session.onChange((kind) => {
+				if (kind === "resume") reconnectAll();
 				if (kind === "preferences" || kind === "restore") void silentRefresh();
 				if (kind === "data" || kind === "restore") {
 					void fetchCameras();

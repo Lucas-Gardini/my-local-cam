@@ -1,8 +1,9 @@
 import { trust } from "./ipc/guard";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BrowserWindow, screen } from "electron";
+import { BrowserWindow, dialog, screen } from "electron";
 import type { WindowBounds } from "./storage/applicationStore";
+import { createRecovery } from "./recovery";
 import { placeMain } from "./windowPlacement";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -16,7 +17,45 @@ export const webPreferences = {
 	devTools: Boolean(process.env.ELECTRON_RENDERER_URL),
 };
 
-export function loadRenderer(window: BrowserWindow, hash = ""): void {
+function askToReload(retry: () => void, window: BrowserWindow) {
+	void dialog
+		.showMessageBox({
+			type: "error",
+			title: "MyLocalCam",
+			message: "A janela parou de funcionar várias vezes seguidas.",
+			detail: "Suas câmeras e layouts continuam salvos.",
+			buttons: ["Tentar de novo", "Fechar"],
+			defaultId: 0,
+			cancelId: 1,
+			noLink: true,
+		})
+		.then(({ response }) => {
+			if (window.isDestroyed()) return;
+			if (response === 0) retry();
+			else window.destroy();
+		});
+}
+
+/** The lock lives in the main process, so a page that comes back is still locked. */
+function recoverPage(window: BrowserWindow, giveUp?: () => void) {
+	const page = window.webContents;
+	const recovery = createRecovery({
+		reload: () => page.reload(),
+		giveUp: () => (giveUp ? giveUp() : askToReload(recovery.retry, window)),
+		// In development, a breakpoint also looks like a hang.
+		kill: () => process.env.ELECTRON_RENDERER_URL || page.forcefullyCrashRenderer(),
+	});
+	page.on("render-process-gone", (_event, { reason, exitCode }) => {
+		console.error(`[interface] a página parou: ${reason} (${exitCode})`);
+		recovery.gone(reason);
+	});
+	window.on("unresponsive", recovery.unresponsive);
+	window.on("responsive", recovery.responsive);
+	window.once("closed", recovery.dispose);
+}
+
+export function loadRenderer(window: BrowserWindow, hash = "", giveUp?: () => void): void {
+	recoverPage(window, giveUp);
 	trust(window.webContents);
 	window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 	window.webContents.on("will-navigate", (event) => event.preventDefault());

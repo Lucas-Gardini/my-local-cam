@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	chooseQuality,
 	getPlayerDiagnostics,
+	reconnectAll,
 	releaseAudio,
 	retryOffline,
 	type StreamEvents,
@@ -110,6 +111,40 @@ it("recupera a câmera que nunca exibiu quadros em 15 s", () => {
 	vi.advanceTimersByTime(15000);
 	expect(p.sessions).toHaveLength(2);
 	p.dispose();
+});
+
+it("ao voltar da suspensão reconecta na hora e insiste enquanto a rede sobe", () => {
+	const p = setup();
+	p.sessions[0].frame("1×1");
+	reconnectAll();
+	expect(p.sessions).toHaveLength(2);
+	expect(p.active()).toBe(1);
+	for (let i = 1; i <= 5; i++) {
+		p.sessions[i].lost("unavailable");
+		expect(getPlayerDiagnostics()[0].status).toBe("reconnecting");
+		vi.advanceTimersByTime(3000);
+		expect(p.sessions).toHaveLength(i + 2);
+	}
+	vi.advanceTimersByTime(14_000);
+	p.sessions[6].frame("1×1");
+	vi.advanceTimersByTime(5000);
+	// The network had its time: back to the normal pace.
+	p.sessions[6].lost("unavailable");
+	vi.advanceTimersByTime(14_000);
+	expect(p.sessions).toHaveLength(7);
+	p.dispose();
+});
+
+it("ao voltar da suspensão não abre vídeo escondido, só quando ele aparece", () => {
+	const p = setup();
+	p.visible(false);
+	reconnectAll();
+	expect(p.sessions).toHaveLength(1);
+	expect(p.active()).toBe(0);
+	p.visible(true);
+	expect(p.sessions).toHaveLength(2);
+	p.dispose();
+	expect(vi.getTimerCount()).toBe(0);
 });
 
 it("respeita preferência manual e restaura qualidade da grade", () => {

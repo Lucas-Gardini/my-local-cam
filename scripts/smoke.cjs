@@ -237,6 +237,17 @@ app.on("browser-window-created", (_, win) => {
 			await wait(2300);
 			assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
 			assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
+			// A page that falls comes back by itself, and still locked.
+			const back = new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+			win.webContents.forcefullyCrashRenderer();
+			await back;
+			await wait(500);
+			assert.equal(await run("myLocalCam.session.state().then(s=>s.locked)"), true);
+			assert.equal(await run("Boolean(document.querySelector('input[type=password]'))"), true);
+			assert.equal(await run("myLocalCam.cameras.list().then(()=>false,()=>true)"), true);
+			powerMonitor.emit("resume");
+			await wait(500);
+			assert.equal(await run("myLocalCam.bridge.getStatus().then(()=>false,()=>true)"), true, "Voltar da suspensão não desbloqueia");
 			powerMonitor.getSystemIdleTime = () => 0;
 			assert.equal(await run('myLocalCam.settings.verifyUnlockPassword("test-only")'), true);
 			for (let i = 0; i < 30; i++) {

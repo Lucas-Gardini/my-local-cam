@@ -25,19 +25,26 @@ export type StreamEvents = {
 	lost(reason?: FailureReason): void;
 };
 const RETRY = 15_000;
-const players = new Map<PlayerState, () => void>();
+/** After the computer wakes up, the network takes a few seconds to come back. */
+const WAKING = 30_000;
+const WAKING_RETRY = 3000;
+const players = new Map<PlayerState, { retry(): void; wake(): void }>();
 export function getPlayerDiagnostics() {
 	return Array.from(players.keys(), (state) => ({ ...state }));
 }
 export function retryOffline() {
 	let count = 0;
-	for (const [state, retry] of players) {
+	for (const [state, { retry }] of players) {
 		if (state.status === "offline") {
 			retry();
 			count++;
 		}
 	}
 	return count;
+}
+/** Back from sleep: every connection is dead, even the ones that still look alive. */
+export function reconnectAll() {
+	for (const { wake } of players.values()) wake();
 }
 export function startPlayer(
 	open: (events: StreamEvents) => () => void,
@@ -60,6 +67,7 @@ export function startPlayer(
 	let suspend: ReturnType<typeof setTimeout> | undefined;
 	let close: (() => void) | undefined;
 	let lastFrame = 0;
+	let wakingUntil = 0;
 
 	function publish(
 		status: PlayerState["status"],
@@ -94,13 +102,14 @@ export function startPlayer(
 					? "Vídeo parado"
 					: "Sem conexão ou sem quadros";
 		const format = reason === "unsupported-codec";
+		const waking = performance.now() < wakingUntil;
 		publish(
-			state.attempts >= 3 || format ? "offline" : frozen ? "stalled" : "reconnecting",
+			(state.attempts >= 3 && !waking) || format ? "offline" : frozen ? "stalled" : "reconnecting",
 		);
 		if (visible) {
 			if (expired) connect();
 			// Only a change in the camera's settings solves it.
-			else deadline = setTimeout(connect, format ? RETRY * 4 : RETRY);
+			else deadline = setTimeout(connect, format ? RETRY * 4 : waking ? WAKING_RETRY : RETRY);
 		}
 	}
 	/** Refused password: no connection until the guard allows it. Another window may allow it sooner. */
@@ -157,9 +166,16 @@ export function startPlayer(
 		state.attempts = 0;
 		connect();
 	}
-	players.set(state, () => {
-		guard?.clear();
-		retry();
+	players.set(state, {
+		retry() {
+			guard?.clear();
+			retry();
+		},
+		wake() {
+			wakingUntil = performance.now() + WAKING;
+			if (visible) retry();
+			else stop(); // opens again when it comes into view
+		},
 	});
 	connect();
 	return {

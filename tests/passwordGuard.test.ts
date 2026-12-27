@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createPasswordGuard, forgetRefusal } from "../src/renderer/src/lib/passwordGuard";
-import { getPlayerDiagnostics, retryOffline, type StreamEvents, startPlayer } from "../src/renderer/src/lib/player";
+import { getPlayerDiagnostics, reconnectAll, retryOffline, type StreamEvents, startPlayer } from "../src/renderer/src/lib/player";
 
 const MINUTE = 60_000;
 beforeEach(() => {
@@ -151,5 +151,16 @@ it("apaga a marca da senha antiga quando a nova funciona", async () => {
 	const player = edited.open();
 	await pass(0);
 	expect(cam.store.getItem("refused:cam")).toBeNull();
+	player.dispose();
+});
+
+it("voltar da suspensão não testa de novo a senha recusada", async () => {
+	const cam = camera();
+	const player = cam.open();
+	await pass(0);
+	reconnectAll();
+	await pass(MINUTE);
+	expect(cam.attempts).toHaveLength(1);
+	expect(getPlayerDiagnostics()[0]).toMatchObject({ status: "offline", reason: "authentication" });
 	player.dispose();
 });

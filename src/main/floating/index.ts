@@ -61,7 +61,7 @@ function openWindow(saved: FloatingBounds | undefined, closed: () => void): Floa
 		}, CLOSE_DELAY);
 	};
 	win.once("closed", close);
-	loadRenderer(win, "flutuante");
+	loadRenderer(win, "flutuante", close);
 	return {
 		adjust(on) {
 			adjusting = on;

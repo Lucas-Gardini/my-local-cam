@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.24.0 — 2026-12-27
+
+- Se a janela parar de funcionar ou travar, ela volta sozinha. Depois de cinco quedas em 10 minutos, o app pergunta se deve tentar de novo.
+- Ao voltar da suspensão, as câmeras reconectam na hora, sem esperar 15 segundos. Enquanto a rede não volta, o app tenta a cada 3 segundos, por 30 segundos.
+- Nos dois casos, o app bloqueado por senha continua bloqueado.
+
 ## 0.23.0 — 2026-12-27
 
 - Uma câmera sem imagem agora diz o motivo: **Senha recusada**, com atalho para editar a câmera; **Formato não aceito**, com a opção de usar SD ou a explicação de como mudar para H.264; ou **Câmera não responde**, com o tempo fora do ar.
