@@ -124,6 +124,19 @@ export interface MyLocalCamApi {
 		revoke(deviceId: string): Promise<void>;
 	};
 
+	photos: {
+		/** Goes to the chosen folder, with the name of the camera and the time. */
+		save(
+			cameraId: string,
+			png: Uint8Array,
+		): Promise<{ state: "saved" | "no-folder" } | { state: "failed"; message: string }>;
+		/** False if the user gave up. */
+		chooseFolder(): Promise<boolean>;
+		/** Goes back to asking where to save each photo. */
+		forgetFolder(): Promise<void>;
+		openFolder(): Promise<void>;
+	};
+
 	updates: {
 		state(): Promise<UpdateState>;
 		/** Rejects when GitHub does not answer. */
@@ -207,6 +220,11 @@ export const IPC_CHANNELS = {
 	remoteUpdate: "remote:update",
 	remotePair: "remote:pair",
 	remoteRevoke: "remote:revoke",
+
+	photosSave: "photos:save",
+	photosChooseFolder: "photos:chooseFolder",
+	photosForgetFolder: "photos:forgetFolder",
+	photosOpenFolder: "photos:openFolder",
 
 	updatesState: "updates:state",
 	updatesCheck: "updates:check",

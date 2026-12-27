@@ -17,6 +17,8 @@ import type { SessionState } from "@shared/ipc.types";
 import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
 import type { CameraLayoutTile } from "@shared/layout.types";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
+import { announcePhotos, photographAllToFolder } from "./lib/photos";
+import { PhotoNotice } from "./components/PhotoNotice";
 import { keyboardBusy } from "./lib/viewerKeys";
 import { escapeAction } from "./lib/unsaved";
 import { CamerasPage } from "./pages/CamerasPage";
@@ -255,6 +257,14 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 						void navigate(page === "editor" ? "viewer" : "editor")
 					}
 					onToggleFullscreen={toggleFullscreen}
+					onPhotographAll={
+						page === "viewer"
+							? () =>
+									void photographAllToFolder().catch(() =>
+										announcePhotos({ saved: 0, failed: 1 }),
+									)
+							: undefined
+					}
 					onLock={canLock ? lockNow : undefined}
 				/>
 
@@ -337,6 +347,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			{shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
 			{discard.element}
 			{undo.element}
+			<PhotoNotice />
 		</div>
 	);
 }

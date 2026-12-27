@@ -21,6 +21,7 @@ import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 import { prepareVault } from "./storage/vault";
 import { syncAutostart } from "./settings/settingsService";
+import { registerPhotos } from "./photos";
 import { registerUpdates } from "./updates";
 import { createResume } from "./resume";
 import { x11Relaunch } from "./x11Relaunch";
@@ -138,6 +139,7 @@ async function bootstrap(): Promise<void> {
 	registerWindowHandlers(mainWindow);
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
+	registerPhotos();
 	registerUpdates();
 
 	gpuMonitor.start(

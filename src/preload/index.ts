@@ -65,6 +65,13 @@ const api: MyLocalCamApi = {
 		revoke: (deviceId) => ipcRenderer.invoke(IPC_CHANNELS.remoteRevoke, deviceId),
 	},
 
+	photos: {
+		save: (cameraId, png) => ipcRenderer.invoke(IPC_CHANNELS.photosSave, cameraId, png),
+		chooseFolder: () => ipcRenderer.invoke(IPC_CHANNELS.photosChooseFolder),
+		forgetFolder: () => ipcRenderer.invoke(IPC_CHANNELS.photosForgetFolder),
+		openFolder: () => ipcRenderer.invoke(IPC_CHANNELS.photosOpenFolder),
+	},
+
 	updates: {
 		state: () => ipcRenderer.invoke(IPC_CHANNELS.updatesState),
 		check: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),

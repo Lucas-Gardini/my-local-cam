@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+	Camera,
 	Check,
 	Columns3,
 	Copy,
@@ -31,6 +32,8 @@ interface TopBarProps {
 	onSelectPreset?: (preset: LayoutPreset) => void;
 	onToggleEditing: () => void;
 	onToggleFullscreen: () => void;
+	/** Present while cameras are on screen. */
+	onPhotographAll?: () => void;
 	/** Absent without an unlock password. */
 	onLock?: () => void;
 }
@@ -113,6 +116,7 @@ export function TopBar({
 	onSelectPreset,
 	onToggleEditing,
 	onToggleFullscreen,
+	onPhotographAll,
 	onLock,
 }: TopBarProps) {
 	const isCanvas = activePage === "viewer" || activePage === "editor";
@@ -181,6 +185,16 @@ export function TopBar({
 					</span>
 				)}
 				<LiveClock />
+				{onPhotographAll && (
+					<button
+						type="button"
+						onClick={onPhotographAll}
+						title="Fotografar todas"
+						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+					>
+						<Camera className="h-3.5 w-3.5" />
+					</button>
+				)}
 				{tools}
 				<button
 					type="button"

@@ -169,6 +169,41 @@ export function DataSettings({
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
+					<h2 className="text-sm font-semibold text-zinc-100">Fotos</h2>
+					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+						Onde ficam as imagens salvas das câmeras.
+					</p>
+				</div>
+				<div className="flex items-center justify-between gap-4">
+					<div className="min-w-0">
+						<div className="text-sm font-medium text-zinc-100">Pasta das fotos</div>
+						<p className="mt-0.5 break-all text-xs text-zinc-500">
+							{p.photoFolder ?? "O app pergunta onde salvar cada foto."}
+						</p>
+					</div>
+					<div className="flex shrink-0 gap-2">
+						{p.photoFolder && (
+							<button
+								type="button"
+								className="settings-secondary"
+								onClick={() => void window.myLocalCam.photos.forgetFolder()}
+							>
+								Perguntar sempre
+							</button>
+						)}
+						<button
+							type="button"
+							className="settings-secondary"
+							onClick={() => void window.myLocalCam.photos.chooseFolder().catch(() => {})}
+						>
+							{p.photoFolder ? "Trocar pasta" : "Escolher pasta"}
+						</button>
+					</div>
+				</div>
+			</section>
+
+			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
+				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Backup e restauração</h2>
 					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
 						Use uma senha de pelo menos 10 caracteres para proteger o arquivo. Sem senha, as

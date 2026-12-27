@@ -17,6 +17,7 @@ function toPreferences(): AppPreferences {
 		theme: settings.theme ?? "dark",
 		adaptive: settings.adaptive ?? false,
 		smallTilesInSd: settings.smallTilesInSd ?? true,
+		photoFolder: settings.photoFolder ?? null,
 		idleMinutes: settings.idleMinutes ?? 0,
 		lockWithSystem: settings.lockWithSystem ?? false,
 		systemLockReadable,

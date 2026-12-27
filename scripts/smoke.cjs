@@ -15,7 +15,7 @@ if (!process.versions.electron) {
 }
 const part = process.argv.at(-1);
 const [API_PORT, RTC_PORT] = PARTS[part];
-const { app, powerMonitor } = require("electron");
+const { app, dialog, powerMonitor } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -344,6 +344,24 @@ async function checkScreens(run) {
 	assert.deepEqual(exportStyle, passwordStyle);
 	await checkDvr(run);
 }
+/** The first time asks for the folder. Then every photo goes straight to it. */
+async function checkPhotos(run) {
+	const folder = path.join(base, "fotos");
+	fs.mkdirSync(folder);
+	dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+	await click(run, "Fotografar todas");
+	await until(run, 'document.body.innerText.includes("1 foto salva")', "A foto não foi salva");
+	dialog.showOpenDialog = () => assert.fail("Perguntou a pasta de novo");
+	await click(run, "Salvar quadro PNG (S)");
+	for (let i = 0; i < 25 && fs.readdirSync(folder).length < 2; i++) await wait(200);
+	const files = fs.readdirSync(folder);
+	assert.equal(files.length, 2, "O botão da câmera não usou a pasta");
+	for (const file of files) {
+		assert.match(file, /^.+ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(2\))?\.png$/);
+		assert.equal(fs.readFileSync(path.join(folder, file)).readUInt32BE(16), 320, "A foto não tem o tamanho do vídeo");
+	}
+	await run("myLocalCam.photos.forgetFolder()");
+}
 /** Paused in Cameras, brought back from the grid. */
 async function checkPause(run) {
 	await click(run, "Câmeras");
@@ -364,6 +382,7 @@ async function checkLock(run, win) {
 	await registerCamera(run, camera.url);
 	await seeVideo(run);
 	await checkPause(run);
+	await checkPhotos(run);
 	await run("document.querySelector('[title=Configurações]').click()");
 	await wait(250);
 	await run(`{

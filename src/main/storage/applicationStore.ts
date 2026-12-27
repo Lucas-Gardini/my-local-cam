@@ -31,6 +31,7 @@ export interface StoredSettings extends VisualPreferences {
 	/** Absent until the user answers the question. */
 	updateCheck?: boolean;
 	dismissedUpdate?: string;
+	photoFolder?: string;
 	failedUnlocks?: FailedAttempts;
 	autostart: boolean;
 	defaultQuality: "high" | "low";

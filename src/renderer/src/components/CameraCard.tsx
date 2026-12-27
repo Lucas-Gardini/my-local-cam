@@ -12,7 +12,9 @@ import {
 	VolumeX,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { photoName } from "@shared/photoName";
 import { copyFrame } from "../lib/capture";
+import { announcePhotos, registerPhoto, savePicture } from "../lib/photos";
 import { type PlayerState, toggleAudio } from "../lib/player";
 import { forgetRefusal } from "../lib/passwordGuard";
 import { createReveal } from "../lib/reveal";
@@ -129,56 +131,63 @@ export function CameraCard({
 		return () => window.clearTimeout(copyTimer.current);
 	}, [video]);
 
-	function capture(destination: "file" | "clipboard" = "file") {
+	async function takePicture(): Promise<Blob> {
+		if (!live) throw new Error("Falha ao capturar imagem.");
+		const canvas = document.createElement("canvas");
+		const part = visibleRect(zoom.view, zoom.frame());
+		canvas.width = part.width;
+		canvas.height = part.height;
+		const context = canvas.getContext("2d");
+		if (context && canvas.width && canvas.height) {
+			context.drawImage(video, part.x, part.y, part.width, part.height, 0, 0, part.width, part.height);
+			const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+			if (blob) return blob;
+		}
+		throw new Error("Falha ao capturar imagem.");
+	}
+	const take = useRef(takePicture);
+	take.current = takePicture;
+	const pictured = !!live;
+	useEffect(() => (pictured ? registerPhoto(camera.id, () => take.current()) : undefined), [pictured, camera.id]);
+
+	async function capture(destination: "file" | "clipboard" = "file") {
 		if (!live) return;
 		setError("");
 		setCopied(false);
+		let blob: Blob;
 		try {
-			const canvas = document.createElement("canvas");
-			const part = visibleRect(zoom.view, zoom.frame());
-			canvas.width = part.width;
-			canvas.height = part.height;
-			const context = canvas.getContext("2d");
-			if (!context || !canvas.width || !canvas.height) throw new Error();
-			context.drawImage(
-				video,
-				part.x,
-				part.y,
-				part.width,
-				part.height,
-				0,
-				0,
-				part.width,
-				part.height,
-			);
-			canvas.toBlob(async (blob) => {
-				if (!video.isConnected) return;
-				if (!blob) {
-					setError("Falha ao capturar imagem.");
-					return;
-				}
-				if (destination === "clipboard") {
-					try {
-						await copyFrame(blob);
-						if (!video.isConnected) return;
-						setCopied(true);
-						window.clearTimeout(copyTimer.current);
-						copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
-					} catch {
-						if (video.isConnected)
-							setError("Não foi possível copiar a imagem. Tente salvar o PNG.");
-					}
-					return;
-				}
-				const link = document.createElement("a");
-				link.download = `MyLocalCam-${Date.now()}.png`;
-				link.href = URL.createObjectURL(blob);
-				link.click();
-				setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-			}, "image/png");
+			blob = await takePicture();
 		} catch {
 			setError("Falha ao capturar imagem.");
+			return;
 		}
+		if (!video.isConnected) return;
+		if (destination === "clipboard") {
+			try {
+				await copyFrame(blob);
+				if (!video.isConnected) return;
+				setCopied(true);
+				window.clearTimeout(copyTimer.current);
+				copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
+			} catch {
+				if (video.isConnected) setError("Não foi possível copiar a imagem. Tente salvar o PNG.");
+			}
+			return;
+		}
+		try {
+			if (await savePicture(camera.id, blob)) {
+				announcePhotos({ saved: 1, failed: 0 });
+				return;
+			}
+		} catch (error) {
+			announcePhotos({ saved: 0, failed: 1, message: (error as Error).message });
+			return;
+		}
+		const link = document.createElement("a");
+		link.download = photoName(camera.name, new Date());
+		link.href = URL.createObjectURL(blob);
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 	}
 
 	const channelLabel =
@@ -214,7 +223,7 @@ export function CameraCard({
 				}
 				if (event.repeat || !live) return;
 				if (event.key.toLowerCase() === "m" && audio) toggleAudio(video);
-				else if (event.key.toLowerCase() === "s") capture();
+				else if (event.key.toLowerCase() === "s") void capture();
 				else return;
 				event.preventDefault();
 			}}
@@ -425,7 +434,7 @@ export function CameraCard({
 							title="Salvar quadro PNG (S)"
 							className={iconButton}
 							disabled={!live}
-							onClick={() => capture()}
+							onClick={() => void capture()}
 						>
 							<Camera size={14} />
 						</button>
@@ -435,7 +444,7 @@ export function CameraCard({
 							aria-label="Copiar imagem para a área de transferência"
 							className={iconButton}
 							disabled={!live}
-							onClick={() => capture("clipboard")}
+							onClick={() => void capture("clipboard")}
 						>
 							<Copy size={14} />
 						</button>

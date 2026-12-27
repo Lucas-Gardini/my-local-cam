@@ -12,6 +12,8 @@ export interface VisualPreferences {
 }
 export interface AppPreferences extends VisualPreferences {
 	smallTilesInSd: boolean;
+	/** Where photos go without asking. */
+	photoFolder: string | null;
 	idleMinutes?: number;
 	/** Locks together with Windows or Linux. */
 	lockWithSystem: boolean;

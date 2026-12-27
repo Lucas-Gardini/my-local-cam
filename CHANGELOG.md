@@ -11,6 +11,8 @@ na versão 0.4.0.
 - **Pausar uma câmera:** em Câmeras, **Pausar** fecha a conexão em todas as telas, na câmera flutuante e nos outros aparelhos, sem apagar o cadastro. No layout ela aparece como **Pausada**, com um botão para ativar.
 - **A qualidade escolhida fica salva:** o botão HD/SD de cada câmera vale para ela naquele layout, mesmo depois de fechar o app. **Padrão** volta a seguir os Ajustes.
 - **A rotação de layouts fica salva**, com o intervalo e os layouts marcados. As janelas dos outros monitores continuam começando sem rotação.
+- **Fotos direto em uma pasta:** escolha a pasta em Ajustes, e o app para de perguntar onde salvar. O arquivo leva o nome da câmera e a hora, como `Garagem 2026-12-24 21-30-05.png`.
+- **Fotografar todas**, no topo de Ao vivo, salva uma imagem de cada câmera que está na tela.
 - **SD em quadros pequenos:** câmeras com menos de 480 pixels de largura na tela passam para SD, onde a diferença não aparece, para aliviar o computador. As maiores e a ampliada continuam em HD. Dá para desligar em Ajustes, e a sua escolha manual sempre vence.
 
 ## 0.27.2 — 2026-12-27
