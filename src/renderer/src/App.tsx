@@ -1,8 +1,9 @@
 import logo from "./assets/logo.png";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDiscardDialog } from "./components/DiscardDialog";
 import { EmptyLayout } from "./components/EmptyLayout";
 import { FloatingNotice } from "./components/FloatingNotice";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { StorageNotice } from "./components/StorageNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
@@ -15,6 +16,7 @@ import { addToLayout, applyLayoutPreset, detectLayoutPreset, type LayoutPreset }
 import type { SessionState } from "@shared/ipc.types";
 import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
+import { keyboardBusy } from "./lib/viewerKeys";
 import { escapeAction } from "./lib/unsaved";
 import { CamerasPage } from "./pages/CamerasPage";
 import { LayoutEditorPage } from "./pages/LayoutEditorPage";
@@ -114,6 +116,10 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const { refresh: fetchCameras } = camerasState;
 	const { refresh: fetchLayouts } = layoutsState;
 	const { silentRefresh } = settingsState;
+	const { layouts, selectLayout } = layoutsState;
+	const layoutIds = useMemo(() => layouts.map((layout) => layout.id), [layouts]);
+	const openLayout = useCallback((id: string) => void selectLayout(id), [selectLayout]);
+	const [shortcutsOpen, setShortcutsOpen] = useState(false);
 	const undo = useUndo(() => Promise.all([fetchCameras(), fetchLayouts()]));
 	useEffect(
 		() =>
@@ -141,6 +147,10 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			if (event.key === "F11") {
 				event.preventDefault();
 				toggleFullscreen();
+			}
+			if (event.key === "?" && !event.repeat && !keyboardBusy()) {
+				event.preventDefault();
+				setShortcutsOpen(true);
 			}
 			if (event.key === "Escape") {
 				const focused = document.activeElement;
@@ -253,6 +263,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							adaptive={adaptive}
 							onExpandedChange={setExpanded}
 							layout={layoutsState.selected}
+							layoutIds={layoutIds}
+							onSelectLayout={openLayout}
 							cameras={camerasState.cameras}
 							baseUrl={baseUrl}
 							defaultQuality={settingsState.preferences?.defaultQuality ?? "high"}
@@ -303,12 +315,15 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							onRemoved={undo.offer}
 						/>
 					)}
-					{page === "settings" && <SettingsPage settingsState={settingsState} />}
+					{page === "settings" && (
+						<SettingsPage settingsState={settingsState} onShowShortcuts={() => setShortcutsOpen(true)} />
+					)}
 				</main>
 			</div>
 			{!auxiliary && settingsState.preferences && !settingsState.preferences.updateCheckAnswered && (
 				<UpdateQuestion onAnswer={(updateCheck) => settingsState.updatePreferences({ updateCheck })} />
 			)}
+			{shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
 			{discard.element}
 			{undo.element}
 		</div>

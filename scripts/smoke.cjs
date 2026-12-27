@@ -159,6 +159,48 @@ async function checkEmptyLayout(run) {
 	await wait(200);
 }
 
+async function checkShortcuts(run) {
+	const press = async (key, options = {}) => {
+		await run(`(document.activeElement ?? document.body).dispatchEvent(
+			new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(options)} }))`);
+		await wait(250);
+	};
+	const expanded = () => run('document.querySelector(".fixed .camera-card")?.getAttribute("aria-label") ?? null');
+	const [first, other] = await run("myLocalCam.layouts.list().then(list => list.map(l => l.id))");
+	assert.ok(other, "checkRemovals deixa dois layouts");
+	const ids = await run(`(async () => {
+		const ids = []
+		for (const name of ["Um", "Dois", "Três"]) ids.push((await myLocalCam.cameras.create({ name, xaddrs: "", username: "", password: "",
+			lowQualityUrl: "rtsp://127.0.0.1:9/" + name.length, highQualityUrl: "" })).id)
+		return ids
+	})()`);
+	await wait(300);
+	await click(run, "Adicionar todas");
+	await wait(200);
+	await press("2");
+	assert.equal(await expanded(), "Dois");
+	await press("ArrowRight");
+	assert.equal(await expanded(), "Três");
+	await press("ArrowRight");
+	assert.equal(await expanded(), "Um", "Depois da última vem a primeira");
+	assert.equal(await run("document.querySelectorAll('.fixed .camera-card').length"), 1, "A câmera anterior continuou aberta");
+	await press("Escape");
+	assert.equal(await expanded(), null);
+	await press("?");
+	assert.match(await run("document.querySelector('dialog[open]').innerText"), /Atalhos do teclado/);
+	await press("1");
+	assert.equal(await expanded(), null, "O número agiu por trás do diálogo");
+	await run("document.querySelector('dialog[open]').close()");
+	await press("1");
+	await press("2", { ctrlKey: true });
+	assert.equal(await run("myLocalCam.layouts.getSelected().then(l => l.id)"), other);
+	assert.equal(await expanded(), null, "Trocar de layout volta para a grade");
+	await press("1", { ctrlKey: true });
+	assert.equal(await run("myLocalCam.layouts.getSelected().then(l => l.id)"), first);
+	await run(`(async () => { for (const id of ${JSON.stringify(ids)}) await myLocalCam.cameras.remove(id); })()`);
+	await wait(300);
+}
+
 async function checkLayoutName(run) {
 	await click(run, "Editar layout");
 	const type = (value) =>
@@ -226,6 +268,7 @@ async function checkScreens(run) {
 	await checkUnsaved(run);
 	await checkRemovals(run);
 	await checkEmptyLayout(run);
+	await checkShortcuts(run);
 	await checkLayoutName(run);
 	await run("document.querySelector('[title=\"Editar layout\"]').click()");
 	await wait(120);

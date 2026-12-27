@@ -10,6 +10,7 @@ na versão 0.4.0.
 
 - **Câmera nova já na tela:** ao cadastrar ou importar, a opção **Mostrar no layout atual** vem marcada.
 - Sem câmeras, Ao vivo oferece **Buscar câmeras** e **Adicionar manualmente**. Em um layout vazio, **Adicionar todas** coloca todas de uma vez.
+- **Atalhos em Ao vivo:** `1` a `9` ampliam uma câmera, as setas passam para a anterior ou a próxima, e `Ctrl+1` a `Ctrl+9` trocam de layout. `?` mostra a lista completa.
 
 ## 0.26.0 — 2026-12-27
 

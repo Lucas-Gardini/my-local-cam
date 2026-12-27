@@ -4,12 +4,17 @@ import type { CameraQuality } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
 import { LayoutGrid } from "../components/LayoutGrid";
+import { sortTilesByReadingOrder } from "../lib/layoutPresets";
+import { keyboardBusy, viewerAction } from "../lib/viewerKeys";
 import { chooseQuality, type PlayerState } from "../lib/player";
 
 interface ViewerPageProps {
 	adaptive?: boolean;
 	onExpandedChange?: (expanded: boolean) => void;
 	layout: CameraLayout;
+	/** In the order of the list, for the shortcuts. */
+	layoutIds: string[];
+	onSelectLayout: (id: string) => void;
 	cameras: CameraViewModel[];
 	baseUrl: string;
 	defaultQuality: CameraQuality;
@@ -22,6 +27,8 @@ interface ViewerPageProps {
 
 export function ViewerPage({
 	layout,
+	layoutIds,
+	onSelectLayout,
 	cameras,
 	baseUrl,
 	defaultQuality,
@@ -38,10 +45,29 @@ export function ViewerPage({
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
 			if (event.key === "Escape") setExpandedId(null);
+			const registered = new Set(cameras.map((camera) => camera.id));
+			const action = viewerAction(event, {
+				cameras: sortTilesByReadingOrder(layout.tiles)
+					.map((tile) => tile.cameraId)
+					.filter((id) => registered.has(id)),
+				expanded: expandedId,
+				layouts: layoutIds,
+				blocked: event.defaultPrevented || keyboardBusy(),
+			});
+			if (!action) return;
+			event.preventDefault();
+			if ("layout" in action) onSelectLayout(action.layout);
+			else if (action.camera !== expandedId) {
+				setExpandedQuality(undefined);
+				setExpandedId(action.camera);
+			}
 		}
 		window.addEventListener("keydown", handleKeydown);
 		return () => window.removeEventListener("keydown", handleKeydown);
-	}, []);
+	}, [cameras, layout.tiles, layoutIds, expandedId, onSelectLayout]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another layout goes back to its grid
+	useEffect(() => setExpandedId(null), [layout.id]);
 
 	const expandedIndex = cameras.findIndex((camera) => camera.id === expandedId);
 	const expandedCamera = expandedIndex >= 0 ? cameras[expandedIndex] : null;
@@ -76,6 +102,8 @@ export function ViewerPage({
 			{expandedCamera && (
 				<div className="fixed inset-0 z-50 bg-black">
 					<CameraCard
+						// A new card for each camera, so the previous stream is closed.
+						key={expandedCamera.id}
 						camera={expandedCamera}
 						channelIndex={expandedIndex + 1}
 						baseUrl={baseUrl}

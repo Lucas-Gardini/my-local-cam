@@ -9,9 +9,10 @@ import type { useSettings } from "../stores/settingsStore";
 
 interface SettingsPageProps {
 	settingsState: ReturnType<typeof useSettings>;
+	onShowShortcuts: () => void;
 }
 
-export function SettingsPage({ settingsState }: SettingsPageProps) {
+export function SettingsPage({ settingsState, onShowShortcuts }: SettingsPageProps) {
 	const { preferences, updatePreferences, silentRefresh } = settingsState;
 
 	const [currentPassword, setCurrentPassword] = useState("");
@@ -106,18 +107,31 @@ export function SettingsPage({ settingsState }: SettingsPageProps) {
 						Como o MyLocalCam se comporta quando o computador liga.
 					</p>
 				</div>
-				<div className="flex items-center justify-between gap-4">
-					<div>
-						<div className="text-sm font-medium text-zinc-100">Iniciar com o sistema</div>
-						<p className="mt-0.5 text-xs text-zinc-500">
-							Abre junto com o sistema, direto no layout padrão.
-						</p>
+				<div className="flex flex-col gap-5">
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<div className="text-sm font-medium text-zinc-100">Iniciar com o sistema</div>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								Abre junto com o sistema, direto no layout padrão.
+							</p>
+						</div>
+						<Toggle
+							checked={preferences.autostart}
+							label="Iniciar com o sistema"
+							onChange={(checked) => void updatePreferences({ autostart: checked })}
+						/>
 					</div>
-					<Toggle
-						checked={preferences.autostart}
-						label="Iniciar com o sistema"
-						onChange={(checked) => void updatePreferences({ autostart: checked })}
-					/>
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<div className="text-sm font-medium text-zinc-100">Atalhos do teclado</div>
+							<p className="mt-0.5 text-xs text-zinc-500">
+								Em qualquer tela, pressione ? para ver a lista.
+							</p>
+						</div>
+						<button type="button" className="settings-secondary shrink-0" onClick={onShowShortcuts}>
+							Ver atalhos
+						</button>
+					</div>
 				</div>
 			</section>
 
