@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.29.1 — 2026-12-27
+
+- **Manutenção:** atualização das bibliotecas de ONVIF e da grade, e das ferramentas que montam o app (Vite 8, electron-vite 6 e TypeScript 7). Nada muda no uso.
+
 ## 0.29.0 — 2026-12-27
 
 - **A busca acha mais:** ela sai por todas as redes do computador, mesmo com VPN ou com cabo e Wi-Fi juntos, e encontra também câmeras e DVRs **XMEye**. A lista mostra nome, modelo e o que já está cadastrado. Um DVR XMEye abre direto o cadastro dos canais. Se nada responder, o app diz o que conferir.
