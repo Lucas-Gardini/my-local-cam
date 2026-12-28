@@ -14,7 +14,7 @@ A Windows 11 and Linux desktop app (Electron) for viewing local-network cameras 
 
 Electron + electron-vite + React + TypeScript (strict) + TailwindCSS + `react-grid-layout` + Zod + `electron-store` + Lucide React + `electron-builder` (NSIS installer). Media is handled by an embedded `go2rtc.exe` binary — **do not** attempt to implement RTSP/ONVIF/DVR-IP/WebRTC decoding directly in TypeScript; that is explicitly out of scope for the MVP.
 
-Explicitly excluded: FFmpeg, Docker, Express, NestJS, SQLite, third-party auto-launch libraries (use Electron's built-in `app.setLoginItemSettings` instead), tray libraries, any remote server.
+Explicitly excluded: bundled/auto-downloaded FFmpeg, Docker, Express, NestJS, SQLite, third-party auto-launch libraries (use Electron's built-in `app.setLoginItemSettings` instead), tray libraries, any remote server. On Windows (or Linux without `v4l2`), USB webcams (`usb://N`) detect an already-installed system `ffmpeg` on `PATH` (showing `ffmpeg não instalado` when absent); raw `ffmpeg:`/`exec:` sources remain rejected everywhere.
 
 ## Versioning
 
@@ -87,11 +87,14 @@ Startup/shutdown sequence (§14) is load-bearing: delete any legacy temp YAML �
 
 ## Camera source resolution (§5–§7)
 
-Input contract (`ImportedCamera`): `{ name, xaddrs, username, password, low_quality_url, high_quality_url }`. This is resolved into internal `Camera` / `ResolvedCamera` types with a `sourceType` of `"rtsp" | "onvif" | "dvrip"`. Resolution logic (`resolveCameraSources`) branches on `xaddrs`:
+Input contract (`ImportedCamera`): `{ name, xaddrs, username, password, low_quality_url, high_quality_url }`. This is resolved into internal `Camera` / `ResolvedCamera` types with a `sourceType` of `"rtsp" | "onvif" | "dvrip" | "http" | "tapo" | "usb"`. Resolution logic (`resolveCameraSources`) branches on `xaddrs` and URLs (enforced by a closed allowlist in `destinations.ts` and `settingsBackupService.ts` that rejects `exec:`, `ffmpeg:`, `v4l2:`, `echo:`, `expr:`, etc.):
 
-1. **RTSP given directly** — if `low_quality_url`/`high_quality_url` starts with `rtsp://`, use it as-is; inject `username:password` into the URL only if credentials aren't already present (don't duplicate).
-2. **ONVIF, no explicit URLs** — if `xaddrs` starts with `http(s)://` and the quality URLs are empty, connect via the `onvif` package, fetch all profiles, sort by resolution (width × height), lowest → `lowSource`, highest → `highSource`. A single profile maps to both. A DVR/NVR lists the profiles of every channel: `channelProfiles` keeps only those of one video source, for SD, HD and PTZ alike. The channel is 1-based and travels in the address itself (`#channel=N`, absent for the first; `src/shared/dvr.ts`).
-3. **XMEye (`xm://host:port/:channel`)** — convert to DVR-IP: `dvrip://user:pass@host:port?channel=<n>&subtype=1` (low/secondary) and `...&subtype=0` (high/main). Values in `low_quality_url`/`high_quality_url` that are just metadata (`Channel title`, `Serial number`) must be ignored, not treated as URLs.
+1. **XMEye (`xm://host:port/:channel`)** — convert to DVR-IP: `dvrip://user:pass@host:port?channel=<n>&subtype=1` (low/secondary) and `...&subtype=0` (high/main). Values in `low_quality_url`/`high_quality_url` that are just metadata (`Channel title`, `Serial number`) must be ignored, not treated as URLs.
+2. **Tapo native (`tapo://host[:port]`)** — convert to `tapo://[user:]pass@host[:port]?subtype=1` (low) and `?subtype=0` (high), using the Tapo cloud account password (optional `admin` + uppercase MD5/SHA256 hash on newer firmware).
+3. **USB webcam (`usb://<0..63>`)** — stored strictly as `usb://<index>` and never as raw `ffmpeg:` or `v4l2:`. Translated inside `go2rtcService` *after* reading `/api/schemes` to `v4l2:device?video=/dev/video<N>` (Linux with `v4l2`) or `ffmpeg:device?video=<N>#video=h264` (Windows or Linux fallback when `ffmpeg` is found on `PATH`). Missing FFmpeg never blocks boot: the camera is skipped in `reconcile` and surfaces `ffmpeg não instalado`.
+4. **RTSP given directly** — if `low_quality_url`/`high_quality_url` starts with `rtsp://`, use it as-is; inject `username:password` into the URL only if credentials aren't already present (don't duplicate).
+5. **HTTP/MJPEG given directly** — if `low_quality_url`/`high_quality_url` starts with `http://`/`https://` (mixed `rtsp://` + `http(s)://` on the same camera is rejected), use it as-is with optional credential injection. Note: `go2rtc 1.11.0` has no `mjpeg://` scheme; MJPEG uses `http://`/`https://`.
+6. **ONVIF, no explicit URLs** — if `xaddrs` starts with `http(s)://` and the quality URLs are empty, connect via the `onvif` package, fetch all profiles, sort by resolution (width × height), lowest → `lowSource`, highest → `highSource`. A single profile maps to both. A DVR/NVR lists the profiles of every channel: `channelProfiles` keeps only those of one video source, for SD, HD and PTZ alike. The channel is 1-based and travels in the address itself (`#channel=N`, absent for the first; `src/shared/dvr.ts`).
 
 **Network search** (`discovery.ts`): only when the user asks. ONVIF goes out through one socket per local network; XMEye is a DVR-IP message 1530 broadcast to UDP 34569, answered with 1531 plus JSON (checked against a real 4-channel DVR). Everything received is untrusted: the address always comes from the sender. `identify()` is the only query sent without a click: a password-free ONVIF probe straight to registered cameras that still have no `deviceId`.
 

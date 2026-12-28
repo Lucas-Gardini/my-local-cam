@@ -109,8 +109,9 @@ export function CameraCard({
 	const area = useRef<HTMLFieldSetElement>(null);
 	// Without onExpand this is the layout editor, where dragging moves the tile.
 	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered, layoutId, camera.orientation);
-	const live = video && state.status === "online" && !covered;
-	const showOfflineOverlay = state.status === "offline" || state.status === "stalled";
+	const ffmpegMissing = camera.captureUnavailable === "ffmpeg-missing";
+	const live = !ffmpegMissing && video && state.status === "online" && !covered;
+	const showOfflineOverlay = !ffmpegMissing && (state.status === "offline" || state.status === "stalled");
 	const failure = describeFailure(state, quality);
 	const reconnect = () => {
 		forgetRefusal(camera.id);
@@ -283,19 +284,41 @@ export function CameraCard({
 						: undefined
 				}
 			>
-				<CameraPlayer
-					key={reload}
-					camera={camera}
-					baseUrl={baseUrl}
-					quality={quality}
-					fitMode={camera.fitMode}
-					covered={covered}
-					onState={setState}
-					onMedia={setVideo}
-					onAudio={setAudio}
-					onMuted={setMuted}
-				/>
+				{!ffmpegMissing && (
+					<CameraPlayer
+						key={reload}
+						camera={camera}
+						baseUrl={baseUrl}
+						quality={quality}
+						fitMode={camera.fitMode}
+						covered={covered}
+						onState={setState}
+						onMedia={setVideo}
+						onAudio={setAudio}
+						onMuted={setMuted}
+					/>
+				)}
 			</div>
+
+			{ffmpegMissing && (
+				<div className="camera-offline-hatch pointer-events-auto absolute [container-type:size] inset-0 z-10 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
+					<div className="flex h-11 w-11 items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-950/70 text-zinc-400">
+						<VideoOff className="h-5 w-5" strokeWidth={1.6} />
+					</div>
+					<div className="space-y-1">
+						<p className="text-sm font-medium text-zinc-100">ffmpeg não instalado</p>
+						<p className="mx-auto hidden max-w-xs text-xs leading-snug text-zinc-400 [@container(min-height:240px)]:block">
+							Instale o FFmpeg para usar esta webcam USB.
+						</p>
+					</div>
+					{onEdit && (
+						<button type="button" onClick={() => onEdit(camera.id)} className={mainAction}>
+							<Pencil className="h-3.5 w-3.5" />
+							Editar câmera
+						</button>
+					)}
+				</div>
+			)}
 
 			{showOfflineOverlay && (
 				<div className="camera-offline-hatch pointer-events-auto absolute [container-type:size] inset-0 z-10 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
@@ -358,7 +381,7 @@ export function CameraCard({
 				aria-keyshortcuts="M S + - 0"
 				tabIndex={onExpand ? undefined : -1}
 				className={`absolute inset-0 z-[5] h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 ${
-					onExpand && !showOfflineOverlay ? "" : "pointer-events-none"
+					onExpand && !showOfflineOverlay && !ffmpegMissing ? "" : "pointer-events-none"
 				} ${
 					zoom.zoomed
 						? `touch-none ${zoom.dragging ? "cursor-grabbing" : "cursor-grab"}`
@@ -402,13 +425,15 @@ export function CameraCard({
 			)}
 
 			{/* Anything other than live stays visible */}
-			<div
-				className={`pointer-events-none absolute right-3.5 top-3 z-20 flex ${fade} ${
-					state.status === "online" ? shown : "opacity-100"
-				}`}
-			>
-				<CameraStatus {...state} />
-			</div>
+			{!ffmpegMissing && (
+				<div
+					className={`pointer-events-none absolute right-3.5 top-3 z-20 flex ${fade} ${
+						state.status === "online" ? shown : "opacity-100"
+					}`}
+				>
+					<CameraStatus {...state} />
+				</div>
+			)}
 
 			{/* The name sits at the bottom, away from the date most cameras burn in at the top.
 			    When space is short the controls wrap above it, so the name never moves. */}
@@ -457,7 +482,7 @@ export function CameraCard({
 
 				<div
 					className={`flex flex-wrap items-center justify-end gap-2 ${fade} ${
-						showOfflineOverlay
+						showOfflineOverlay || ffmpegMissing
 							? "invisible"
 							: details
 								? "pointer-events-auto opacity-100"

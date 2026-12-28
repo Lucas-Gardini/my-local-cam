@@ -10,7 +10,9 @@ import {
 	Trash2,
 	Upload,
 } from "lucide-react";
-import type { CameraInput, CameraMutation, CameraTestResult, FoundDevice } from "@shared/camera.types";
+import type { CameraInput, CameraMutation, CameraTestResult, FoundDevice, UsbCaptureStatus } from "@shared/camera.types";
+import { isTapoAddress, parseTapoAddress } from "@shared/tapo";
+import { isUsbAddress, parseUsbAddress } from "@shared/usb";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { BrandAddress } from "../components/BrandAddress";
 import { CameraList } from "../components/CameraList";
@@ -162,6 +164,57 @@ export function CamerasPage({
 			xmAddress = parseXmAddress(form.xaddrs);
 		} catch (error) {
 			xmError = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	const isTapo = isTapoAddress(form.xaddrs);
+	let tapoAddress: { host: string; port?: number } | null = null;
+	let tapoError: string | null = null;
+	if (isTapo) {
+		try {
+			tapoAddress = parseTapoAddress(form.xaddrs);
+		} catch (error) {
+			tapoError = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	const isUsb = isUsbAddress(form.xaddrs);
+	let usbAddress: { index: number } | null = null;
+	let usbError: string | null = null;
+	if (isUsb) {
+		try {
+			usbAddress = parseUsbAddress(form.xaddrs);
+		} catch (error) {
+			usbError = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	const [usbStatus, setUsbStatus] = useState<UsbCaptureStatus | null>(null);
+	const [usbChecking, setUsbChecking] = useState(false);
+	useEffect(() => {
+		if (!isUsb) return;
+		let active = true;
+		void window.myLocalCam.cameras
+			.usbCaptureStatus()
+			.then((status) => {
+				if (active) setUsbStatus(status);
+			})
+			.catch(() => {
+				if (active) setUsbStatus(null);
+			});
+		return () => {
+			active = false;
+		};
+	}, [isUsb]);
+
+	async function recheckFfmpeg() {
+		setUsbChecking(true);
+		try {
+			const status = await window.myLocalCam.cameras.usbCaptureStatus(true);
+			setUsbStatus(status);
+			await refresh();
+		} finally {
+			setUsbChecking(false);
 		}
 	}
 
@@ -385,7 +438,7 @@ export function CamerasPage({
 					</div>
 				</div>
 				<p className="mt-1.5 text-sm text-zinc-400">
-					Cadastre e teste câmeras ONVIF, RTSP e XMEye.
+					Cadastre e teste câmeras ONVIF, RTSP, HTTP/MJPEG, XMEye, Tapo e Webcam USB.
 				</p>
 			</header>
 
@@ -617,11 +670,11 @@ export function CamerasPage({
 										htmlFor="camera-xaddrs"
 										className="mb-1.5 block text-xs font-medium text-zinc-300"
 									>
-										Endereço ONVIF ou XMEye
+										Endereço ONVIF, XMEye, Tapo ou Webcam USB
 									</label>
 									<input
 										id="camera-xaddrs"
-										placeholder="http://… ou xm://… (opcional para RTSP)"
+										placeholder="http://…, xm://…, tapo://… ou usb://0"
 										value={form.xaddrs}
 										onChange={(event) =>
 											setForm({
@@ -633,7 +686,7 @@ export function CamerasPage({
 										className={`${fieldClasses} font-mono`}
 									/>
 									<p className="mt-1.5 text-xs text-zinc-400">
-										Aceita endereço ONVIF, xm:// ou deixe em branco se informar URLs RTSP.
+										Aceita ONVIF, xm://, tapo://, usb:// ou deixe em branco para URLs RTSP/HTTP.
 									</p>
 								</div>
 
@@ -755,6 +808,79 @@ export function CamerasPage({
 											<p className="whitespace-pre-line text-red-400">{xmError}</p>
 										)}
 									</div>
+								) : isTapo ? (
+									<div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 text-xs text-zinc-300">
+										{tapoAddress ? (
+											<div className="space-y-2">
+												<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono">
+													<dt className="text-zinc-400">Tipo</dt>
+													<dd>TP-Link Tapo (nativo)</dd>
+													<dt className="text-zinc-400">Endereço</dt>
+													<dd>
+														{tapoAddress.host}:{tapoAddress.port ?? 443}
+													</dd>
+													<dt className="text-zinc-400">Qualidade</dt>
+													<dd>SD (subtype 1) e HD (subtype 0)</dd>
+												</dl>
+												<p className="text-xs leading-relaxed text-zinc-400">
+													Usa a senha da conta Tapo (não a conta RTSP da câmera). Deixe Usuário
+													em branco para senha direta, ou use <span className="font-mono text-zinc-200">admin</span> com hash
+													MD5/SHA256 maiúsculo em firmwares mais novos.
+												</p>
+											</div>
+										) : (
+											<p className="whitespace-pre-line text-red-400">{tapoError}</p>
+										)}
+									</div>
+								) : isUsb ? (
+									<div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 text-xs text-zinc-300">
+										{usbAddress ? (
+											<div className="space-y-3">
+												<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono">
+													<dt className="text-zinc-400">Tipo</dt>
+													<dd>Webcam USB</dd>
+													<dt className="text-zinc-400">Dispositivo</dt>
+													<dd>{usbAddress.index}</dd>
+													<dt className="text-zinc-400">Captura</dt>
+													<dd>
+														{usbStatus?.mode === "v4l2"
+															? "Nativa (v4l2)"
+															: usbStatus?.mode === "ffmpeg"
+																? "FFmpeg do sistema"
+																: usbStatus?.mode === "missing"
+																	? "ffmpeg não instalado"
+																	: "Verificando…"}
+													</dd>
+												</dl>
+												{usbStatus?.mode === "missing" && (
+													<div
+														role="status"
+														className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-800/80 bg-amber-950/30 p-3 text-xs text-amber-300"
+													>
+														<div className="space-y-1">
+															<p className="font-semibold">ffmpeg não instalado</p>
+															<p className="leading-relaxed">
+																Instale o FFmpeg (ex.:{" "}
+																<span className="font-mono">winget install Gyan.FFmpeg</span> no
+																Windows ou pelo gerenciador de pacotes no Linux). Você pode salvar
+																esta webcam agora e ela abrirá assim que o FFmpeg for encontrado.
+															</p>
+														</div>
+														<button
+															type="button"
+															disabled={usbChecking}
+															onClick={() => void recheckFfmpeg()}
+															className="settings-secondary shrink-0"
+														>
+															{usbChecking ? "Verificando…" : "Verificar novamente"}
+														</button>
+													</div>
+												)}
+											</div>
+										) : (
+											<p className="whitespace-pre-line text-red-400">{usbError}</p>
+										)}
+									</div>
 								) : (
 									<div className="flex flex-col gap-3">
 										<BrandAddress
@@ -775,7 +901,7 @@ export function CamerasPage({
 											</label>
 											<input
 												id="camera-low"
-												placeholder="rtsp://…"
+												placeholder="rtsp://… ou http://…"
 												value={form.lowQualityUrl}
 												onChange={(event) =>
 													setForm({ ...form, lowQualityUrl: event.target.value })
@@ -792,7 +918,7 @@ export function CamerasPage({
 											</label>
 											<input
 												id="camera-high"
-												placeholder="rtsp://…"
+												placeholder="rtsp://… ou http://…"
 												value={form.highQualityUrl}
 												onChange={(event) =>
 													setForm({ ...form, highQualityUrl: event.target.value })
