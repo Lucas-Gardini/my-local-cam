@@ -9,7 +9,7 @@ export function hostOf(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualit
 }
 
 /**
- * Whether PTZ can be asked. With RTSP addresses typed by hand, the ONVIF one counts only on the same
+ * Whether the camera can be asked through ONVIF. With RTSP addresses typed by hand, the ONVIF one counts only on the same
  * host: the password was given for that device, and must not go to another.
  */
 export function hasOnvif(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualitySource">): boolean {
@@ -17,6 +17,9 @@ export function hasOnvif(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQual
 	const address = camera.xaddrs.trim();
 	return /^https?:/i.test(address) && HOST.exec(address)?.[1].toLowerCase() === hostOf(camera);
 }
+
+/** XMEye is asked through the DVR itself, with the login already in use. */
+export const hasPtz = (camera: Parameters<typeof hasOnvif>[0]) => camera.sourceType === "dvrip" || hasOnvif(camera);
 
 /** Works on the text, so the password and the rest of the address stay exactly as they were. */
 export function changeHost(address: string, from: string, to: string): string {

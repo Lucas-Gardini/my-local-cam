@@ -4,6 +4,7 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { createAccess, type StoredDevice } from "../src/main/remote/access";
+import { allowedCameras } from "../src/main/remote/shared";
 import { createRemoteServer, type RemoteServer } from "../src/main/remote/server";
 
 const cameras = [
@@ -38,7 +39,8 @@ beforeEach(async () => {
 	access = createAccess({ read: () => stored, write: (d) => void (stored = d), now: Date.now });
 	server = createRemoteServer({
 		access,
-		cameras: () => shared,
+		cameras: (device) => allowedCameras(shared, device),
+		layouts: (allowed) => (allowed.length ? [{ id: "l", name: "Casa", tiles: [{ camera: allowed[0].id, x: 0, y: 0, width: 1, height: 1 }] }] : []),
 		isLocked: () => locked,
 		changed: () => {},
 		bridgeUrl: () => `ws://127.0.0.1:${(bridge.address() as AddressInfo).port}`,
@@ -107,6 +109,7 @@ it("autoriza com cookie protegido e lista só id, nome e posição da imagem", a
 			{ id: "sala", name: "Sala", rotation: 90, mirrored: true },
 			{ id: "porta", name: "Porta", rotation: 0, mirrored: false },
 		],
+		layouts: [{ id: "l", name: "Casa", tiles: [{ camera: "sala", x: 0, y: 0, width: 1, height: 1 }] }],
 	});
 	expect(state.headers["set-cookie"]).toBeDefined();
 });
@@ -148,7 +151,7 @@ it("bloquear o app derruba o vídeo e esconde a lista", async () => {
 	await once(socket, "close");
 	expect(server.watching()).toBe(0);
 	const state = await call("/api/state", { headers: { cookie } });
-	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [] });
+	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], layouts: [] });
 	expect(await open("/ws?camera=sala", { origin: origin(), cookie })).toBe(423);
 });
 
@@ -163,6 +166,20 @@ it("remover o aparelho ou a câmera encerra a transmissão na hora", async () =>
 	access.revoke(access.list()[0].id);
 	server.sweep();
 	await once(sala, "close");
+});
+
+it("cada aparelho só vê as suas câmeras, e tirar uma encerra o vídeo só dele", async () => {
+	const [mine, other] = [await login(), await login()];
+	const porta = (await open("/ws?camera=porta", { origin: origin(), cookie: mine })) as WebSocket;
+	const sala = (await open("/ws?camera=sala", { origin: origin(), cookie: mine })) as WebSocket;
+	const theirs = (await open("/ws?camera=porta", { origin: origin(), cookie: other })) as WebSocket;
+	access.change(access.list()[0].id, { cameraIds: ["sala"] });
+	server.sweep();
+	await once(porta, "close");
+	expect([sala.readyState, theirs.readyState]).toEqual([WebSocket.OPEN, WebSocket.OPEN]);
+	expect(await open("/ws?camera=porta", { origin: origin(), cookie: mine })).toBe(404);
+	const state = JSON.parse((await call("/api/state", { headers: { cookie: mine } })).body);
+	expect(state.cameras.map(({ id }: { id: string }) => id)).toEqual(["sala"]);
 });
 
 it("desligar fecha a porta e as transmissões", async () => {

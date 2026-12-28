@@ -1,6 +1,6 @@
 import type { RemoteState } from "@shared/remote.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { updateRemoteInputSchema } from "@shared/schemas";
+import { changeDeviceInputSchema, updateRemoteInputSchema } from "@shared/schemas";
 import { z } from "zod";
 import { go2rtcBaseUrl } from "../bridge/go2rtcService";
 import { listCameras, toViewModel } from "../cameras/cameraRepository";
@@ -10,7 +10,7 @@ import { applicationStore } from "../storage/applicationStore";
 import { createAccess } from "./access";
 import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
-import { chosenCameras } from "./shared";
+import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
 import { createRemoteServer, type RemoteServer } from "./server";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
@@ -60,7 +60,8 @@ export function registerRemoteAccess() {
 			if (!on || server) return;
 			const next = createRemoteServer({
 				access,
-				cameras: shared,
+				cameras: (device) => allowedCameras(shared(), device),
+				layouts: (allowed) => remoteLayouts(applicationStore.getLayouts(), allowed),
 				isLocked,
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
@@ -78,16 +79,17 @@ export function registerRemoteAccess() {
 	}
 
 	async function state(): Promise<RemoteState> {
+		const listed = shared().map((camera) => camera.id);
 		return {
 			enabled: read().enabled,
 			keepAwake: read().keepAwake ?? "plugged",
 			port,
 			error,
 			addresses: await localAddresses(),
-			cameraIds: shared().map((camera) => camera.id),
-			devices: access.list().map(({ id, name, lastSeen }) => {
+			cameraIds: listed,
+			devices: access.list().map(({ id, name, lastSeen, cameraIds }) => {
 				const watching = server?.isWatching(id) ?? false;
-				return { id, name, lastSeen, watching };
+				return { id, name, lastSeen, watching, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
 			}),
 			pairing: access.pairing(),
 		};
@@ -113,6 +115,20 @@ export function registerRemoteAccess() {
 	});
 	guarded.handle(IPC_CHANNELS.remoteRevoke, (_event, id: unknown) => {
 		access.revoke(z.string().max(64).parse(id));
+		server?.sweep();
+		changed();
+	});
+	guarded.handle(IPC_CHANNELS.remoteChangeDevice, (_event, rawId: unknown, raw: unknown) => {
+		const id = z.string().max(64).parse(rawId);
+		const { name, cameraIds } = changeDeviceInputSchema.parse(raw);
+		const current = access.list().find((device) => device.id === id);
+		if (!current) throw new Error("Aparelho não encontrado.");
+		access.change(id, {
+			...(name !== undefined && { name }),
+			...(cameraIds !== undefined && {
+				cameraIds: chosenForDevice(cameraIds, current.cameraIds, shared().map((camera) => camera.id)),
+			}),
+		});
 		server?.sweep();
 		changed();
 	});

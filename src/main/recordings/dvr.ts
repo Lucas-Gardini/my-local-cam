@@ -5,8 +5,8 @@ import { classifyFailure, type FailureReason } from "@shared/streamFailure";
 import { parseTime, writeTime } from "./time";
 
 /**
- * The part of DVR-IP (XMEye) that lists and sends recordings, which go2rtc does not have. It only
- * separates the frames: decoding them stays with go2rtc and the browser.
+ * The parts of DVR-IP (XMEye) that go2rtc does not have: recordings and PTZ. It only separates the
+ * frames: decoding them stays with go2rtc and the browser.
  */
 export interface DvrTarget {
 	host: string;
@@ -26,6 +26,7 @@ const HEADER = 20;
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 const LOGIN = 1000;
 const KEEP_ALIVE = 1006;
+const PTZ = 1400;
 const PLAY = 1420;
 const PLAY_CLAIM = 1424;
 const PLAY_DATA = 1426;
@@ -58,7 +59,7 @@ function refusal(reply: Reply): DvrError {
 	return new DvrError(
 		"unknown",
 		reply.Ret === NO_PERMISSION
-			? "Este usuário não tem permissão para ver gravações no DVR."
+			? "Este usuário não tem permissão para isso no DVR."
 			: `O DVR não aceitou o pedido (código ${Number(reply.Ret)}).`,
 	);
 }
@@ -281,6 +282,26 @@ export class DvrConnection {
 			begin = writeTime(last.from);
 		}
 		return [...found.values()].sort((a, b) => a.from - b.from);
+	}
+
+	/** The camera turns from the start until the same command comes again as a stop. */
+	async ptz(channel: number, command: string, step: number, start: boolean): Promise<void> {
+		const reply = await this.request(PTZ, "OPPTZControl", {
+			OPPTZControl: {
+				Command: command,
+				Parameter: {
+					AUX: { Number: 0, Status: "On" },
+					Channel: channel,
+					MenuOpts: "Enter",
+					POINT: { bottom: 0, left: 0, right: 0, top: 0 },
+					Pattern: "SetBegin",
+					Preset: start ? 65535 : -1,
+					Step: step,
+					Tour: 0,
+				},
+			},
+		});
+		if (!OK.includes(Number(reply.Ret))) throw refusal(reply);
 	}
 
 	/** `fast` sends as quickly as the network allows; otherwise the DVR keeps the pace of the video. */

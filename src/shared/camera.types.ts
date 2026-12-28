@@ -58,6 +58,8 @@ export type CameraStatus =
 /** View model sent to the renderer — never carries source URLs or credentials. */
 export interface CameraViewModel {
 	onvif?: boolean;
+	/** PTZ can be asked. The camera may still answer that it has none. */
+	ptz?: boolean;
 	id: string;
 	name: string;
 	enabled: boolean;
@@ -174,4 +176,16 @@ export interface PtzPositions {
 	home: boolean;
 }
 
-export type PtzAction = "up" | "down" | "left" | "right" | "in" | "out" | "stop";
+/** Speeds from -1 to 1. Positive is right, up and closer. */
+export interface PtzMove {
+	x: number;
+	y: number;
+	zoom: number;
+}
+
+export interface PtzCapabilities {
+	panTilt: boolean;
+	zoom: boolean;
+	/** XMEye does not say whether the camera turns. */
+	unconfirmed?: boolean;
+}

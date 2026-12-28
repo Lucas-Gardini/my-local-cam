@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cameraDirection, type Orientation } from "@shared/orientation";
-import type { PtzPositions as Positions } from "@shared/camera.types";
-import { bindPtz, type Direction } from "../lib/ptz";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { cameraMove, type Orientation } from "@shared/orientation";
+import type { PtzCapabilities, PtzMove, PtzPositions as Positions } from "@shared/camera.types";
+import { bindPtz, type Direction, isPtzKey, keysMove, SPEEDS, stickMove, VECTORS } from "../lib/ptz";
+import { keyboardBusy } from "../lib/viewerKeys";
 import { PtzPositions } from "./PtzPositions";
 
 const actions: Record<Direction, string> = {
@@ -21,6 +22,10 @@ const names: Record<Direction, string> = {
 	out: "Afastar",
 };
 
+const SPEED_KEY = "ptzSpeed";
+/** With more than one open, the keyboard and the gamepad move the last. */
+const opened: string[] = [];
+
 export function CameraPtz({
 	id,
 	orientation,
@@ -30,22 +35,86 @@ export function CameraPtz({
 	orientation: Orientation;
 	onOpenChange: (open: boolean) => void;
 }) {
-	const [caps, setCaps] = useState<{ panTilt: boolean; zoom: boolean }>();
+	const [caps, setCaps] = useState<PtzCapabilities>();
 	const [saved, setSaved] = useState<Positions | null>(null);
 	const [choosing, setChoosing] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const ptz = useRef<ReturnType<typeof bindPtz>>();
 	const { rotation, mirrored } = orientation;
+	const [speed, setSpeed] = useState(() => {
+		const saved = Number(localStorage.getItem(SPEED_KEY) ?? 1);
+		return SPEEDS[saved] ? saved : 1;
+	});
 	useLayoutEffect(() => {
-		const control = bindPtz(window, (action) => {
-			void window.myLocalCam.cameras
-				.ptz(id, cameraDirection(action, { rotation, mirrored }))
-				.catch(() => setError("Falha no comando PTZ."));
-		});
+		const control = bindPtz(
+			window,
+			(move) => window.myLocalCam.cameras.ptz(id, move && cameraMove(move, { rotation, mirrored })),
+			() => setError("Falha no comando PTZ."),
+		);
 		ptz.current = control;
 		return () => control.dispose();
 	}, [id, rotation, mirrored]);
+
+	/** Only what this camera can do. */
+	const drive = useRef<(move: PtzMove | null) => void>(() => {});
+	drive.current = (move) => {
+		const { value } = SPEEDS[speed];
+		const zoom = caps?.zoom ? (move?.zoom ?? 0) * value : 0;
+		const turn = caps?.panTilt && !zoom ? value : 0;
+		const next = { x: (move?.x ?? 0) * turn, y: (move?.y ?? 0) * turn, zoom };
+		if (next.x || next.y || next.zoom) ptz.current?.move(next);
+		else ptz.current?.stop();
+	};
+
+	const ready = !!caps;
+	const me = useId();
+	useEffect(() => {
+		if (!ready) return;
+		opened.push(me);
+		const mine = () => opened.at(-1) === me;
+		const pressed = new Set<string>();
+		let stick: PtzMove | null = null;
+		function press(event: KeyboardEvent) {
+			if (!isPtzKey(event.key) || !mine() || event.ctrlKey || event.altKey || event.metaKey || keyboardBusy()) return;
+			// Before the arrows that change the camera on screen.
+			event.preventDefault();
+			if (event.repeat || pressed.has(event.key)) return;
+			pressed.add(event.key);
+			drive.current(keysMove(pressed));
+		}
+		function release(event: KeyboardEvent) {
+			if (pressed.delete(event.key)) drive.current(keysMove(pressed));
+		}
+		const forget = () => pressed.clear();
+		window.addEventListener("keydown", press, true);
+		window.addEventListener("keyup", release, true);
+		window.addEventListener("blur", forget);
+		const pads = window.setInterval(() => {
+			// In another window, the gamepad belongs to the game.
+			const active = mine() && document.hasFocus() && !document.querySelector("dialog[open]");
+			const move = active
+				? (navigator.getGamepads().map((pad) => pad && stickMove(pad)).find(Boolean) ?? null)
+				: null;
+			if (move) drive.current(move);
+			else if (stick) drive.current(null);
+			stick = move;
+		}, 100);
+		return () => {
+			opened.splice(opened.indexOf(me), 1);
+			window.removeEventListener("keydown", press, true);
+			window.removeEventListener("keyup", release, true);
+			window.removeEventListener("blur", forget);
+			window.clearInterval(pads);
+			ptz.current?.stop();
+		};
+	}, [ready, me]);
+
+	function changeSpeed() {
+		const next = (speed + 1) % SPEEDS.length;
+		localStorage.setItem(SPEED_KEY, String(next));
+		setSpeed(next);
+	}
 
 	const open = !!caps || !!error;
 	useEffect(() => {
@@ -127,14 +196,14 @@ export function CameraPtz({
 									onPointerDown={(event) => {
 										if (event.button !== 0 || !event.isPrimary) return;
 										event.currentTarget.setPointerCapture(event.pointerId);
-										ptz.current?.move(key);
+										drive.current(VECTORS[key]);
 									}}
 									onKeyDown={(event) => {
 										if (
 											!event.repeat &&
 											(event.key === " " || event.key === "Enter")
 										)
-											ptz.current?.move(key);
+											drive.current(VECTORS[key]);
 									}}
 									onKeyUp={() => ptz.current?.stop()}
 									onBlur={() => ptz.current?.stop()}
@@ -145,6 +214,17 @@ export function CameraPtz({
 									{actions[key]}
 								</button>
 							))}
+					{caps && (
+						<button
+							type="button"
+							title="Velocidade do movimento"
+							aria-label={`Velocidade: ${SPEEDS[speed].label}. Trocar`}
+							className="h-7 rounded bg-zinc-700 px-2 hover:bg-zinc-600"
+							onClick={changeSpeed}
+						>
+							{SPEEDS[speed].label}
+						</button>
+					)}
 					{caps && saved && (
 						<button
 							type="button"
@@ -154,6 +234,9 @@ export function CameraPtz({
 						>
 							Posições
 						</button>
+					)}
+					{caps?.unconfirmed && !error && (
+						<span className="self-center px-1 text-zinc-300">Nem toda câmera XMEye gira.</span>
 					)}
 					{error && (
 						<span role="alert" className="self-center px-1">

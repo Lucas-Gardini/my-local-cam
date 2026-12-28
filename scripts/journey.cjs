@@ -31,10 +31,11 @@ async function fill(run, selector, value) {
 	await wait(100);
 }
 
-/** The question of the first opening. */
-async function answerUpdates(run, label) {
+/** The questions of the first opening. Linux can't hide windows from a capture, so it does not ask. */
+async function answerUpdates(run, label, capture = "Continuar mostrando") {
 	await click(run, label);
-	await until(run, `!document.querySelector("dialog[open]")`, "A pergunta sobre versão nova não fechou");
+	if (process.platform !== "linux") await click(run, capture);
+	await until(run, `!document.querySelector("dialog[open]")`, "As perguntas da primeira abertura não fecharam");
 }
 
 /** From the empty screen to the live picture, without opening the layout editor. */

@@ -16,6 +16,8 @@ export interface StoredDevice {
 	/** SHA-256 of the access token. The token itself only exists in the device. */
 	tokenHash: string;
 	lastSeen: number;
+	/** Absent sees every shared camera. */
+	cameraIds?: string[];
 }
 interface Dependencies {
 	read(): StoredDevice[];
@@ -71,7 +73,10 @@ export function createAccess({ read, write, now }: Dependencies) {
 			}
 			current = null;
 			const token = randomBytes(32).toString("base64url");
-			const device = { id: randomUUID(), name, tokenHash: digest(token), lastSeen: now() };
+			const names = new Set(list().map((entry) => entry.name));
+			let own = name;
+			for (let i = 2; names.has(own); i++) own = `${name} ${i}`;
+			const device = { id: randomUUID(), name: own, tokenHash: digest(token), lastSeen: now() };
 			write([...list(), device].slice(-MAX_DEVICES));
 			return token;
 		},
@@ -81,6 +86,9 @@ export function createAccess({ read, write, now }: Dependencies) {
 			const device = list().find((entry) => entry.tokenHash === hash) ?? null;
 			if (device) touch(device.id);
 			return device;
+		},
+		change(id: string, changes: Partial<Pick<StoredDevice, "name" | "cameraIds">>) {
+			write(list().map((device) => (device.id === id ? { ...device, ...changes } : device)));
 		},
 		revoke(id: string) {
 			write(list().filter((device) => device.id !== id));

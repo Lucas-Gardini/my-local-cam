@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import type { Camera } from "@shared/camera.types";
 import { resolveOnvifCamera } from "../src/main/cameras/onvifResolver";
-import { hasOnvif } from "../src/main/cameras/relocation";
+import { hasOnvif, hasPtz } from "../src/main/cameras/relocation";
 import { ptzPositionNameSchema } from "@shared/schemas";
 import { ptz, ptzCapabilities, ptzGoTo, ptzPositions, ptzSavePosition, stopCameraOperations } from "../src/main/cameras/devices";
 // @ts-expect-error plain script shared with the smoke test
@@ -27,13 +27,15 @@ it("oferece PTZ com URLs RTSP digitadas, só se o ONVIF for do mesmo aparelho", 
 	expect(hasOnvif(other)).toBe(false);
 	await expect(ptzCapabilities(other)).rejects.toThrow();
 	expect(hasOnvif({ ...camera, xaddrs: "" })).toBe(false);
-	expect(hasOnvif({ ...camera, sourceType: "dvrip", xaddrs: "xm://127.0.0.1:34567/:0" })).toBe(false);
+	const xm = { ...camera, sourceType: "dvrip", xaddrs: "xm://127.0.0.1:34567/:0" } as Camera;
+	expect([hasOnvif(xm), hasPtz(xm)]).toEqual([false, true]);
+	expect([hasPtz(camera), hasPtz(other)]).toEqual([true, false]);
 });
 it("fala com câmeras baratas que derrubam perguntas e não descrevem o movimento", async () => {
 	const camera = await open({ cheap: true });
 	expect(await ptzPositions(camera)).toBeNull();
-	await ptz(camera, "left");
-	await ptz(camera, "stop");
+	await ptz(camera, { x: -0.5, y: 0, zoom: 0 });
+	await ptz(camera, null);
 	expect(device.log).toEqual(["mover"]);
 	expect(await resolveOnvifCamera({ ...camera, name: "Garagem", low_quality_url: "", high_quality_url: "" })).toEqual({
 		lowSource: "rtsp://127.0.0.1:9/x",

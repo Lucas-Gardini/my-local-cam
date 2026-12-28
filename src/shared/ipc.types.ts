@@ -4,7 +4,8 @@ import type {
 	CameraInput,
 	CameraMutation,
 	CameraSearch,
-	PtzAction,
+	PtzCapabilities,
+	PtzMove,
 	PtzPositions,
 	CameraTestResult,
 	CameraViewModel,
@@ -95,8 +96,9 @@ export interface MyLocalCamApi {
 		/** Accepts the address `findAgain` has just suggested. The password only goes there after this. */
 		confirmMove(id: string, to: string): Promise<CameraMutation>;
 		cancelDiscovery(): Promise<void>;
-		ptzCapabilities(id: string): Promise<{ panTilt: boolean; zoom: boolean }>;
-		ptz(id: string, action: PtzAction): Promise<void>;
+		ptzCapabilities(id: string): Promise<PtzCapabilities>;
+		/** Null stops. The camera also stops 1.5 s after the last call, so holding a button must repeat it. */
+		ptz(id: string, move: PtzMove | null): Promise<void>;
 		/** Places saved in the camera itself. Call it after `ptzCapabilities`. Null if it has none of this. */
 		ptzPositions(id: string): Promise<PtzPositions | null>;
 		/** `null` is the home position. */
@@ -149,6 +151,8 @@ export interface MyLocalCamApi {
 		/** Creates a one-time code. The previous one stops working. */
 		pair(): Promise<void>;
 		revoke(deviceId: string): Promise<void>;
+		/** In `cameraIds`, null means every camera shared with all devices. */
+		changeDevice(deviceId: string, input: { name?: string; cameraIds?: string[] | null }): Promise<void>;
 	};
 
 	photos: {
@@ -319,6 +323,7 @@ export const IPC_CHANNELS = {
 	remoteUpdate: "remote:update",
 	remotePair: "remote:pair",
 	remoteRevoke: "remote:revoke",
+	remoteChangeDevice: "remote:changeDevice",
 
 	photosSave: "photos:save",
 	photosChooseFolder: "photos:chooseFolder",

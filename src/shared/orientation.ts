@@ -1,4 +1,4 @@
-import type { PtzAction } from "./camera.types";
+import type { PtzMove } from "./camera.types";
 
 /** How the picture is shown: turned clockwise and then mirrored, as seen on screen. */
 export interface Orientation {
@@ -33,12 +33,11 @@ export function pictureMatrix(orientation: Orientation, videoWidth: number, vide
 	return orientation.mirrored ? [-a, b, -c, d, width - e, f] : [a, b, c, d, e, f];
 }
 
-const CLOCKWISE = ["up", "right", "down", "left"] as const;
-
-/** The camera knows nothing about the turn: translates the direction seen on screen to its own. */
-export function cameraDirection(action: PtzAction, { rotation, mirrored }: Orientation): PtzAction {
-	const index = CLOCKWISE.indexOf(action as (typeof CLOCKWISE)[number]);
-	if (index < 0) return action;
-	const seen = mirrored && index % 2 ? (index + 2) % 4 : index;
-	return CLOCKWISE[(seen + 4 - rotation / 90) % 4];
+/** The camera knows nothing about the turn: translates the movement seen on screen to its own. */
+export function cameraMove({ x, y, zoom }: PtzMove, { rotation, mirrored }: Orientation): PtzMove {
+	let side = mirrored ? -x : x;
+	let height = y;
+	for (let turned = 0; turned < rotation; turned += 90) [side, height] = [-height, side];
+	// Without the sum, a zero could become a negative zero.
+	return { x: side + 0, y: height + 0, zoom };
 }

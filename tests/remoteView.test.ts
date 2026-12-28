@@ -1,0 +1,40 @@
+import { expect, it } from "vitest";
+// @ts-expect-error plain script of the remote page
+import { arrange, clampZoom, neighbor, panZoom, swipe, zoomPicture } from "../src/main/remote/page/view.js";
+
+const tile = (camera: string, x: number, y: number, width: number, height: number) => ({ camera, x, y, width, height });
+
+it("mantém a disposição do layout, na ordem de leitura", () => {
+	expect(arrange([tile("b", 6, 0, 6, 4), tile("a", 0, 0, 6, 4), tile("c", 0, 4, 12, 2)])).toEqual({
+		columns: 12, rows: 6,
+		tiles: [tile("a", 0, 0, 6, 4), tile("b", 6, 0, 6, 4), tile("c", 0, 4, 12, 2)],
+	});
+});
+it("fecha o buraco das câmeras que o aparelho não vê", () => {
+	// The first column and the second row belonged to a camera that is not allowed here.
+	expect(arrange([tile("a", 6, 0, 6, 4), tile("b", 6, 8, 6, 4)])).toEqual({
+		columns: 6, rows: 8, tiles: [tile("a", 0, 0, 6, 4), tile("b", 0, 4, 6, 4)],
+	});
+	expect(arrange([])).toEqual({ columns: 0, rows: 0, tiles: [] });
+});
+it("amplia no ponto dos dedos e não deixa a imagem sair da tela", () => {
+	const size = { width: 400, height: 200 };
+	const none = { scale: 1, x: 0, y: 0 };
+	expect(zoomPicture(none, 2, { x: 100, y: 50 }, size)).toEqual({ scale: 2, x: -100, y: -50 });
+	expect(zoomPicture(none, 100, { x: 0, y: 0 }, size).scale).toBe(8);
+	expect(zoomPicture({ scale: 2, x: -100, y: -50 }, 0.1, { x: 0, y: 0 }, size)).toEqual(none);
+	expect(panZoom({ scale: 2, x: -100, y: -50 }, 500, -500, size)).toEqual({ scale: 2, x: 0, y: -200 });
+	expect(clampZoom({ scale: 2, x: -900, y: 0 }, size)).toEqual({ scale: 2, x: -400, y: 0 });
+});
+it("só um gesto claro para o lado troca de câmera", () => {
+	expect(swipe(-120, 10)).toBe(1);
+	expect(swipe(120, -10)).toBe(-1);
+	expect(swipe(-30, 0)).toBe(0);
+	expect(swipe(-120, 90)).toBe(0);
+});
+it("depois da última vem a primeira, e quem sumiu começa do início", () => {
+	expect(neighbor(["a", "b", "c"], "c", 1)).toBe("a");
+	expect(neighbor(["a", "b", "c"], "a", -1)).toBe("c");
+	expect(neighbor(["a", "b"], "x", 1)).toBe("a");
+	expect(neighbor([], "x", 1)).toBeUndefined();
+});

@@ -6,6 +6,15 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.34.0 — 2026-12-28
+
+- **PTZ em câmeras XMEye:** o controle PTZ agora aparece também nelas. O aparelho não informa se a câmera gira, então o botão aparece em todas as XMEye.
+- **Segurar para girar:** a câmera se move enquanto o botão estiver apertado, sem o limite de 1,5 segundo por toque. Ao soltar, trocar de janela ou bloquear, ela para. Se o app travar, a parada acontece em até 1,5 segundo.
+- **PTZ pelo teclado e pelo controle de videogame:** com o PTZ aberto, use as setas, `Page Up` e `Page Down`, ou o analógico esquerdo e os gatilhos. Há três velocidades: lenta, média e rápida.
+- **Cada aparelho com seu nome e suas câmeras:** em **Ajustes → Acesso por outros aparelhos**, **Editar** muda o nome e escolhe o que aquele aparelho vê. Tirar uma câmera encerra o vídeo dela na hora. Quem já estava conectado continua vendo o mesmo de antes.
+- **Página dos outros aparelhos:** abre os layouts do computador, com a disposição adaptada à tela. Na câmera ampliada, dois dedos dão zoom, e deslizar ou usar as setas do controle da TV passa para a próxima. **Rodar** troca de layout ou de câmera sozinho. Ela continua só para assistir.
+- **Compartilhamento de tela:** no Windows, dá para deixar o MyLocalCam fora de chamadas, transmissões e capturas de tela. O app pergunta uma vez, e nada muda antes da resposta. Em **Ajustes → Compartilhamento de tela**, a janela principal e a câmera flutuante têm opções separadas. É um pedido ao sistema, não uma garantia.
+
 ## 0.33.0 — 2026-12-27
 
 - **Backup automático:** escolha uma pasta e uma senha em **Ajustes → Backup automático**. O app guarda ali uma cópia protegida quando algo muda, no máximo uma vez por dia, e mantém as 5 mais novas. A senha das cópias fica no cofre do sistema. Se a pasta não estiver disponível, o app avisa.

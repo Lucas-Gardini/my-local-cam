@@ -4,8 +4,9 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import type { Orientation } from "@shared/orientation";
-import type { Access } from "./access";
+import type { Access, StoredDevice } from "./access";
 import { isPrivateAddress } from "./address";
+import type { RemoteLayout } from "./shared";
 import { createHeaderRepair } from "./videoHeader";
 
 const COOKIE = "mlc";
@@ -24,8 +25,9 @@ interface SharedCamera {
 }
 interface Dependencies {
 	access: Access;
-	/** Only the cameras the user chose to share. */
-	cameras(): SharedCamera[];
+	/** Only the cameras the user chose to share with this device. */
+	cameras(device: StoredDevice): SharedCamera[];
+	layouts(allowed: SharedCamera[]): RemoteLayout[];
 	isLocked(): boolean;
 	changed(): void;
 	bridgeUrl(): string;
@@ -80,7 +82,7 @@ async function readBody(request: IncomingMessage) {
 
 /**
  * View-only access for other devices. This is the only thing the app ever exposes to the network:
- * it serves a fixed page, the names of the shared cameras and their video, relayed from go2rtc.
+ * it serves a fixed page, the names of the shared cameras and layouts and the video, relayed from go2rtc.
  */
 export function createRemoteServer(deps: Dependencies) {
 	const streams = new Set<Stream>();
@@ -118,8 +120,9 @@ export function createRemoteServer(deps: Dependencies) {
 		const session = authorize(request);
 		if (!session) return send(401);
 		const locked = deps.isLocked();
-		const cameras = locked ? [] : deps.cameras().map(({ id, name, orientation }) => ({ id, name, ...orientation }));
-		return send(200, JSON.stringify({ locked, cameras }), {
+		const allowed = locked ? [] : deps.cameras(session.device);
+		const cameras = allowed.map(({ id, name, orientation }) => ({ id, name, ...orientation }));
+		return send(200, JSON.stringify({ locked, cameras, layouts: deps.layouts(allowed) }), {
 			"Content-Type": "application/json",
 			"Set-Cookie": cookie(session.token),
 		});
@@ -155,7 +158,7 @@ export function createRemoteServer(deps: Dependencies) {
 		const session = authorize(request);
 		if (!session) return refuse(401);
 		if (deps.isLocked()) return refuse(423);
-		const camera = deps.cameras().find((entry) => entry.id === searchParams.get("camera"));
+		const camera = deps.cameras(session.device).find((entry) => entry.id === searchParams.get("camera"));
 		if (!camera) return refuse(404);
 		const active = watchers();
 		const own = [...streams].filter((stream) => stream.deviceId === session.device.id).length;
@@ -237,11 +240,14 @@ export function createRemoteServer(deps: Dependencies) {
 		isWatching: (deviceId: string) => watchers().has(deviceId),
 		/** Ends the video of anyone who lost access, and renews who is still watching. */
 		sweep() {
-			const allowed = new Set(deps.isLocked() ? [] : deps.cameras().map((camera) => camera.id));
 			for (const id of watchers()) deps.access.touch(id);
-			const devices = new Set(deps.access.list().map((device) => device.id));
+			const allowed = new Map(
+				deps.isLocked()
+					? []
+					: deps.access.list().map((device) => [device.id, new Set(deps.cameras(device).map(({ id }) => id))]),
+			);
 			for (const stream of [...streams])
-				if (!allowed.has(stream.cameraId) || !devices.has(stream.deviceId)) stream.close();
+				if (!allowed.get(stream.deviceId)?.has(stream.cameraId)) stream.close();
 		},
 		/** A device that vanished from the network never closes its connection. Call it every few seconds. */
 		heartbeat() {

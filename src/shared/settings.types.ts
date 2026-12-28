@@ -32,6 +32,13 @@ export interface PanelPreferences {
 	sleepTo: string | null;
 }
 
+/** Windows left out of calls, streams and screenshots. Machine-local. */
+export interface HideFromCapture {
+	/** Also the windows of the other monitors. */
+	main: boolean;
+	floating: boolean;
+}
+
 export interface MonitorInfo {
 	id: number;
 	name: string;
@@ -49,6 +56,10 @@ export interface AppPreferences extends VisualPreferences {
 	panel: PanelPreferences;
 	/** Opens the windows of the other monitors along with the app. */
 	reopenMonitors: boolean;
+	hideFromCapture: HideFromCapture;
+	/** Whether this system can do it. */
+	captureHideable: boolean;
+	captureAnswered: boolean;
 	idleMinutes?: number;
 	/** Locks together with Windows or Linux. */
 	lockWithSystem: boolean;
@@ -93,6 +104,7 @@ export interface UnlockResult {
 export interface UpdatePreferencesInput extends VisualPreferences {
 	panel?: PanelPreferences;
 	reopenMonitors?: boolean;
+	hideFromCapture?: HideFromCapture;
 	offlineAlerts?: OfflineAlerts;
 	idleMinutes?: number;
 	lockWithSystem?: boolean;

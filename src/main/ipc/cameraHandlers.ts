@@ -12,7 +12,7 @@ import type {
 	CameraViewModel,
 } from "@shared/camera.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema, orientationSchema, ptzPositionNameSchema } from "@shared/schemas";
+import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema, orientationSchema, ptzMoveSchema, ptzPositionNameSchema } from "@shared/schemas";
 import {
 	checkCamera,
 	confirmMove,
@@ -97,9 +97,9 @@ export function registerCameraHandlers(): void {
 			throw new Error("Não foi possível consultar o PTZ.");
 		}
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasPtz, async (_event, id: unknown, action: unknown) => {
+	ipcMain.handle(IPC_CHANNELS.camerasPtz, async (_event, id: unknown, move: unknown) => {
 		try {
-			await ptz(camera(id), z.enum(["up", "down", "left", "right", "in", "out", "stop"]).parse(action));
+			await ptz(camera(id), ptzMoveSchema.nullable().parse(move));
 		} catch {
 			throw new Error("Falha no comando PTZ.");
 		}

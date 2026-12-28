@@ -1,6 +1,7 @@
 import { type FormEvent, useRef, useState } from "react";
 import { AlertSettings } from "../components/AlertSettings";
 import { AutoBackupSettings } from "../components/AutoBackupSettings";
+import { CaptureSettings } from "../components/CaptureSettings";
 import { DataSettings } from "../components/DataSettings";
 import { FloatingSettings } from "../components/FloatingSettings";
 import { HistorySettings } from "../components/HistorySettings";
@@ -157,6 +158,8 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			<FloatingSettings idleLock={!!preferences.idleMinutes} />
 
 			<RemoteSettings />
+
+			<CaptureSettings preferences={preferences} update={updatePreferences} />
 
 			<LogSettings />
 

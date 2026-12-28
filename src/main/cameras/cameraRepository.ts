@@ -27,7 +27,7 @@ import { countOnvifChannels } from "./onvifResolver";
 import { resolveXmCamera } from "./xmResolver";
 import { injectCredentials, slugify } from "./sourceUtils";
 import { type Discovered, identify, search } from "./discovery";
-import { hasOnvif, hostOf, locate, moveCamera } from "./relocation";
+import { hasOnvif, hasPtz, hostOf, locate, moveCamera } from "./relocation";
 import { cameraGeneration, invalidateController, stopCameraOperations } from "./devices";
 
 function makeCameraId(name: string): string {
@@ -96,6 +96,7 @@ export function toViewModel(camera: Camera): CameraViewModel {
 		id: camera.id,
 		name: camera.name,
 		onvif: hasOnvif(camera),
+		ptz: hasPtz(camera),
 		enabled: camera.enabled,
 		fitMode: camera.fitMode,
 		orientation: camera.orientation ?? UPRIGHT,

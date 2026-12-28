@@ -3,6 +3,8 @@ export interface RemoteDevice {
 	name: string;
 	lastSeen: number;
 	watching: boolean;
+	/** Null sees every shared camera, including the ones shared later. */
+	cameraIds: string[] | null;
 }
 
 /** When the computer stays on for the devices watching. The screen may still turn off. */

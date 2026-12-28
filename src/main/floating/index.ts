@@ -7,6 +7,7 @@ import { listCameras, toViewModel } from "../cameras/cameraRepository";
 import { loadRenderer, webPreferences } from "../createWindow";
 import { guarded, isLocked } from "../ipc/guard";
 import { notify } from "../ipc/windowHandlers";
+import { captureShield } from "../screenCapture";
 import { applicationStore } from "../storage/applicationStore";
 import { placeFloating } from "./floatingBounds";
 import { createFloatingCamera, type FloatingWindow } from "./floatingCamera";
@@ -35,6 +36,7 @@ function openWindow(saved: FloatingBounds | undefined, closed: () => void): Floa
 		// The user turns the sound on in the settings, never by clicking this window.
 		webPreferences: { ...webPreferences, autoplayPolicy: "no-user-gesture-required" },
 	});
+	captureShield.add(win, "floating");
 	let adjusting = false;
 	const raise = () => {
 		win.setAlwaysOnTop(true, "screen-saver");

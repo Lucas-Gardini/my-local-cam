@@ -46,11 +46,12 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras na rede e cadastro de todos os canais de um DVR de uma vez.
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
 - Modo painel para telas dedicadas, e janelas em outros monitores, cada uma com o seu layout.
-- Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis.
+- Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis, por botões, teclado ou controle de videogame.
 - Trechos curtos salvos em MP4 quando você pede, e acesso ao que um DVR XMEye já gravou.
 - Aviso do sistema quando uma câmera cai, e na tela há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
-- Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir.
+- Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir, com câmeras escolhidas por aparelho.
+- Opção de deixar as câmeras fora de chamadas e capturas de tela, no Windows.
 - Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
 
 ## Instalação
@@ -107,7 +108,8 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-` e `0` para voltar ao normal. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - Com a câmera ampliada, **Girar 90°** e **Espelhar** corrigem a imagem de câmeras instaladas no teto ou de lado. A posição fica salva por câmera e vale também para foto, câmera flutuante, outros aparelhos e PTZ.
-- O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
+- O controle PTZ aparece em câmeras ONVIF e XMEye e depende do modelo. As XMEye não informam se giram, então o botão aparece em todas. Segure o botão para mover e solte para parar. Se o app travar, a câmera para em até 1,5 segundo. Nas XMEye, quem manda parar é o app: se o computador desligar ou perder a rede durante o movimento, ela pode continuar girando.
+- Com o PTZ aberto, as setas do teclado giram a câmera, e `Page Up` e `Page Down` controlam o zoom dela. Em um controle de videogame, use o analógico esquerdo e os gatilhos. O botão **Média** troca a velocidade.
 - Em câmeras que guardam posições, **PTZ → Posições** vai até uma delas com um clique ou salva a posição atual com um nome. As posições ficam na própria câmera, e o app pergunta antes de substituir uma.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
 - O diagnóstico também mede cada vídeo enquanto está aberto: quadros por segundo, taxa em Mbps, formato, tipo de conexão (WebRTC ou MSE), quadros perdidos e se a placa de vídeo decodifica aquele formato.
@@ -163,6 +165,9 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 3. Se o Windows perguntar, permita só em **redes privadas**.
 
 - Cada código vale para um aparelho e vence em 5 minutos. O acesso vence após 30 dias sem uso, e cada uso renova o prazo. **Remover** corta o acesso na hora.
+- **Editar** dá um nome ao aparelho e escolhe as câmeras dele. Sem escolha própria, ele vê todas as liberadas. Tirar uma câmera encerra o vídeo dela na hora.
+- O botão no topo da página troca entre **Todas as câmeras** e os layouts do computador. Em telas estreitas, as câmeras do layout ficam uma abaixo da outra. Só aparecem as câmeras liberadas para aquele aparelho.
+- Toque em uma câmera para ampliar. Dois dedos ou dois toques dão zoom, e deslizar passa para a próxima. Na TV, use as setas para os lados. **Rodar** troca de layout, ou de câmera com uma ampliada, a cada 10, 30 ou 60 segundos.
 - Abre em SD, com opção de HD e som. Até 4 aparelhos assistem ao mesmo tempo.
 - Com o app bloqueado, ninguém vê as câmeras. Enquanto alguém assiste, o bloqueio por inatividade fica suspenso.
 - **Ícone na tela de início:** no iPhone, abra a página no Safari e use **Compartilhar → Adicionar à Tela de Início**. Ela abre em tela própria, como um app. Se pedir um código, gere outro no computador. No Android, o menu do Chrome cria um atalho.
@@ -171,6 +176,15 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 - Com o computador desligado ou suspenso, não há transmissão.
 - Câmeras em H.265 podem não abrir em alguns navegadores.
 - **Fora de casa**, instale uma VPN pessoal, como o Tailscale, no computador e no aparelho. Escolha o endereço dela em **Rede usada no código**. Não abra portas no roteador.
+
+### Compartilhamento de tela
+
+No Windows, o app pergunta uma vez se deve ficar fora de chamadas, transmissões e capturas de tela. Mude quando quiser em **Ajustes → Compartilhamento de tela**, com uma opção para a janela principal e outra para a câmera flutuante.
+
+- Você continua vendo tudo. Quem recebe a tela vê o que está atrás da janela.
+- É um pedido ao sistema, não uma garantia: algum programa pode ignorar, e uma foto do monitor continua possível.
+- Em programas de acesso remoto, o app também pode sumir da tela.
+- No Linux, a opção não existe.
 
 ### Editor de layout
 
@@ -281,7 +295,7 @@ Depois de três senhas erradas, é preciso esperar para tentar de novo: 5 segund
 - O app só usa a internet para procurar versões novas e, quando você clica, baixar o instalador. Os dois vêm do GitHub, e o app não envia nada sobre você, o computador ou as câmeras. Como em qualquer site, o GitHub vê o seu endereço IP. A consulta só acontece depois da sua resposta na primeira abertura e para quando desligada.
 - Antes de instalar uma versão nova, o app confere no próprio computador um atestado assinado de que aquele arquivo foi gerado pela publicação deste repositório. Um instalador trocado, alterado ou de outra versão é apagado sem ser aberto.
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
-- O acesso por outros aparelhos vem desligado. Quando ligado, um servidor separado (porta 8377) entrega só uma página, os nomes das câmeras liberadas e o vídeo delas. Ele recusa conexões vindas da internet e nunca envia endereços ou senhas das câmeras. Na rede de casa, a transmissão usa HTTP, sem criptografia: quem controlar a rede pode interceptá-la. Pela VPN, ela vai criptografada.
+- O acesso por outros aparelhos vem desligado. Quando ligado, um servidor separado (porta 8377) entrega só uma página, os nomes das câmeras liberadas para aquele aparelho, os layouts em que elas estão e o vídeo delas. Ele recusa conexões vindas da internet e nunca envia endereços ou senhas das câmeras. Na rede de casa, a transmissão usa HTTP, sem criptografia: quem controlar a rede pode interceptá-la. Pela VPN, ela vai criptografada.
 - Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.
 - Na primeira abertura da versão 0.6, câmeras do formato anterior são migradas de forma atômica. Se qualquer entrada não puder ser descriptografada, o arquivo original não é parcialmente sobrescrito e o bridge não inicia.
 - O go2rtc recebe apenas uma configuração inline sem streams na linha de comando. As fontes são registradas pela API em loopback depois do boot e permanecem somente na memória; nenhum YAML com credenciais é criado.

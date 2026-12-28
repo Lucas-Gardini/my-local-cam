@@ -4,7 +4,7 @@ import type { FailedAttempts } from "../settings/unlockAttempts";
 import type { RemoteKeepAwake } from "@shared/remote.types";
 import type { StoredDevice } from "../remote/access";
 import type { SavedMonitor } from "../monitors";
-import type { OfflineAlerts, PanelPreferences, VisualPreferences } from "@shared/settings.types";
+import type { HideFromCapture, OfflineAlerts, PanelPreferences, VisualPreferences } from "@shared/settings.types";
 import { validateReferences } from "./references";
 import Store from "electron-store";
 import type { Camera } from "@shared/camera.types";
@@ -32,6 +32,8 @@ export interface StoredSettings extends VisualPreferences {
 	panel?: PanelPreferences;
 	reopenMonitors?: boolean;
 	monitors?: SavedMonitor[];
+	/** Absent until the user answers the question. */
+	hideFromCapture?: HideFromCapture;
 	idleMinutes?: number;
 	lockWithSystem?: boolean;
 	/** Absent until the user answers the question. */

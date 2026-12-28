@@ -1,10 +1,42 @@
 import { VideoRTC } from "/video-rtc.js";
+import { arrange, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
 
 const view = document.getElementById("view");
 let shown = ""; // what is on screen, so polling doesn't restart the videos
 let cameras = [];
+let layouts = [];
 let selected = null;
 let notice = "";
+/** Whether the cameras are on screen, and not a message. */
+let watching = false;
+let zoomed = false;
+
+/** Kept in this device. Some browsers refuse to store. */
+const saved = {
+	read(key) {
+		try {
+			return localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	},
+	write(key, value) {
+		try {
+			localStorage.setItem(key, value);
+		} catch {}
+	},
+};
+let layoutId = saved.read("layout") ?? "";
+const PACES = [0, 10, 30, 60];
+let pace = PACES.includes(Number(saved.read("pace"))) ? Number(saved.read("pace")) : 0;
+let lastChange = Date.now();
+const layout = () => layouts.find((entry) => entry.id === layoutId);
+/** In the order they appear on screen. */
+function visible() {
+	const chosen = layout();
+	if (!chosen) return cameras;
+	return arrange(chosen.tiles).tiles.map((tile) => cameras.find((camera) => camera.id === tile.camera)).filter(Boolean);
+}
 
 function element(tag, props, ...children) {
 	const node = Object.assign(document.createElement(tag), props);
@@ -97,17 +129,19 @@ function show(key, build) {
 	if (shown === key) return;
 	shown = key;
 	view.replaceChildren(build());
-	const first = view.querySelector("input,button");
+	const first = view.querySelector("input,button.camera") ?? view.querySelector("button");
 	if (first) first.focus({ preventScroll: true });
 }
 
 function message(title, text) {
+	watching = false;
 	show(title + text, () =>
 		element("div", { className: "message" }, element("h1", { textContent: title }), element("p", { textContent: text })),
 	);
 }
 
 function pairing() {
+	watching = false;
 	show(`pair${notice}`, () => {
 		const input = element("input", { maxLength: 12, autocomplete: "off", ariaLabel: "Código de acesso" });
 		const form = element(
@@ -129,12 +163,34 @@ function pairing() {
 	});
 }
 
+function button(textContent, ariaLabel, run, className = "") {
+	const node = element("button", { type: "button", textContent, ariaLabel, className });
+	node.addEventListener("click", () => run(node));
+	return node;
+}
+/** The text changes in place: building the screen again would restart the videos. */
+function paceButton(what) {
+	const text = () => (pace ? `Rodar: ${pace} s` : "Rodar: não");
+	return button(text(), `Trocar de ${what} sozinho`, (node) => {
+		pace = PACES[(PACES.indexOf(pace) + 1) % PACES.length];
+		saved.write("pace", pace);
+		node.textContent = text();
+	});
+}
+function openLayout(id) {
+	layoutId = id;
+	saved.write("layout", id);
+	render();
+}
+
 function grid() {
-	show(`grid${JSON.stringify(cameras)}`, () =>
-		element(
+	const chosen = layout();
+	show(`grid${JSON.stringify([cameras, chosen, layouts.map((entry) => entry.id)])}`, () => {
+		const places = chosen && arrange(chosen.tiles);
+		const wall = element(
 			"div",
-			{ className: "grid" },
-			...cameras.map((camera) => {
+			{ className: places ? "wall" : "grid" },
+			...visible().map((camera) => {
 				const { video, status } = player(camera, false);
 				const tile = element(
 					"button",
@@ -143,6 +199,12 @@ function grid() {
 					status,
 					element("span", { className: "name", textContent: camera.name }),
 				);
+				const place = places?.tiles.find((entry) => entry.camera === camera.id);
+				if (place)
+					tile.style.setProperty(
+						"--area",
+						`${place.y + 1} / ${place.x + 1} / span ${place.height} / span ${place.width}`,
+					);
 				tile.addEventListener("click", () => {
 					selected = { id: camera.id, high: false };
 					history.pushState(null, "");
@@ -150,52 +212,151 @@ function grid() {
 				});
 				return tile;
 			}),
-		),
+		);
+		if (places) {
+			wall.style.setProperty("--columns", places.columns);
+			wall.style.setProperty("--rows", places.rows);
+		}
+		if (!layouts.length) return wall;
+		const bar = element(
+			"div",
+			{ className: "bar" },
+			button(chosen?.name ?? "Todas as câmeras", "Trocar de layout", () => {
+				const ids = ["", ...layouts.map((entry) => entry.id)];
+				openLayout(neighbor(ids, chosen ? layoutId : "", 1));
+			}),
+		);
+		if (layouts.length > 1) bar.append(paceButton("layout"));
+		return element("div", { className: places ? "screen fit" : "screen" }, bar, wall);
+	});
+}
+
+/** The next camera of the layout, without another step in the history. */
+function goTo(step) {
+	const list = visible().map((camera) => camera.id);
+	if (list.length < 2) return;
+	selected = { id: neighbor(list, selected.id, step), high: selected.high };
+	render();
+}
+
+/** Two fingers zoom, one moves the picture. Without zoom, one finger to the side changes the camera. */
+function gestures(frame, picture) {
+	const none = { scale: 1, x: 0, y: 0 };
+	const fingers = new Map();
+	let current = none;
+	let start = null;
+	let lastTap = 0;
+	const size = () => ({ width: frame.clientWidth, height: frame.clientHeight });
+	const point = (event) => {
+		const box = frame.getBoundingClientRect();
+		return { x: event.clientX - box.left, y: event.clientY - box.top };
+	};
+	function set(next) {
+		current = next;
+		zoomed = next.scale > 1;
+		picture.style.transform = zoomed ? `translate(${next.x}px, ${next.y}px) scale(${next.scale})` : "";
+	}
+	const spread = () => {
+		const [a, b] = [...fingers.values()];
+		return { distance: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+	};
+	frame.addEventListener("pointerdown", (event) => {
+		if (event.target.closest("button")) return;
+		fingers.set(event.pointerId, point(event));
+		frame.setPointerCapture(event.pointerId);
+		start = fingers.size === 1 ? point(event) : null;
+	});
+	frame.addEventListener("pointermove", (event) => {
+		const old = fingers.get(event.pointerId);
+		if (!old) return;
+		const now = point(event);
+		if (fingers.size === 1) {
+			fingers.set(event.pointerId, now);
+			if (zoomed) set(panZoom(current, now.x - old.x, now.y - old.y, size()));
+			return;
+		}
+		const before = spread();
+		fingers.set(event.pointerId, now);
+		const after = spread();
+		const moved = panZoom(current, after.x - before.x, after.y - before.y, size());
+		set(zoomPicture(moved, after.distance / (before.distance || 1), after, size()));
+	});
+	const release = (event) => {
+		if (!fingers.delete(event.pointerId) || !start || event.type === "pointercancel") return;
+		const end = point(event);
+		const [dx, dy] = [end.x - start.x, end.y - start.y];
+		start = null;
+		if (Math.hypot(dx, dy) < 10) {
+			const now = Date.now();
+			if (now - lastTap < 300) set(zoomed ? none : zoomPicture(none, 2.5, end, size()));
+			lastTap = now;
+		} else if (!zoomed && swipe(dx, dy)) goTo(swipe(dx, dy));
+	};
+	frame.addEventListener("pointerup", release);
+	frame.addEventListener("pointercancel", release);
+	frame.addEventListener(
+		"wheel",
+		(event) => {
+			event.preventDefault();
+			set(zoomPicture(current, Math.exp(-Math.max(-200, Math.min(200, event.deltaY)) * 0.002), point(event), size()));
+		},
+		{ passive: false },
 	);
+	// Turning the phone changes the size, and the picture could end up outside.
+	if (window.ResizeObserver) new ResizeObserver(() => set(panZoom(current, 0, 0, size()))).observe(frame);
 }
 
 function single(camera) {
-	show(`one${JSON.stringify([camera, selected.high])}`, () => {
+	show(`one${JSON.stringify([camera, selected.high, visible().length > 1])}`, () => {
+		zoomed = false;
 		const { video, status } = player(camera, selected.high);
 		const box = element("div", { className: "single" });
-		const button = (textContent, ariaLabel, run) => {
-			const node = element("button", { type: "button", textContent, ariaLabel });
-			node.addEventListener("click", () => run(node));
-			return node;
-		};
-		const back = button("← Voltar", "Voltar para todas as câmeras", () => history.back());
-		back.className = "back";
+		const many = visible().length > 1;
+		const picture = element("div", { className: "picture" }, video);
+		const controls = element(
+			"div",
+			{ className: "controls" },
+			button("Som", "Ligar ou desligar o som", (node) => {
+				video.video.muted = !video.video.muted;
+				node.textContent = video.video.muted ? "Som" : "Mudo";
+			}),
+			button(selected.high ? "HD" : "SD", "Trocar a qualidade", () => {
+				selected = { id: camera.id, high: !selected.high };
+				render();
+			}),
+			button("Tela cheia", "Tela cheia", () => {
+				if (document.fullscreenElement) document.exitFullscreen();
+				else if (view.requestFullscreen) view.requestFullscreen().catch(() => {});
+				else if (video.video.webkitEnterFullscreen) video.video.webkitEnterFullscreen();
+			}),
+		);
+		if (many)
+			controls.prepend(
+				button("‹", "Câmera anterior", () => goTo(-1), "step"),
+				button("›", "Próxima câmera", () => goTo(1), "step"),
+				paceButton("câmera"),
+			);
 		const frame = element(
 			"div",
 			{ className: "camera" },
-			video,
+			picture,
 			status,
 			element("span", { className: "name", textContent: camera.name }),
-			back,
-			element(
-				"div",
-				{ className: "controls" },
-				button("Som", "Ligar ou desligar o som", (node) => {
-					video.video.muted = !video.video.muted;
-					node.textContent = video.video.muted ? "Som" : "Mudo";
-				}),
-				button(selected.high ? "HD" : "SD", "Trocar a qualidade", () => {
-					selected = { id: camera.id, high: !selected.high };
-					render();
-				}),
-				button("Tela cheia", "Tela cheia", () => {
-					if (document.fullscreenElement) document.exitFullscreen();
-					else if (box.requestFullscreen) box.requestFullscreen().catch(() => {});
-					else if (video.video.webkitEnterFullscreen) video.video.webkitEnterFullscreen();
-				}),
-			),
+			button("← Voltar", "Voltar para todas as câmeras", () => history.back(), "back"),
+			controls,
 		);
+		gestures(frame, picture);
 		box.append(frame);
 		return box;
 	});
 }
 
 function render() {
+	watching = true;
+	lastChange = Date.now();
+	draw();
+}
+function draw() {
 	const camera = selected && cameras.find((entry) => entry.id === selected.id);
 	if (camera) single(camera);
 	else if (cameras.length) grid();
@@ -217,8 +378,10 @@ async function refresh() {
 	if (!response.ok) return;
 	const state = await response.json();
 	cameras = state.cameras;
-	if (state.locked) message("MyLocalCam bloqueado", "Desbloqueie o app no computador para ver as câmeras.");
-	else render();
+	layouts = state.layouts;
+	if (state.locked) return message("MyLocalCam bloqueado", "Desbloqueie o app no computador para ver as câmeras.");
+	watching = true;
+	draw();
 }
 
 async function redeem(code) {
@@ -241,14 +404,26 @@ addEventListener("popstate", () => {
 });
 // TV remotes only send arrows and Enter.
 addEventListener("keydown", (event) => {
-	const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+	lastChange = Date.now();
 	if (event.key === "Escape" && selected) history.back();
-	if (!step || event.target.tagName === "INPUT") return;
-	const items = [...view.querySelectorAll("button")];
-	if (!items.length) return;
+	if (event.target.tagName === "INPUT") return;
+	const side = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+	const step = side ?? { ArrowDown: 1, ArrowUp: -1 }[event.key];
+	if (!step) return;
 	event.preventDefault();
-	items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+	if (side && selected && watching && visible().length > 1) return goTo(side);
+	const items = [...view.querySelectorAll("button")].filter((item) => item.getClientRects().length);
+	if (items.length) items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
 });
+addEventListener("pointerdown", () => {
+	lastChange = Date.now();
+});
+setInterval(() => {
+	if (!pace || !watching || zoomed || document.hidden || Date.now() - lastChange < pace * 1000) return;
+	if (selected) goTo(1);
+	else if (layouts.length > 1) openLayout(neighbor(layouts.map((entry) => entry.id), layoutId, 1));
+	lastChange = Date.now();
+}, 1000);
 
 const code = decodeURIComponent(location.hash.slice(1));
 if (code) {

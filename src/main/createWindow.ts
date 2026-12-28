@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BrowserWindow, dialog, screen } from "electron";
 import type { WindowBounds } from "./storage/applicationStore";
+import { captureShield } from "./screenCapture";
 import { createRecovery } from "./recovery";
 import { placeMain } from "./windowPlacement";
 
@@ -85,6 +86,7 @@ export function createMainWindow(bounds?: WindowBounds, fullscreen = false): Bro
 		webPreferences,
 	});
 
+	captureShield.add(window, "main");
 	if (bounds?.maximized) {
 		window.maximize();
 	}

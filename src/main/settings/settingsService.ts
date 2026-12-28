@@ -3,6 +3,7 @@ import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.ty
 import { gpuMonitor } from "../gpuMonitor";
 import { canReadLinuxLock } from "../linuxScreenLock";
 import { assertUnlocked } from "../ipc/guard";
+import { captureShield } from "../screenCapture";
 import { applicationStore } from "../storage/applicationStore";
 import { setLinuxAutostart } from "./linuxAutostart";
 import { hashPassword, verifyPassword } from "./passwordService";
@@ -21,6 +22,9 @@ function toPreferences(): AppPreferences {
 		offlineAlerts: settings.offlineAlerts ?? { cameraIds: [], minutes: 2, back: false },
 		panel: settings.panel ?? { fullscreen: false, layoutId: null, keepAwake: false, sleepFrom: null, sleepTo: null },
 		reopenMonitors: settings.reopenMonitors ?? false,
+		hideFromCapture: settings.hideFromCapture ?? { main: false, floating: false },
+		captureHideable: captureShield.available,
+		captureAnswered: settings.hideFromCapture !== undefined,
 		idleMinutes: settings.idleMinutes ?? 0,
 		lockWithSystem: settings.lockWithSystem ?? false,
 		systemLockReadable,
@@ -57,6 +61,7 @@ export function updatePreferences(input: UpdatePreferencesInput): AppPreferences
 	};
 	applicationStore.setSettings(updated);
 
+	captureShield.apply();
 	if (input.autostart !== undefined) {
 		setAutostart(updated.autostart);
 	}

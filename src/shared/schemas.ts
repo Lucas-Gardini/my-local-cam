@@ -48,6 +48,7 @@ export const updatePreferencesInputSchema = visualPreferences.extend({
 		})
 		.optional(),
 	reopenMonitors: z.boolean().optional(),
+	hideFromCapture: z.object({ main: z.boolean(), floating: z.boolean() }).optional(),
 	lockWithSystem: z.boolean().optional(),
 	updateCheck: z.boolean().optional(),
 	autostart: z.boolean().optional(),
@@ -65,6 +66,18 @@ export const updateFloatingInputSchema = z
 	})
 	.partial();
 
+export const changeDeviceInputSchema = z
+	.object({
+		name: z
+			.string()
+			.trim()
+			.min(1)
+			.max(40)
+			.regex(/^\P{Cc}+$/u),
+		cameraIds: z.array(z.string().max(1024)).max(1000).nullable(),
+	})
+	.partial();
+
 export const updateRemoteInputSchema = z
 	.object({
 		enabled: z.boolean(),
@@ -72,6 +85,11 @@ export const updateRemoteInputSchema = z
 		keepAwake: z.enum(["plugged", "always", "never"]),
 	})
 	.partial();
+
+const speedSchema = z.number().min(-1).max(1);
+export const ptzMoveSchema = z
+	.object({ x: speedSchema, y: speedSchema, zoom: speedSchema })
+	.refine(({ x, y, zoom }) => x || y || zoom, "Movimento vazio.");
 
 export const ptzPositionNameSchema = z
 	.string()

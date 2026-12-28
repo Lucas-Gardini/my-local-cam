@@ -84,3 +84,19 @@ it("só aceita endereços da rede de casa ou da VPN pessoal", () => {
 	for (const bad of ["8.8.8.8", "172.32.0.1", "100.128.0.1", "::ffff:8.8.8.8", "2001:db8::1", "", undefined])
 		expect(isPrivateAddress(bad), String(bad)).toBe(false);
 });
+
+it("renomeia e limita um aparelho sem mexer nos outros nem no acesso dele", () => {
+	const access = create();
+	const token = access.redeem(access.pair().code, "iPhone", "10.0.0.2") as string;
+	access.redeem(access.pair().code, "iPhone", "10.0.0.3");
+	// Two equal phones are born with different names.
+	expect(access.list().map(({ name }) => name)).toEqual(["iPhone", "iPhone 2"]);
+	const [{ id }] = access.list();
+	access.change(id, { name: "TV da sala", cameraIds: ["portao"] });
+	expect(access.device(token)).toMatchObject({ name: "TV da sala", cameraIds: ["portao"] });
+	expect(access.list()[1]).toMatchObject({ name: "iPhone 2" });
+	expect(access.list()[1].cameraIds).toBeUndefined();
+	access.change(id, { cameraIds: undefined });
+	expect(access.device(token)?.cameraIds).toBeUndefined();
+	expect(access.device(token)?.name).toBe("TV da sala");
+});

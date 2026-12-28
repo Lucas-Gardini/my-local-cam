@@ -24,3 +24,10 @@ it("só usa arquivos que o próprio servidor entrega", () => {
 	const page = String(pageAssets["/"].body);
 	for (const [, path] of page.matchAll(/(?:href|src)="([^"]+)"/g)) expect(pageAssets, path).toHaveProperty([path]);
 });
+
+it("o código da página só importa o que o servidor entrega", () => {
+	const app = String(pageAssets["/app.js"].body);
+	const imports = [...app.matchAll(/from "([^"]+)"/g)].map(([, path]) => path);
+	expect(imports).toEqual(["/video-rtc.js", "/view.js"]);
+	for (const path of imports) expect(pageAssets, path).toHaveProperty([path]);
+});

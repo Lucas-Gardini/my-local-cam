@@ -492,7 +492,7 @@ export function CameraCard({
 							Gravações
 						</button>
 					)}
-					{camera.onvif && state.status === "online" && !covered && (
+					{camera.ptz && state.status === "online" && !covered && (
 						<CameraPtz key={quality} id={camera.id} orientation={camera.orientation} onOpenChange={reveal.hold} />
 					)}
 					<div className="flex items-center gap-0.5 rounded-full bg-black/45 px-1 py-0.5 backdrop-blur-sm">

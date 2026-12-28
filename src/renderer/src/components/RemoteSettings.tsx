@@ -1,7 +1,7 @@
 import type { CameraViewModel } from "@shared/camera.types";
-import type { RemoteKeepAwake, RemoteState } from "@shared/remote.types";
+import type { RemoteDevice, RemoteKeepAwake, RemoteState } from "@shared/remote.types";
 import qrcode from "qrcode-generator";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useRemote } from "../stores/remoteStore";
 import { Toggle } from "./Toggle";
 
@@ -60,6 +60,112 @@ function Pairing({ remote, address }: { remote: RemoteState; address: string }) 
 	);
 }
 
+function Device({
+	device,
+	cameras,
+	onSave,
+	onRevoke,
+}: {
+	device: RemoteDevice;
+	/** Shared with all devices. */
+	cameras: CameraViewModel[];
+	onSave: (input: { name: string; cameraIds: string[] | null }) => Promise<boolean>;
+	onRevoke: () => void;
+}) {
+	const [draft, setDraft] = useState<{ name: string; cameraIds: string[] | null } | null>(null);
+	const own = device.cameraIds;
+
+	async function save(event: FormEvent) {
+		event.preventDefault();
+		if (draft && (await onSave(draft))) setDraft(null);
+	}
+	return (
+		<li className="py-2.5">
+			<div className="flex items-center justify-between gap-4">
+				<div className="min-w-0">
+					<div className="truncate text-sm text-zinc-100">{device.name}</div>
+					<p className="text-xs text-zinc-500">
+						{device.watching ? "Assistindo agora" : lastUse(device.lastSeen)}
+						{own && ` · ${own.length === 1 ? "1 câmera" : `${own.length} câmeras`}`}
+					</p>
+				</div>
+				<div className="flex shrink-0 gap-2">
+					{!draft && (
+						<button
+							type="button"
+							aria-label={`Editar ${device.name}`}
+							className="settings-secondary"
+							onClick={() => setDraft({ name: device.name, cameraIds: own })}
+						>
+							Editar
+						</button>
+					)}
+					<button
+						type="button"
+						aria-label={`Remover o acesso de ${device.name}`}
+						className="settings-secondary"
+						onClick={onRevoke}
+					>
+						Remover
+					</button>
+				</div>
+			</div>
+			{draft && (
+				<form onSubmit={(event) => void save(event)} className="mt-3 flex flex-col gap-3 text-xs text-zinc-300">
+					<input
+						autoFocus
+						required
+						maxLength={40}
+						aria-label="Nome do aparelho"
+						value={draft.name}
+						onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+						className="w-full max-w-xs rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 focus:border-zinc-500 focus:outline-none"
+					/>
+					<label className="inline-flex cursor-pointer items-center gap-2">
+						<input
+							type="checkbox"
+							checked={!draft.cameraIds}
+							onChange={(event) =>
+								setDraft({ ...draft, cameraIds: event.target.checked ? null : cameras.map(({ id }) => id) })
+							}
+						/>
+						Todas as câmeras liberadas, inclusive as que eu liberar depois
+					</label>
+					{draft.cameraIds && (
+						<fieldset aria-label="Câmeras deste aparelho" className="flex flex-wrap gap-x-5 gap-y-2 pl-6">
+							{cameras.map(({ id, name }) => (
+								<label key={id} className="inline-flex cursor-pointer items-center gap-2">
+									<input
+										type="checkbox"
+										checked={draft.cameraIds?.includes(id)}
+										onChange={(event) =>
+											setDraft({
+												...draft,
+												cameraIds: event.target.checked
+													? [...(draft.cameraIds ?? []), id]
+													: (draft.cameraIds ?? []).filter((other) => other !== id),
+											})
+										}
+									/>
+									{name}
+								</label>
+							))}
+						</fieldset>
+					)}
+					<div className="flex gap-2">
+						<button type="submit" className="settings-primary" disabled={!draft.name.trim()}>
+							Salvar
+						</button>
+						<button type="button" className="settings-secondary" onClick={() => setDraft(null)}>
+							Cancelar
+						</button>
+					</div>
+				</form>
+			)}
+		</li>
+	);
+}
+
 export function RemoteSettings() {
 	const remote = useRemote();
 	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
@@ -74,8 +180,10 @@ export function RemoteSettings() {
 		setError("");
 		try {
 			await action();
+			return true;
 		} catch {
 			setError("Não foi possível concluir. Tente novamente.");
+			return false;
 		}
 	}
 	const api = window.myLocalCam.remote;
@@ -196,22 +304,13 @@ export function RemoteSettings() {
 						{remote.devices.length > 0 && (
 							<ul aria-label="Aparelhos com acesso" className="divide-y divide-zinc-800 border-y border-zinc-800">
 								{remote.devices.map((device) => (
-									<li key={device.id} className="flex items-center justify-between gap-4 py-2.5">
-										<div>
-											<div className="text-sm text-zinc-100">{device.name}</div>
-											<p className="text-xs text-zinc-500">
-												{device.watching ? "Assistindo agora" : lastUse(device.lastSeen)}
-											</p>
-										</div>
-										<button
-											type="button"
-											aria-label={`Remover o acesso de ${device.name}`}
-											className="settings-secondary shrink-0"
-											onClick={() => void run(() => api.revoke(device.id))}
-										>
-											Remover
-										</button>
-									</li>
+									<Device
+										key={device.id}
+										device={device}
+										cameras={cameras.filter(({ id }) => remote.cameraIds.includes(id))}
+										onSave={(input) => run(() => api.changeDevice(device.id, input))}
+										onRevoke={() => void run(() => api.revoke(device.id))}
+									/>
 								))}
 							</ul>
 						)}

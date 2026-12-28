@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDiscardDialog } from "./components/DiscardDialog";
 import { EmptyLayout } from "./components/EmptyLayout";
 import { BackupNotice } from "./components/BackupNotice";
+import { CaptureQuestion } from "./components/CaptureQuestion";
 import { FloatingNotice } from "./components/FloatingNotice";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { StorageNotice } from "./components/StorageNotice";
@@ -360,6 +361,14 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			{!auxiliary && settingsState.preferences && !settingsState.preferences.updateCheckAnswered && (
 				<UpdateQuestion onAnswer={(updateCheck) => settingsState.updatePreferences({ updateCheck })} />
 			)}
+			{!auxiliary &&
+				settingsState.preferences?.updateCheckAnswered &&
+				settingsState.preferences.captureHideable &&
+				!settingsState.preferences.captureAnswered && (
+					<CaptureQuestion
+						onAnswer={(hide) => settingsState.updatePreferences({ hideFromCapture: { main: hide, floating: hide } })}
+					/>
+				)}
 			{shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
 			{discard.element}
 			{undo.element}

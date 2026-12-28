@@ -21,6 +21,14 @@ const groups: { title: string; keys: [string, string][] }[] = [
 		],
 	},
 	{
+		title: "Com o PTZ aberto",
+		keys: [
+			["← ↑ ↓ →", "Gira a câmera enquanto estiver apertada"],
+			["Page Up / Down", "Aproxima ou afasta, nas câmeras com zoom"],
+			["Controle", "Analógico esquerdo gira, gatilhos dão zoom"],
+		],
+	},
+	{
 		title: "Lista de câmeras",
 		keys: [["Alt + ↑ ↓", "Muda a ordem da câmera em foco"]],
 	},

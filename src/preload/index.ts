@@ -25,7 +25,7 @@ const api: MyLocalCamApi = {
 		findAgain: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasFindAgain, id),
 		confirmMove: (id, to) => ipcRenderer.invoke(IPC_CHANNELS.camerasConfirmMove, id, to),
 		ptzCapabilities: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzCapabilities, id),
-		ptz: (id, action) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtz, id, action),
+		ptz: (id, move) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtz, id, move),
 		ptzPositions: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzPositions, id),
 		ptzGoTo: (id, token) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzGoTo, id, token),
 		ptzSavePosition: (id, name, replace) =>
@@ -72,6 +72,7 @@ const api: MyLocalCamApi = {
 		update: (input) => ipcRenderer.invoke(IPC_CHANNELS.remoteUpdate, input),
 		pair: () => ipcRenderer.invoke(IPC_CHANNELS.remotePair),
 		revoke: (deviceId) => ipcRenderer.invoke(IPC_CHANNELS.remoteRevoke, deviceId),
+		changeDevice: (deviceId, input) => ipcRenderer.invoke(IPC_CHANNELS.remoteChangeDevice, deviceId, input),
 	},
 
 	photos: {

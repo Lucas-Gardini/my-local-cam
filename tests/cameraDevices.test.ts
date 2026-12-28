@@ -27,6 +27,7 @@ vi.mock("onvif", () => ({
 		}
 	},
 }));
+const left = { x: -0.5, y: 0, zoom: 0 };
 const camera = {
 	id: "one",
 	sourceType: "onvif",
@@ -61,15 +62,18 @@ it("enforces advertised axes, a device timeout and immediate stop on lock", asyn
 		panTilt: true,
 		zoom: false,
 	});
-	await expect(devices.ptz(camera, "in")).rejects.toThrow();
-	await devices.ptz(camera, "left");
+	await expect(devices.ptz(camera, { x: 0, y: 0, zoom: 0.5 })).rejects.toThrow();
+	await devices.ptz(camera, left);
 	expect(move).toHaveBeenCalledWith(
 		expect.objectContaining({ x: -0.5, timeout: 1500 }),
 		expect.any(Function),
 	);
+	// Holding: the camera gets the same movement again, with a new time limit.
+	await devices.ptz(camera, left);
+	expect(move).toHaveBeenCalledTimes(2);
 	await devices.stopCameraOperations();
 	expect(stop).toHaveBeenCalledTimes(1);
-	await expect(devices.ptz(camera, "left")).rejects.toThrow();
+	await expect(devices.ptz(camera, left)).rejects.toThrow();
 });
 
 function profile(token: string, width: number, sourceToken?: string | number, ptz = false) {
@@ -115,7 +119,7 @@ it("só move o PTZ do canal que está sendo exibido", async () => {
 		profile("ch1-ptz", 640, "s1", true),
 	];
 	expect(await devices.ptzCapabilities(camera)).toEqual({ panTilt: true, zoom: false });
-	await devices.ptz(camera, "left");
+	await devices.ptz(camera, left);
 	expect(move).toHaveBeenCalledWith(
 		expect.objectContaining({ profileToken: "ch1-ptz" }),
 		expect.any(Function),
@@ -135,7 +139,7 @@ it("abre o canal pedido no endereço, em vídeo e em PTZ", async () => {
 	const devices = await import("../src/main/cameras/devices");
 	move.mockClear();
 	await devices.ptzCapabilities({ ...second, id: "two" });
-	await devices.ptz({ ...second, id: "two" }, "left");
+	await devices.ptz({ ...second, id: "two" }, left);
 	expect(move).toHaveBeenCalledWith(expect.objectContaining({ profileToken: "ch2-hd" }), expect.any(Function));
 });
 it("um canal que não existe mais falha em vez de mostrar outro", async () => {

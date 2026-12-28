@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-	cameraDirection,
+	cameraMove,
 	isTurned,
 	type Orientation,
 	pictureMatrix,
@@ -50,8 +50,12 @@ it("não aplica transformação na posição normal", () => {
 });
 
 it("o PTZ segue a direção vista na tela", () => {
+	const names: Record<string, string> = { "0,1": "up", "1,0": "right", "0,-1": "down", "-1,0": "left" };
 	const all = (orientation: Orientation) =>
-		(["up", "right", "down", "left"] as const).map((direction) => cameraDirection(direction, orientation));
+		[[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, y]) => {
+			const move = cameraMove({ x, y, zoom: 0 }, orientation);
+			return names[`${move.x},${move.y}`];
+		});
 	expect(all(at(0))).toEqual(["up", "right", "down", "left"]);
 	// Turned clockwise, the right of the screen is the top of the video.
 	expect(all(at(90))).toEqual(["left", "up", "right", "down"]);
@@ -59,6 +63,6 @@ it("o PTZ segue a direção vista na tela", () => {
 	expect(all(at(270))).toEqual(["right", "down", "left", "up"]);
 	expect(all(at(0, true))).toEqual(["up", "left", "down", "right"]);
 	expect(all(at(90, true))).toEqual(["left", "down", "right", "up"]);
-	expect(cameraDirection("in", at(180, true))).toBe("in");
-	expect(cameraDirection("stop", at(180, true))).toBe("stop");
+	expect(cameraMove({ x: 0, y: 0, zoom: 1 }, at(180, true))).toEqual({ x: 0, y: 0, zoom: 1 });
+	expect(cameraMove({ x: 0.5, y: 0.2, zoom: 0 }, at(90))).toEqual({ x: -0.2, y: 0.5, zoom: 0 });
 });
