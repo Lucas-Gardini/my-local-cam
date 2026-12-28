@@ -2,7 +2,8 @@ import type { Cam } from "onvif";
 import { onvifChannelOf } from "@shared/dvr";
 import type { Camera, PtzAction, PtzPositions } from "@shared/camera.types";
 import { cancelDiscovery } from "./discovery";
-import { channelProfiles, connectCam } from "./onvifResolver";
+import { channelProfiles, channelUnknown, connectCam } from "./onvifResolver";
+import { hasOnvif } from "./relocation";
 
 interface Controller {
 	cam: Cam;
@@ -23,11 +24,13 @@ export function cameraGeneration() {
 }
 
 export async function ptzCapabilities(camera: Camera) {
-	if (camera.sourceType !== "onvif" || !camera.enabled)
+	if (!hasOnvif(camera) || !camera.enabled)
 		throw new Error("PTZ indisponível.");
 	const start = generation;
 	const cam = await connectCam(camera);
 	if (start !== generation) throw new Error("Operação cancelada.");
+	// Moving the camera of another channel would be worse than not moving any.
+	if (camera.sourceType === "rtsp" && channelUnknown(camera, cam.profiles ?? [])) return { panTilt: false, zoom: false };
 	const profile = channelProfiles(cam.profiles, onvifChannelOf(camera.xaddrs)).find(
 		(p) =>
 			p.PTZConfiguration &&

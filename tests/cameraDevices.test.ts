@@ -143,3 +143,11 @@ it("um canal que não existe mais falha em vez de mostrar outro", async () => {
 	const third = { ...camera, xaddrs: "https://cam/onvif/device_service#channel=3" };
 	await expect(onvif.resolveOnvifCamera(third)).rejects.toThrow(/canal 3/i);
 });
+
+it("com RTSP digitado, não move um DVR sem saber o canal", async () => {
+	const devices = await import("../src/main/cameras/devices");
+	profiles = [profile("ch1", 1280, "s1", true), profile("ch2", 1280, "s2", true)];
+	const typed = { ...camera, id: "typed", sourceType: "rtsp", lowQualitySource: "rtsp://cam/ch2" } as Camera;
+	expect(await devices.ptzCapabilities(typed)).toEqual({ panTilt: false, zoom: false });
+	expect(await devices.ptzCapabilities({ ...typed, xaddrs: `${camera.xaddrs}#channel=2` })).toEqual({ panTilt: true, zoom: false });
+});

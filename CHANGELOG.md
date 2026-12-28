@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.32.1 — 2026-12-27
+
+- **Corrigido:** o controle PTZ não aparecia em câmeras cadastradas com o endereço ONVIF e também com as URLs RTSP preenchidas. Agora aparece, desde que os dois endereços sejam do mesmo aparelho.
+
 ## 0.32.0 — 2026-12-27
 
 - **Posições salvas no PTZ:** nas câmeras ONVIF compatíveis, o controle PTZ tem o botão **Posições**. Ele lista as posições guardadas na câmera, leva até elas com um clique e salva a posição atual com um nome. Se o nome já existir, o app pergunta antes de substituir. A **Posição inicial** aparece quando a câmera tem uma.

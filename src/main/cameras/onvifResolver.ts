@@ -89,6 +89,10 @@ export function channelProfiles(profiles: OnvifProfile[], channel: number): Onvi
 	return profiles.filter((profile) => sourceOf(profile) === sources[channel - 1]);
 }
 
+/** With RTSP addresses typed by hand, nothing says which channel of a DVR they show. */
+export const channelUnknown = (camera: Pick<ImportedCamera, "xaddrs">, profiles: OnvifProfile[]) =>
+	sourcesOf(profiles).length > 1 && !/#channel=\d/i.test(camera.xaddrs);
+
 export async function countOnvifChannels(
 	device: Pick<ImportedCamera, "xaddrs" | "username" | "password">,
 ): Promise<number> {

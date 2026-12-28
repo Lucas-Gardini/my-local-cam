@@ -8,6 +8,16 @@ export function hostOf(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualit
 	return HOST.exec(address?.trim() ?? "")?.[1].toLowerCase() ?? null;
 }
 
+/**
+ * Whether PTZ can be asked. With RTSP addresses typed by hand, the ONVIF one counts only on the same
+ * host: the password was given for that device, and must not go to another.
+ */
+export function hasOnvif(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualitySource">): boolean {
+	if (camera.sourceType !== "rtsp") return camera.sourceType === "onvif";
+	const address = camera.xaddrs.trim();
+	return /^https?:/i.test(address) && HOST.exec(address)?.[1].toLowerCase() === hostOf(camera);
+}
+
 /** Works on the text, so the password and the rest of the address stay exactly as they were. */
 export function changeHost(address: string, from: string, to: string): string {
 	const host = HOST.exec(address);

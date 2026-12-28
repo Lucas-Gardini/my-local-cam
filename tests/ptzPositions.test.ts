@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import type { Camera } from "@shared/camera.types";
+import { hasOnvif } from "../src/main/cameras/relocation";
 import { ptzPositionNameSchema } from "@shared/schemas";
 import { ptzCapabilities, ptzGoTo, ptzPositions, ptzSavePosition, stopCameraOperations } from "../src/main/cameras/devices";
 // @ts-expect-error plain script shared with the smoke test
@@ -17,6 +18,16 @@ afterEach(async () => {
 	device.stop();
 });
 
+it("oferece PTZ com URLs RTSP digitadas, só se o ONVIF for do mesmo aparelho", async () => {
+	const camera = { ...(await open({})), id: "rtsp", sourceType: "rtsp", lowQualitySource: "rtsp://u:p@127.0.0.1:554/onvif2" } as Camera;
+	expect(hasOnvif(camera)).toBe(true);
+	expect(await ptzCapabilities(camera)).toEqual({ panTilt: true, zoom: false });
+	const other = { ...camera, lowQualitySource: "rtsp://u:p@127.0.0.2:554/onvif2" };
+	expect(hasOnvif(other)).toBe(false);
+	await expect(ptzCapabilities(other)).rejects.toThrow();
+	expect(hasOnvif({ ...camera, xaddrs: "" })).toBe(false);
+	expect(hasOnvif({ ...camera, sourceType: "dvrip", xaddrs: "xm://127.0.0.1:34567/:0" })).toBe(false);
+});
 it("lista e vai só a posições que a câmera informou", async () => {
 	const camera = await open({ positions: [["001", "Portão"], ["a&b", "12"], ["9", ""]] });
 	await expect(ptzGoTo(camera, "001")).rejects.toThrow();
