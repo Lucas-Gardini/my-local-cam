@@ -107,7 +107,7 @@ export function LayoutSelector({
 										{selected ? (
 											<Check className="h-3.5 w-3.5 text-zinc-100" />
 										) : (
-											<span className="font-mono text-xs tabular-nums text-zinc-500">
+											<span className="font-mono text-xs tabular-nums text-zinc-400">
 												{layout.tiles.length}
 											</span>
 										)}
@@ -134,7 +134,7 @@ export function LayoutSelector({
 										value={newName}
 										onChange={(event) => setNewName(event.target.value)}
 										placeholder="Nome do layout"
-										className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+										className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 									/>
 									<button
 										type="submit"

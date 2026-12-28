@@ -50,13 +50,13 @@ export function HistorySettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Histórico de quedas</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					Últimos {HISTORY_DAYS} dias, só neste computador. O app só sabe de uma queda enquanto o vídeo da câmera
 					está aberto.
 				</p>
 			</div>
 			<div className="flex flex-col gap-3">
-				{cameras?.length === 0 && <p className="text-xs text-zinc-500">Nenhuma câmera cadastrada.</p>}
+				{cameras?.length === 0 && <p className="text-xs text-zinc-400">Nenhuma câmera cadastrada.</p>}
 				{cameras?.map(({ cameraId, name, since, falls, fallCount, time }) => (
 					<details key={cameraId} className="rounded-xl border border-zinc-800/90 bg-zinc-900/50 px-4 py-3">
 						<summary className="cursor-pointer text-sm text-zinc-100">
@@ -84,7 +84,7 @@ export function HistorySettings() {
 								</div>
 							))}
 						</dl>
-						<p className="mt-2 text-[11px] text-zinc-500">Desde {moment(since)}</p>
+						<p className="mt-2 text-xs text-zinc-400">Desde {moment(since)}</p>
 						{falls.length > 0 && (
 							<ul className="mt-3 flex max-h-56 flex-col gap-1.5 overflow-y-auto border-t border-zinc-800 pt-3 text-xs">
 								{falls.map((fall) => (
@@ -96,7 +96,7 @@ export function HistorySettings() {
 							</ul>
 						)}
 						{fallCount > falls.length && (
-							<p className="mt-2 text-[11px] text-zinc-500">Aparecem as {falls.length} mais recentes.</p>
+							<p className="mt-2 text-xs text-zinc-400">Aparecem as {falls.length} mais recentes.</p>
 						)}
 					</details>
 				))}

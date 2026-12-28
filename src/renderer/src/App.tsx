@@ -1,5 +1,5 @@
 import logo from "./assets/logo.png";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDiscardDialog } from "./components/DiscardDialog";
 import { EmptyLayout } from "./components/EmptyLayout";
 import { BackupNotice } from "./components/BackupNotice";
@@ -18,6 +18,7 @@ import { addToLayout, applyLayoutPreset, detectLayoutPreset, type LayoutPreset }
 import type { SessionState } from "@shared/ipc.types";
 import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./lib/cameraSignal";
 import type { CameraLayoutTile } from "@shared/layout.types";
+import { createStatusAnnouncer } from "./lib/statusAnnouncer";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
 import { announcePhotos, photographAllToFolder } from "./lib/photos";
 import { PhotoNotice } from "./components/PhotoNotice";
@@ -95,6 +96,18 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		setCameraStatuses((prev) => trackStatus(prev, cameraId, state));
 	}, []);
 
+	const [announce] = useState(createStatusAnnouncer);
+	const [announcement, setAnnouncement] = useState("");
+	const { cameras } = camerasState;
+	useEffect(() => {
+		const text = announce(
+			cameras.flatMap(({ id, name }) =>
+				cameraStatuses[id] ? [{ id, name, status: cameraStatuses[id].status }] : [],
+			),
+		);
+		if (text) setAnnouncement(text);
+	}, [announce, cameras, cameraStatuses]);
+
 	const discard = useDiscardDialog();
 	const { confirm: confirmDiscard } = discard;
 	const navigate = useCallback(
@@ -152,6 +165,31 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		return () => document.removeEventListener("visibilitychange", report);
 	}, [page]);
 
+	/** Asked by a shortcut or another program. */
+	const [openRequest, setOpenRequest] = useState<{ cameraId: string | null } | null>(null);
+	const requestDone = useCallback(() => setOpenRequest(null), []);
+	const openTarget = useRef<() => Promise<void>>();
+	openTarget.current = async () => {
+		const target = await window.myLocalCam.session.takeTarget();
+		if (!target) return;
+		const { layoutId, cameraId, problems } = target;
+		if (problems.length) announcePhotos({ saved: 0, failed: 0, text: problems.join(" ") });
+		if ((!layoutId && !cameraId) || !(await confirmDiscard())) return;
+		setPage("viewer");
+		if (layoutId) await selectLayout(layoutId);
+		setOpenRequest({ cameraId: cameraId ?? null });
+	};
+	const ready = !!baseUrl && !settingsState.loading;
+	useEffect(() => {
+		// Before this, there is nowhere to show a warning.
+		if (auxiliary || !ready) return;
+		const open = () => void openTarget.current?.().catch(() => {});
+		open();
+		return window.myLocalCam.session.onChange((kind) => {
+			if (kind === "open") open();
+		});
+	}, [auxiliary, ready]);
+
 	const canLock = !!settingsState.preferences?.hasUnlockPassword;
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
@@ -182,11 +220,11 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 		return () => window.removeEventListener("keydown", handleKeydown);
 	}, [navigate, canLock]);
 
-	if (!baseUrl || settingsState.loading) {
+	if (!baseUrl || !ready) {
 		return (
-			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#050506] text-zinc-500">
+			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#050506] text-zinc-400">
 				<img src={logo} alt="" className="h-12 w-12" />
-				<span className="font-mono text-[11px] uppercase tracking-[0.14em]">
+				<span className="font-mono text-xs uppercase tracking-[0.14em]">
 					MyLocalCam · Preparando câmeras…
 				</span>
 			</div>
@@ -298,6 +336,8 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 							onExpandedChange={setExpanded}
 							layout={layoutsState.selected}
 							layoutIds={layoutIds}
+							request={openRequest}
+							onRequestDone={requestDone}
 							onSelectLayout={openLayout}
 							cameras={camerasState.cameras}
 							baseUrl={baseUrl}
@@ -373,6 +413,9 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			{discard.element}
 			{undo.element}
 			<PhotoNotice />
+			<span role="status" className="sr-only">
+				{announcement}
+			</span>
 		</div>
 	);
 }

@@ -80,7 +80,7 @@ export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 						value={password}
 						onChange={(event) => setPassword(event.target.value)}
 						placeholder="Senha"
-						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-center text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-center text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 					/>
 					<button
 						type="submit"

@@ -64,6 +64,14 @@ export interface SessionState {
 	weakStorage: boolean;
 }
 
+/** What a shortcut or another program asked to see. */
+export interface OpenTarget {
+	layoutId?: string;
+	cameraId?: string;
+	/** What could not be opened, ready to show. */
+	problems: string[];
+}
+
 export interface MyLocalCamApi {
 	cameras: {
 		list(): Promise<CameraViewModel[]>;
@@ -143,6 +151,8 @@ export interface MyLocalCamApi {
 		update(input: Partial<FloatingPreferences>): Promise<FloatingState>;
 		/** Lets the user drag and resize the window. Turning it off saves the place. */
 		adjust(on: boolean): Promise<void>;
+		/** The same by the keyboard, in pixels, only while adjusting. */
+		nudge(x: number, y: number, resize: boolean): Promise<void>;
 	};
 
 	remote: {
@@ -242,6 +252,8 @@ export interface MyLocalCamApi {
 		/** Layout remembered for the monitor of this window. Null in the main one. */
 		windowLayout(): Promise<string | null>;
 		rememberLayout(id: string): Promise<void>;
+		/** Once per request, only for the main window. `onChange` says "open" when there is another. */
+		takeTarget(): Promise<OpenTarget | null>;
 		/** Whether this window is showing Ao vivo, to hold the screen on. */
 		watching(on: boolean): Promise<void>;
 		/** Saves what is on screen to a file, without names or addresses. */
@@ -318,6 +330,7 @@ export const IPC_CHANNELS = {
 	floatingState: "floating:state",
 	floatingUpdate: "floating:update",
 	floatingAdjust: "floating:adjust",
+	floatingNudge: "floating:nudge",
 
 	remoteState: "remote:state",
 	remoteUpdate: "remote:update",

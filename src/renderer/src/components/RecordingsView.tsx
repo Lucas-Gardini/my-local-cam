@@ -59,7 +59,7 @@ function Timeline({ segments, at, onSeek }: { segments: RecordingSegment[]; at: 
 					<span className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_0_1px_black]" style={{ left: `${(at / DAY) * 100}%` }} />
 				)}
 			</div>
-			<div aria-hidden className="mt-1 flex justify-between font-mono text-[10px] text-zinc-500">
+			<div aria-hidden className="mt-1 flex justify-between font-mono text-xs text-zinc-400">
 				{Array.from({ length: 13 }, (_, index) => (
 					<span key={index * 2}>{String(index * 2).padStart(2, "0")}h</span>
 				))}
@@ -305,7 +305,7 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 					>
 						{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
 					</button>
-					<div className="ml-auto flex gap-3 text-[11px] text-zinc-400">
+					<div className="ml-auto flex gap-3 text-xs text-zinc-400">
 						{(Object.keys(names) as RecordingSegment["event"][])
 							.filter((event) => segments.some((segment) => segment.event === event))
 							.map((event) => (

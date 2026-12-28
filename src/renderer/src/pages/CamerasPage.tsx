@@ -349,7 +349,7 @@ export function CamerasPage({
 	const editingCheck = editingCamera ? checks.resultOf(editingCamera) : undefined;
 
 	const fieldClasses =
-		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none scroll-mb-24";
+		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none scroll-mb-24";
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8 text-zinc-100">
@@ -459,7 +459,7 @@ export function CamerasPage({
 				<aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-8 lg:max-h-[calc(100vh-7rem)] lg:self-start">
 					<div className="flex items-center justify-between px-1">
 						<span className="eyebrow">Cadastradas</span>
-						<span className="font-mono text-[11px] text-zinc-500">
+						<span className="font-mono text-xs text-zinc-400">
 							{count.total > 0 && count.unverified === count.total
 								? "Não verificadas"
 								: `${count.online} de ${count.total} no ar`}
@@ -493,7 +493,7 @@ export function CamerasPage({
 					/>
 
 					{!editingId && (
-						<p className="px-1 pt-1 text-[11px] leading-relaxed text-zinc-500">
+						<p className="px-1 pt-1 text-xs leading-relaxed text-zinc-400">
 							O status aparece enquanto o vídeo está aberto ou ao clicar em{" "}
 							<span className="font-medium text-zinc-300">Verificar agora</span>. Use o editor de layout para organizá-las na grade.
 						</p>
@@ -513,7 +513,7 @@ export function CamerasPage({
 							<div className="flex items-center gap-2">
 								<span
 									title={editingCheck && !editingCheck.ok ? `Última verificação: ${editingCheck.message}` : undefined}
-									className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-200"
+									className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1 font-mono text-xs uppercase tracking-[0.14em] text-zinc-200"
 								>
 									<span
 										className={`h-1.5 w-1.5 rounded-full ${
@@ -632,7 +632,7 @@ export function CamerasPage({
 										}
 										className={`${fieldClasses} font-mono`}
 									/>
-									<p className="mt-1.5 text-[11px] text-zinc-500">
+									<p className="mt-1.5 text-xs text-zinc-400">
 										Aceita endereço ONVIF, xm:// ou deixe em branco se informar URLs RTSP.
 									</p>
 								</div>
@@ -644,7 +644,7 @@ export function CamerasPage({
 												<div className="text-xs font-medium text-zinc-200">
 													Busca na rede local
 												</div>
-												<p className="mt-0.5 text-[11px] text-zinc-500">
+												<p className="mt-0.5 text-xs text-zinc-400">
 													Encontra câmeras ONVIF e aparelhos XMEye em todas as redes deste computador.
 												</p>
 											</div>
@@ -711,7 +711,7 @@ export function CamerasPage({
 											<summary className="cursor-pointer select-none font-medium text-zinc-300">
 												Autorizar outro host RTSP indicado pelo ONVIF
 											</summary>
-											<p className="my-2 text-[11px] leading-relaxed">
+											<p className="my-2 text-xs leading-relaxed">
 												Digite apenas um host que você verificou. Ele poderá receber a senha da
 												câmera.
 											</p>
@@ -740,15 +740,15 @@ export function CamerasPage({
 									<div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 text-xs text-zinc-300">
 										{xmAddress ? (
 											<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono">
-												<dt className="text-zinc-500">Tipo</dt>
+												<dt className="text-zinc-400">Tipo</dt>
 												<dd>XMEye / DVR-IP</dd>
-												<dt className="text-zinc-500">DVR</dt>
+												<dt className="text-zinc-400">DVR</dt>
 												<dd>
 													{xmAddress.host}:{xmAddress.port}
 												</dd>
-												<dt className="text-zinc-500">Canal</dt>
+												<dt className="text-zinc-400">Canal</dt>
 												<dd>{xmAddress.channel}</dd>
-												<dt className="text-zinc-500">Qualidade</dt>
+												<dt className="text-zinc-400">Qualidade</dt>
 												<dd>Automática pelo DVR</dd>
 											</dl>
 										) : (
@@ -842,7 +842,7 @@ export function CamerasPage({
 										disabled={saving || testing}
 										type="button"
 										onClick={resetForm}
-										className="ml-auto rounded-full px-3 py-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-200"
+										className="ml-auto rounded-full px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:text-zinc-200"
 									>
 										Cancelar edição
 									</button>

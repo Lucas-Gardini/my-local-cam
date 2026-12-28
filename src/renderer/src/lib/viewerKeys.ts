@@ -3,6 +3,7 @@ interface Press {
 	ctrlKey: boolean;
 	altKey: boolean;
 	metaKey: boolean;
+	shiftKey?: boolean;
 	repeat: boolean;
 }
 
@@ -25,7 +26,8 @@ export function viewerAction(press: Press, screen: Screen): { camera: string } |
 	}
 	const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
 	const { cameras, expanded } = screen;
-	if (!step || ctrlKey || !expanded || cameras.length < 2) return null;
+	// Shift with the arrows belongs to the zoom.
+	if (!step || ctrlKey || press.shiftKey || !expanded || cameras.length < 2) return null;
 	const at = cameras.indexOf(expanded);
 	return { camera: cameras[(at + step + cameras.length) % cameras.length] };
 }

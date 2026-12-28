@@ -50,14 +50,14 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Aparência</h2>
-					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						O painel usa só preto, branco e cinzas. O tema escuro é o padrão.
 					</p>
 				</div>
 				<div className="flex items-center justify-between gap-4">
 					<div>
 						<div className="text-sm font-medium text-zinc-100">Tema claro</div>
-						<p className="mt-0.5 text-xs text-zinc-500">
+						<p className="mt-0.5 text-xs text-zinc-400">
 							Inverte o painel para fundo claro. As transmissões continuam escuras.
 						</p>
 					</div>
@@ -72,7 +72,7 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Reprodução</h2>
-					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						Qualidade das transmissões exibidas nas câmeras.
 					</p>
 				</div>
@@ -80,7 +80,7 @@ export function DataSettings({
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Qualidade padrão</div>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								Na grade e ao ampliar. O botão HD ou SD de cada câmera muda só ela, e só naquele layout.
 							</p>
 						</div>
@@ -119,7 +119,7 @@ export function DataSettings({
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">SD em quadros pequenos</div>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								Alivia o computador onde a diferença não aparece: quadros com menos de 480 pixels de
 								largura. Ao ampliar, volta para a qualidade padrão.
 							</p>
@@ -134,7 +134,7 @@ export function DataSettings({
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Qualidade adaptativa</div>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								{adaptive === "auto"
 									? "SD na grade só enquanto outro programa, como um jogo, usar muito a placa de vídeo. Depois volta sozinha."
 									: "SD na grade e HD ao ampliar uma câmera."}
@@ -170,14 +170,14 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Fotos e trechos</h2>
-					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						Onde ficam as imagens e os trechos de vídeo que você salva.
 					</p>
 				</div>
 				<div className="flex items-center justify-between gap-4">
 					<div className="min-w-0">
 						<div className="text-sm font-medium text-zinc-100">Pasta das fotos e dos trechos</div>
-						<p className="mt-0.5 break-all text-xs text-zinc-500">
+						<p className="mt-0.5 break-all text-xs text-zinc-400">
 							{p.photoFolder ?? "O app pergunta onde salvar cada foto."}
 						</p>
 					</div>
@@ -205,7 +205,7 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Backup e restauração</h2>
-					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						Use uma senha de pelo menos 10 caracteres para proteger o arquivo. Sem senha, as
 						credenciais ficam legíveis. Para restaurar um arquivo protegido, digite a senha antes
 						de importar.
@@ -221,7 +221,7 @@ export function DataSettings({
 						</label>
 						<input
 							id="backup-password"
-							className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+							className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 							placeholder="Mínimo de 10 caracteres"
 							type="password"
 							autoComplete="off"

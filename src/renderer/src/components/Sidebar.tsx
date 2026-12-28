@@ -31,13 +31,13 @@ export function Sidebar({
 		return `flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
 			active
 				? "bg-white text-zinc-950 shadow-sm"
-				: "text-zinc-500 group-hover:bg-zinc-900 group-hover:text-zinc-100"
+				: "text-zinc-400 group-hover:bg-zinc-900 group-hover:text-zinc-100"
 		}`;
 	}
 
 	function labelClasses(active: boolean) {
-		return `font-mono text-[9px] font-medium uppercase tracking-[0.12em] transition-colors ${
-			active ? "text-zinc-100" : "text-zinc-500 group-hover:text-zinc-300"
+		return `font-mono text-xs font-medium uppercase whitespace-nowrap tracking-[0.02em] transition-colors ${
+			active ? "text-zinc-100" : "text-zinc-400 group-hover:text-zinc-300"
 		}`;
 	}
 
@@ -108,7 +108,7 @@ export function Sidebar({
 				<div
 					role="status"
 					title="Outros aparelhos assistindo agora"
-					className="mt-auto flex w-full flex-col items-center gap-1 px-1 text-center text-[10px] leading-tight text-zinc-100"
+					className="mt-auto flex w-full flex-col items-center gap-1 px-1 text-center text-xs leading-tight text-zinc-100"
 				>
 					<Eye className="h-4 w-4" aria-hidden />
 					{remoteWatchers === 1 ? "1 aparelho assistindo" : `${remoteWatchers} aparelhos assistindo`}
@@ -134,7 +134,7 @@ export function Sidebar({
 						})}
 					</div>
 				)}
-				<span className="font-mono text-[10px] tabular-nums text-zinc-500">
+				<span className="font-mono text-xs tabular-nums text-zinc-400">
 					{totalCount > 0 && unverified === totalCount ? "–" : onlineCount}/{totalCount}
 				</span>
 			</div>

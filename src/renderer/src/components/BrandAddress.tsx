@@ -69,7 +69,7 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 					</label>
 				)}
 			</div>
-			{brand && <p className="mt-2.5 text-[11px] leading-relaxed">{brand.hint}</p>}
+			{brand && <p className="mt-2.5 text-xs leading-relaxed">{brand.hint}</p>}
 			<div className="mt-3 flex flex-wrap items-center gap-3">
 				<button
 					type="button"
@@ -83,7 +83,7 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 				>
 					Preencher URLs
 				</button>
-				<span role="status" className="text-[11px]">
+				<span role="status" className="text-xs">
 					{filled
 						? "URLs preenchidas abaixo. Teste a conexão: o caminho pode mudar com o modelo."
 						: "Usuário e senha continuam nos campos acima."}

@@ -1,10 +1,11 @@
 import type { CameraViewModel } from "@shared/camera.types";
-import type {
-	FloatingBounds,
-	FloatingPreferences,
-	FloatingShortcut,
-	FloatingState,
-	StoredFloating,
+import {
+	FLOATING_MIN_SIZE,
+	type FloatingBounds,
+	type FloatingPreferences,
+	type FloatingShortcut,
+	type FloatingState,
+	type StoredFloating,
 } from "@shared/floating.types";
 
 export interface FloatingWindow {
@@ -12,6 +13,8 @@ export interface FloatingWindow {
 	adjust(on: boolean): void;
 	bounds(): FloatingBounds;
 	place(saved: FloatingBounds | undefined): void;
+	/** From 0 to 1. */
+	fade(opacity: number): void;
 	close(): void;
 }
 
@@ -21,6 +24,7 @@ interface Dependencies {
 	cameras(): CameraViewModel[];
 	isLocked(): boolean;
 	changed(): void;
+	fadeable: boolean;
 	shortcuts: {
 		register(shortcut: string, run: () => void): boolean;
 		unregister(shortcut: string): void;
@@ -37,11 +41,41 @@ export function createFloatingCamera(deps: Dependencies) {
 	let registered: string[] = [];
 	let unavailable: FloatingShortcut[] = [];
 
-	const available = () => deps.cameras().filter((camera) => camera.enabled);
-	function current() {
-		const cameras = available();
-		const { cameraId } = deps.read();
-		return cameras.find((camera) => camera.id === cameraId) ?? cameras[0] ?? null;
+	/** Null until something changes here. The rotation does not write to the disk. */
+	let at: string | null = null;
+	let timer: NodeJS.Timeout | undefined;
+
+	/** Fixed groups, so each camera shows once per round. The last one may have fewer. */
+	function groups() {
+		const { skip, together } = deps.read();
+		const cameras = deps.cameras().filter((camera) => camera.enabled && !skip.includes(camera.id));
+		return Array.from({ length: Math.ceil(cameras.length / together) }, (_, index) =>
+			cameras.slice(index * together, (index + 1) * together),
+		);
+	}
+	function currentIndex(all: CameraViewModel[][]) {
+		const first = at ?? deps.read().cameraId;
+		return Math.max(0, all.findIndex((group) => group.some((camera) => camera.id === first)));
+	}
+	function current(): CameraViewModel[] {
+		const all = groups();
+		return all[currentIndex(all)] ?? [];
+	}
+	function advance() {
+		const all = groups();
+		if (all.length < 2) return false;
+		at = all[(currentIndex(all) + 1) % all.length][0].id;
+		return true;
+	}
+	/** Starts counting again. */
+	function rotate() {
+		clearTimeout(timer);
+		const { rotation } = deps.read();
+		if (!win || !rotation) return;
+		timer = setTimeout(() => {
+			if (!adjusting && advance()) deps.changed();
+			rotate();
+		}, rotation * 1000);
 	}
 
 	function show() {
@@ -49,8 +83,14 @@ export function createFloatingCamera(deps: Dependencies) {
 		win = deps.open(deps.read().bounds, () => {
 			win = null;
 			adjusting = false;
+			clearTimeout(timer);
 			deps.changed();
 		});
+		fade();
+		rotate();
+	}
+	function fade() {
+		if (deps.fadeable) win?.fade(deps.read().opacity / 100);
 	}
 	function endAdjust() {
 		if (!win || !adjusting) return;
@@ -63,11 +103,9 @@ export function createFloatingCamera(deps: Dependencies) {
 		win?.close();
 	}
 	function next() {
-		if (!win) return;
-		const cameras = available();
-		if (cameras.length < 2) return;
-		const index = cameras.findIndex((camera) => camera.id === current()?.id);
-		deps.write({ ...deps.read(), cameraId: cameras[(index + 1) % cameras.length].id });
+		if (!win || !advance()) return;
+		deps.write({ ...deps.read(), cameraId: at });
+		rotate();
 		deps.changed();
 	}
 
@@ -88,14 +126,11 @@ export function createFloatingCamera(deps: Dependencies) {
 	}
 
 	function state(): FloatingState {
-		const { enabled, toggleShortcut, nextShortcut, quality, audio } = deps.read();
+		const { cameraId: _first, bounds: _bounds, ...preferences } = deps.read();
 		return {
-			enabled,
-			toggleShortcut,
-			nextShortcut,
-			quality,
-			audio,
-			camera: current(),
+			...preferences,
+			cameras: current(),
+			fadeable: deps.fadeable,
 			adjusting,
 			unavailable: [...unavailable],
 		};
@@ -113,6 +148,8 @@ export function createFloatingCamera(deps: Dependencies) {
 			deps.write(updated);
 			if (!updated.enabled) hide();
 			register();
+			fade();
+			rotate();
 			deps.changed();
 			return state();
 		},
@@ -129,6 +166,20 @@ export function createFloatingCamera(deps: Dependencies) {
 				(win as FloatingWindow).adjust(true);
 			}
 			deps.changed();
+		},
+		nudge(dx: number, dy: number, resize: boolean) {
+			if (!win || !adjusting) return;
+			const { x, y, width, height } = win.bounds();
+			win.place(
+				resize
+					? {
+							x,
+							y,
+							width: Math.max(FLOATING_MIN_SIZE.width, width + dx),
+							height: Math.max(FLOATING_MIN_SIZE.height, height + dy),
+						}
+					: { x: x + dx, y: y + dy, width, height },
+			);
 		},
 		/** Monitors changed: go back to the saved place if it exists, or to a visible one. */
 		reposition() {

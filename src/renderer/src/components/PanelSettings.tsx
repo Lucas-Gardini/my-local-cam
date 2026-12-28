@@ -17,7 +17,7 @@ function Row({ title, help, children }: { title: string; help: string; children:
 		<div className="flex items-center justify-between gap-4">
 			<div>
 				<div className="text-sm font-medium text-zinc-100">{title}</div>
-				<p className="mt-0.5 text-xs text-zinc-500">{help}</p>
+				<p className="mt-0.5 text-xs text-zinc-400">{help}</p>
 			</div>
 			{children}
 		</div>
@@ -63,7 +63,7 @@ export function PanelSettings({ preferences: { panel, reopenMonitors }, layouts,
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Painel e monitores</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					Para uma tela dedicada às câmeras. Junto com <strong className="font-medium">Iniciar com o sistema</strong>, o
 					computador liga direto nas imagens. A rotação de layouts fica no diagnóstico, no topo de Ao vivo.
 				</p>
@@ -155,7 +155,7 @@ export function PanelSettings({ preferences: { panel, reopenMonitors }, layouts,
 										disabled={main}
 										onChange={(event) => void choose(id, event.target.checked)}
 									/>
-									{name} <span className="text-zinc-500">{main ? "janela principal" : size}</span>
+									{name} <span className="text-zinc-400">{main ? "janela principal" : size}</span>
 								</label>
 							))}
 							<button type="button" className="settings-secondary" onClick={() => void openNow()}>
@@ -164,7 +164,7 @@ export function PanelSettings({ preferences: { panel, reopenMonitors }, layouts,
 						</div>
 					</fieldset>
 				) : (
-					<p className="text-xs text-zinc-500">
+					<p className="text-xs text-zinc-400">
 						Só há um monitor conectado. Os outros aparecem aqui quando forem ligados.
 					</p>
 				)}

@@ -76,7 +76,7 @@ export function CameraPtz({
 		const pressed = new Set<string>();
 		let stick: PtzMove | null = null;
 		function press(event: KeyboardEvent) {
-			if (!isPtzKey(event.key) || !mine() || event.ctrlKey || event.altKey || event.metaKey || keyboardBusy()) return;
+			if (!isPtzKey(event.key) || !mine() || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || keyboardBusy()) return;
 			// Before the arrows that change the camera on screen.
 			event.preventDefault();
 			if (event.repeat || pressed.has(event.key)) return;
@@ -156,7 +156,7 @@ export function CameraPtz({
 		<>
 			<button
 				type="button"
-				className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
+				className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-xs font-semibold text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 				disabled={busy}
 				aria-expanded={!!caps}
 				onClick={toggle}

@@ -256,7 +256,7 @@ export function CameraCard({
 					(event.target as HTMLElement).closest("input,textarea,select,[contenteditable]")
 				)
 					return;
-				if (!showOfflineOverlay && zoom.key(event.key)) {
+				if (!showOfflineOverlay && zoom.key(event.key, event.shiftKey)) {
 					event.preventDefault();
 					return;
 				}
@@ -307,7 +307,7 @@ export function CameraCard({
 							{failure.title}
 						</p>
 						{state.downSince !== null && (
-							<p className="font-mono text-[11px] tabular-nums text-zinc-400">
+							<p className="font-mono text-xs tabular-nums text-zinc-400">
 								<OutageTime since={state.downSince} />
 							</p>
 						)}
@@ -356,6 +356,7 @@ export function CameraCard({
 				ref={card}
 				aria-label={camera.name}
 				aria-keyshortcuts="M S + - 0"
+				tabIndex={onExpand ? undefined : -1}
 				className={`absolute inset-0 z-[5] h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 ${
 					onExpand && !showOfflineOverlay ? "" : "pointer-events-none"
 				} ${
@@ -415,7 +416,7 @@ export function CameraCard({
 				{copied && (
 					<span
 						role="status"
-						className="absolute bottom-full right-3 mb-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-950 shadow-lg"
+						className="absolute bottom-full right-3 mb-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-zinc-950 shadow-lg"
 					>
 						Imagem copiada
 					</span>
@@ -423,7 +424,7 @@ export function CameraCard({
 				{error && (
 					<span
 						role="alert"
-						className="absolute inset-x-3 bottom-full mb-1 rounded-md bg-black/85 px-2 py-1 text-[10px] text-red-300"
+						className="absolute inset-x-3 bottom-full mb-1 rounded-md bg-black/85 px-2 py-1 text-xs text-red-300"
 					>
 						{error}
 					</span>
@@ -431,7 +432,7 @@ export function CameraCard({
 
 				<div className="min-w-0 max-w-full">
 					<div
-						className={`camera-label truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-200 ${fade} ${shown}`}
+						className={`camera-label truncate font-mono text-xs uppercase tracking-[0.14em] text-zinc-200 ${fade} ${shown}`}
 					>
 						{channelLabel ? `${channelLabel} · ${qualityLabel}` : qualityLabel}
 					</div>
@@ -446,7 +447,7 @@ export function CameraCard({
 								title="Zoom digital: voltar ao normal (0)"
 								aria-label={`Zoom digital ${formatZoom(zoom.view.scale)}, voltar ao normal`}
 								onClick={zoom.reset}
-								className="pointer-events-auto shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-100 transition-colors hover:bg-black/85"
+								className="pointer-events-auto shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-xs tabular-nums text-zinc-100 transition-colors hover:bg-black/85"
 							>
 								{formatZoom(zoom.view.scale)}
 							</button>
@@ -467,7 +468,7 @@ export function CameraCard({
 						type="button"
 						title={quality === "high" ? "Trocar para SD" : "Trocar para HD"}
 						onClick={() => onQualityChange(quality === "high" ? "low" : "high")}
-						className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
+						className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-xs font-semibold text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 					>
 						{quality === "high" ? "HD" : "SD"}
 					</button>
@@ -476,7 +477,7 @@ export function CameraCard({
 							type="button"
 							title="Voltar à qualidade padrão"
 							onClick={onQualityReset}
-							className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
+							className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 						>
 							Padrão
 						</button>
@@ -486,7 +487,7 @@ export function CameraCard({
 							type="button"
 							title="Ver o que o DVR gravou"
 							onClick={onRecordings}
-							className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:bg-black/75"
+							className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:bg-black/75"
 						>
 							<History size={14} />
 							Gravações

@@ -5,6 +5,14 @@ import { NO_ZOOM, pan, settle, type View, zoomAt } from "./zoom";
 
 const KEYS: Record<string, number> = { "+": 1.25, "=": 1.25, "-": 0.8, _: 0.8, "0": 0 };
 
+/** Where the view goes, in parts of the area. */
+const PAN: Record<string, [number, number]> = {
+	ArrowLeft: [-0.1, 0],
+	ArrowRight: [0.1, 0],
+	ArrowUp: [0, -0.1],
+	ArrowDown: [0, 0.1],
+};
+
 /** Nearest ancestor the wheel would scroll, if any. */
 function scrolls(element: HTMLElement | null): boolean {
 	for (let node = element; node; node = node.parentElement)
@@ -73,7 +81,13 @@ export function useZoom(
 		};
 	}, [area, enabled, frame]);
 
-	function key(name: string) {
+	function key(name: string, shift: boolean) {
+		if (enabled && shift && view.scale > 1 && name in PAN) {
+			const { width, height } = frame();
+			const [x, y] = PAN[name];
+			setView((old) => pan(old, -x * width, -y * height, frame()));
+			return true;
+		}
 		if (!enabled || !(name in KEYS)) return false;
 		const { width, height } = frame();
 		setView((old) => zoomAt(old, KEYS[name], { x: width / 2, y: height / 2 }, frame()));

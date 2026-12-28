@@ -21,7 +21,7 @@ export function CaptureSettings({
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Compartilhamento de tela</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					Deixa as câmeras fora de chamadas, transmissões e capturas de tela.
 				</p>
 			</div>
@@ -30,7 +30,7 @@ export function CaptureSettings({
 					<div key={key} className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">{label}</div>
-							<p className="mt-0.5 text-xs text-zinc-500">{hint}</p>
+							<p className="mt-0.5 text-xs text-zinc-400">{hint}</p>
 						</div>
 						<Toggle
 							checked={hideFromCapture[key]}
@@ -42,7 +42,7 @@ export function CaptureSettings({
 						/>
 					</div>
 				))}
-				<p className="text-xs leading-relaxed text-zinc-500">
+				<p className="text-xs leading-relaxed text-zinc-400">
 					O app pede isso ao sistema, mas não é uma garantia: algum programa pode ignorar, e uma foto do monitor
 					continua possível. Em programas de acesso remoto, o app também pode sumir da tela.
 				</p>

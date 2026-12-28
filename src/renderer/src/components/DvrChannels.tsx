@@ -197,7 +197,7 @@ export function DvrChannels({ start, layoutName, fieldClasses, onClose, onSaved 
 			<div className="mb-4 flex items-start justify-between gap-3">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Adicionar canais de um DVR</h2>
-					<p className="mt-0.5 text-xs text-zinc-500">
+					<p className="mt-0.5 text-xs text-zinc-400">
 						Busca os canais do gravador e cadastra de uma vez os que você escolher.
 					</p>
 				</div>
@@ -205,7 +205,7 @@ export function DvrChannels({ start, layoutName, fieldClasses, onClose, onSaved 
 					type="button"
 					aria-label="Fechar DVR"
 					onClick={onClose}
-					className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100"
+					className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
 				>
 					<X className="h-4 w-4" />
 				</button>
@@ -334,7 +334,7 @@ export function DvrChannels({ start, layoutName, fieldClasses, onClose, onSaved 
 							/>
 							<span
 								className={`w-2/5 text-right text-xs first-letter:uppercase ${
-									row.state === "online" && !row.registered ? "text-zinc-100" : "text-zinc-500"
+									row.state === "online" && !row.registered ? "text-zinc-100" : "text-zinc-400"
 								}`}
 							>
 								{stateLabel(row)}

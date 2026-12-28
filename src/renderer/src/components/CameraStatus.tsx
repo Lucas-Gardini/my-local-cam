@@ -28,7 +28,7 @@ export function StatusDot({ status }: { status: Status }) {
 
 export function CameraStatus({ status, attempts }: Pick<PlayerState, "status" | "attempts">) {
 	return (
-		<span className="camera-label flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-100">
+		<span className="camera-label flex shrink-0 items-center gap-1.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-zinc-100">
 			<StatusDot status={status} />
 			{labels[status]}
 			{attempts > 0 && !isDown(status) && ` (${attempts})`}

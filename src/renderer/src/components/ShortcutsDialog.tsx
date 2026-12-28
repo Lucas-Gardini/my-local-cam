@@ -18,6 +18,7 @@ const groups: { title: string; keys: [string, string][] }[] = [
 			["S", "Salva uma imagem PNG"],
 			["G", "Grava um trecho, ou termina, com a câmera ampliada"],
 			["+ − 0", "Aproxima, afasta ou volta ao normal"],
+			["Shift + ← ↑ ↓ →", "Move a imagem aproximada"],
 		],
 	},
 	{
@@ -26,6 +27,13 @@ const groups: { title: string; keys: [string, string][] }[] = [
 			["← ↑ ↓ →", "Gira a câmera enquanto estiver apertada"],
 			["Page Up / Down", "Aproxima ou afasta, nas câmeras com zoom"],
 			["Controle", "Analógico esquerdo gira, gatilhos dão zoom"],
+		],
+	},
+	{
+		title: "Editor de layout, com a câmera em foco",
+		keys: [
+			["← ↑ ↓ →", "Move a câmera na grade"],
+			["Shift + ← ↑ ↓ →", "Muda o tamanho"],
 		],
 	},
 	{

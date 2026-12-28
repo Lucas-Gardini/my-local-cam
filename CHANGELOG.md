@@ -6,6 +6,15 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.35.0 — 2026-12-28
+
+- **Câmera flutuante com várias câmeras:** mostre de 1 a 4 juntas, escolha quais participam e, se quiser, deixe a troca automática, de 5 segundos a 2 minutos. O atalho **próxima** passa para o grupo seguinte. No Windows, a janela também pode ficar transparente. Com mais de uma na tela, não há som.
+- **Abrir direto em um layout ou câmera:** `--layout "Entrada"`, `--camera "Portão"` e `--tela-cheia` servem para atalhos da área de trabalho, Stream Deck e automações, também com o app já aberto. Bloqueado, o app pede a senha antes. No Windows, os layouts aparecem ao clicar com o botão direito no ícone da barra de tarefas; com senha, só enquanto o app está desbloqueado.
+- **Editor de layout pelo teclado:** `Tab` chega a cada câmera, as setas movem e `Shift` com as setas redimensiona. As mesmas teclas ajustam a câmera flutuante. Com a imagem aproximada, `Shift` com as setas a move.
+- **Leitura mais fácil:** nenhum texto do app tem menos de 12 pixels, e os textos secundários ficaram mais claros no tema escuro. Leitores de tela ouvem quando uma câmera cai e quando volta, sem repetição.
+- **Correção:** no tema claro, os botões **Foco**, **Grade** e **Tira** do editor estavam quase ilegíveis.
+- **Câmeras testadas:** uma [lista](docs/cameras-testadas.md) para reunir os modelos relatados, com um formulário para enviar o seu.
+
 ## 0.34.0 — 2026-12-28
 
 - **PTZ em câmeras XMEye:** o controle PTZ agora aparece também nelas. O aparelho não informa se a câmera gira, então o botão aparece em todas as XMEye.

@@ -1,20 +1,40 @@
-import type { FloatingPreferences, FloatingShortcut } from "@shared/floating.types";
+import type { CameraViewModel } from "@shared/camera.types";
+import {
+	FLOATING_ROTATIONS,
+	type FloatingPreferences,
+	type FloatingShortcut,
+	MAX_TOGETHER,
+	MIN_OPACITY,
+} from "@shared/floating.types";
 import { formatShortcut, shortcutFromKey } from "@shared/shortcut";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useFloating } from "../stores/floatingStore";
 import { Toggle } from "./Toggle";
 
 const actions: { name: FloatingShortcut; label: string }[] = [
 	{ name: "toggleShortcut", label: "Mostrar ou esconder" },
-	{ name: "nextShortcut", label: "Próxima câmera" },
+	{ name: "nextShortcut", label: "Próxima câmera ou grupo" },
 ];
+
+const selectStyle =
+	"shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none";
+const OPACITIES = Array.from({ length: (100 - MIN_OPACITY) / 10 + 1 }, (_, index) => 100 - index * 10);
 
 export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 	const floating = useFloating();
 	const [recording, setRecording] = useState<FloatingShortcut | null>(null);
 	const [hint, setHint] = useState("");
 	const [error, setError] = useState("");
+	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
+	useEffect(() => {
+		void window.myLocalCam.cameras.list().then(setCameras);
+	}, []);
 	if (!floating) return null;
+	const { skip, together } = floating;
+	/** Without the ones that no longer exist. */
+	const change = (id: string, on: boolean) =>
+		cameras.filter((camera) => (camera.id === id ? !on : skip.includes(camera.id))).map((camera) => camera.id);
+	const taking = cameras.filter((camera) => !skip.includes(camera.id));
 
 	async function update(input: Partial<FloatingPreferences>) {
 		setError("");
@@ -51,8 +71,8 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Câmera flutuante</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
-					Uma câmera no canto da tela, por cima do jogo ou programa em uso. Funciona com jogos em
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
+					Câmeras no canto da tela, por cima do jogo ou programa em uso. Funciona com jogos em
 					janela sem bordas.
 				</p>
 			</div>
@@ -60,7 +80,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 				<div className="flex items-center justify-between gap-4">
 					<div>
 						<div className="text-sm font-medium text-zinc-100">Ativar câmera flutuante</div>
-						<p className="mt-0.5 text-xs text-zinc-500">
+						<p className="mt-0.5 text-xs text-zinc-400">
 							Os atalhos funcionam em qualquer programa enquanto o MyLocalCam estiver aberto.
 						</p>
 					</div>
@@ -77,7 +97,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 							<div key={name} className="flex items-center justify-between gap-4">
 								<div>
 									<div className="text-sm font-medium text-zinc-100">{label}</div>
-									<p aria-live="polite" className="mt-0.5 text-xs text-zinc-500">
+									<p aria-live="polite" className="mt-0.5 text-xs text-zinc-400">
 										{recording === name ? (
 											hint || "Pressione o novo atalho. Esc cancela."
 										) : floating.unavailable.includes(name) ? (
@@ -107,16 +127,98 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 							</div>
 						))}
 
+						{cameras.length > 1 && (
+							<fieldset>
+								<legend className="text-sm font-medium text-zinc-100">Câmeras que aparecem</legend>
+								<p className="mt-0.5 text-xs text-zinc-400">Uma câmera nova entra sozinha.</p>
+								<div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
+									{cameras.map((camera) => (
+										<label key={camera.id} className="inline-flex cursor-pointer items-center gap-2">
+											<input
+												type="checkbox"
+												checked={!skip.includes(camera.id)}
+												disabled={taking.length === 1 && taking[0].id === camera.id}
+												onChange={(event) => void update({ skip: change(camera.id, event.target.checked) })}
+											/>
+											{camera.name}
+											{!camera.enabled && <span className="text-zinc-400">(pausada)</span>}
+										</label>
+									))}
+								</div>
+							</fieldset>
+						)}
+
+						<div className="flex items-center justify-between gap-4">
+							<div>
+								<label htmlFor="floating-together" className="text-sm font-medium text-zinc-100">
+									Câmeras juntas
+								</label>
+								<p className="mt-0.5 text-xs text-zinc-400">
+									Cada uma é um vídeo a mais aberto durante o jogo.
+								</p>
+							</div>
+							<select
+								id="floating-together"
+								className={selectStyle}
+								value={together}
+								onChange={(event) => void update({ together: Number(event.target.value) })}
+							>
+								{Array.from({ length: MAX_TOGETHER }, (_, index) => (
+									<option key={index} value={index + 1}>
+										{index + 1}
+									</option>
+								))}
+							</select>
+						</div>
+
+						<div className="flex items-center justify-between gap-4">
+							<label htmlFor="floating-rotation" className="text-sm font-medium text-zinc-100">
+								Trocar sozinha
+							</label>
+							<select
+								id="floating-rotation"
+								className={selectStyle}
+								value={floating.rotation}
+								onChange={(event) => void update({ rotation: Number(event.target.value) })}
+							>
+								{FLOATING_ROTATIONS.map((seconds) => (
+									<option key={seconds} value={seconds}>
+										{!seconds ? "Não" : seconds < 60 ? `A cada ${seconds} s` : `A cada ${seconds / 60} min`}
+									</option>
+								))}
+							</select>
+						</div>
+
+						{floating.fadeable && (
+							<div className="flex items-center justify-between gap-4">
+								<label htmlFor="floating-opacity" className="text-sm font-medium text-zinc-100">
+									Transparência
+								</label>
+								<select
+									id="floating-opacity"
+									className={selectStyle}
+									value={floating.opacity}
+									onChange={(event) => void update({ opacity: Number(event.target.value) })}
+								>
+									{OPACITIES.map((opacity) => (
+										<option key={opacity} value={opacity}>
+											{opacity === 100 ? "Nenhuma" : `${100 - opacity}%`}
+										</option>
+									))}
+								</select>
+							</div>
+						)}
+
 						<div className="flex items-center justify-between gap-4">
 							<div>
 								<label htmlFor="floating-quality" className="text-sm font-medium text-zinc-100">
 									Qualidade
 								</label>
-								<p className="mt-0.5 text-xs text-zinc-500">SD pesa menos durante o jogo.</p>
+								<p className="mt-0.5 text-xs text-zinc-400">SD pesa menos durante o jogo.</p>
 							</div>
 							<select
 								id="floating-quality"
-								className="shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+								className={selectStyle}
 								value={floating.quality}
 								onChange={(event) =>
 									void update({ quality: event.target.value as FloatingPreferences["quality"] })
@@ -128,7 +230,12 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 						</div>
 
 						<div className="flex items-center justify-between gap-4">
-							<div className="text-sm font-medium text-zinc-100">Som da câmera</div>
+							<div>
+								<div className="text-sm font-medium text-zinc-100">Som da câmera</div>
+								{together > 1 && (
+									<p className="mt-0.5 text-xs text-zinc-400">Só toca com uma câmera por vez na tela.</p>
+								)}
+							</div>
 							<Toggle
 								checked={floating.audio}
 								label="Som da câmera"
@@ -139,7 +246,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 						<div className="flex items-center justify-between gap-4">
 							<div>
 								<div className="text-sm font-medium text-zinc-100">Posição e tamanho</div>
-								<p className="mt-0.5 text-xs text-zinc-500">
+								<p className="mt-0.5 text-xs text-zinc-400">
 									Fora do ajuste, os cliques passam direto para o programa de trás.
 								</p>
 							</div>
@@ -157,7 +264,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 						</div>
 
 						{idleLock && (
-							<p className="text-xs text-zinc-500">
+							<p className="text-xs text-zinc-400">
 								Com a câmera flutuante na tela, o app não bloqueia por inatividade.
 							</p>
 						)}

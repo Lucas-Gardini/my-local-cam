@@ -1,7 +1,7 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355] };
 if (!process.versions.electron) {
 	// More than this at once exhausts the memory of a computer in use.
 	const AT_ONCE = 3;
@@ -22,7 +22,7 @@ if (!process.versions.electron) {
 }
 const part = process.argv.at(-1);
 const [API_PORT, RTC_PORT] = PARTS[part];
-const { app, BrowserWindow, dialog, powerMonitor, powerSaveBlocker, shell } = require("electron");
+const { app, BrowserWindow, dialog, globalShortcut, powerMonitor, powerSaveBlocker, screen, shell } = require("electron");
 const dgram = require("node:dgram");
 const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
@@ -138,6 +138,15 @@ function release(url, { signal }) {
 	Object.defineProperty(response, "url", { value: "https://release-assets.githubusercontent.com/teste" });
 	return response;
 }
+// Neither the keys nor the taskbar of who uses this computer.
+const shortcuts = new Map();
+globalShortcut.register = (keys, action) => Boolean(shortcuts.set(keys, action));
+globalShortcut.unregister = (keys) => shortcuts.delete(keys);
+let taskbar;
+app.setJumpList = (list) => {
+	taskbar = list?.[0].items.map(({ title }) => title) ?? null;
+	return "ok";
+};
 // The real idle time would lock the session midway when nobody is using the computer.
 powerMonitor.getSystemIdleTime = () => 0;
 
@@ -1097,6 +1106,214 @@ async function checkLock(run, win) {
 	assert.equal(await run("myLocalCam.bridge.getStatus().then(s=>s.state)"), "ready");
 	await run('myLocalCam.settings.setUnlockPassword(null,"test-only")');
 }
+/** Four copies of the test camera, from the shortcut to the end of the videos. */
+async function checkFloating(run, main) {
+	let win;
+	// The app keeps the window inside a monitor, and this one is where nobody sees it.
+	const { getAllDisplays } = screen;
+	const area = { x: -7000, y: 500, width: 1920, height: 1080 };
+	screen.getAllDisplays = () => [...getAllDisplays.call(screen), { id: -1, label: "teste", bounds: area, workArea: area, scaleFactor: 1 }];
+	app.on("browser-window-created", (_, created) => {
+		win = created;
+		const show = created.showInactive;
+		created.showInactive = () => {
+			created.setPosition(-6000, 1000);
+			show.call(created);
+		};
+		created.focus = () => {};
+	});
+	const names = ["Um", "Dois", "Três", "Quatro"];
+	await run(`(async () => { for (const name of ${JSON.stringify(names)}) await myLocalCam.cameras.create({ name, xaddrs: "", username: "", password: "",
+		lowQualityUrl: ${JSON.stringify(camera.url)}, highQualityUrl: "" }) })()`);
+	await click(run, "Configurações");
+	const toggle = () => shortcuts.get("Control+Shift+F8")();
+	const next = () => shortcuts.get("Control+Shift+F9")();
+	const page = (code) => win.webContents.executeJavaScript(code);
+	const shown = "[...document.querySelectorAll('[data-floating-camera] .camera-label')].map(n => n.textContent).join()";
+	const playing = (count) => `document.querySelectorAll("video").length === ${count} && [...document.querySelectorAll("video")].every(v => v.videoWidth === 320)`;
+	const consumers = async () =>
+		Object.values(await (await realFetch(`http://127.0.0.1:${API_PORT}/api/streams`)).json()).reduce((total, { consumers }) => total + (consumers?.length ?? 0), 0);
+	await run(`document.querySelector('[role=switch][aria-label="Ativar câmera flutuante"]').click()`);
+	await until(run, "Boolean(document.querySelector('#floating-together'))", "Os ajustes da flutuante não abriram");
+	const usage = async (count) => {
+		app.getAppMetrics();
+		await wait(4000);
+		const metrics = app.getAppMetrics();
+		console.log(`flutuante com ${count}: ${metrics.reduce((s, p) => s + p.cpu.percentCPUUsage, 0).toFixed(1)}% CPU, ${Math.round(metrics.reduce((s, p) => s + p.memory.workingSetSize, 0) / 1024)} MB`);
+	};
+	toggle();
+	await until(page, `${playing(1)} && ${shown} === "Um"`, "A flutuante não mostrou vídeo", 25_000);
+	await usage(1);
+	await fill(run, "#floating-together", "4");
+	await until(page, `${playing(4)} && ${shown} === "Um,Dois,Três,Quatro"`, "As quatro câmeras não apareceram", 25_000);
+	const boxes = await page(`[...document.querySelectorAll("[data-floating-camera]")].map(c => { const b = c.getBoundingClientRect(); return [b.width, b.height].map(Math.round) })`);
+	assert.ok(boxes.every(([w, h]) => Math.abs(w - 192) <= 1 && Math.abs(h - 108) <= 1), `Quadros: ${boxes}`);
+	await usage(4);
+	if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, "flutuante.png"), (await win.webContents.capturePage()).toPNG());
+	if (process.platform !== "linux") {
+		await fill(run, "#floating-opacity", "60");
+		assert.ok(Math.abs(win.getOpacity() - 0.6) < 0.01, "A janela não ficou transparente");
+	}
+	await fill(run, "#floating-together", "2");
+	await until(page, `${shown} === "Um,Dois"`, "O grupo não diminuiu");
+	next();
+	await until(page, `${shown} === "Três,Quatro" && ${playing(2)}`, "O atalho não passou para o próximo grupo", 25_000);
+	const box = `[...[...document.querySelectorAll("fieldset")].find(f => f.innerText.includes("Câmeras que aparecem")).querySelectorAll("label")].find(l => l.textContent === "Quatro").querySelector("input")`;
+	await run(`${box}.click()`);
+	await until(page, `${shown} === "Três"`, "A câmera desmarcada continua");
+	await fill(run, "#floating-rotation", "5");
+	await until(page, `${shown} === "Um,Dois"`, "Não trocou sozinha", 7000);
+	await fill(run, "#floating-rotation", "0");
+
+	await run("myLocalCam.floating.adjust(true)");
+	await until(page, `document.body.innerText.includes("Shift + setas")`, "O ajuste não começou");
+	const before = win.getBounds();
+	const press = (key, shiftKey) => page(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", shiftKey: ${shiftKey}, cancelable: true }))`).then(() => wait(300));
+	await press("ArrowDown", false);
+	await press("ArrowRight", true);
+	const after = win.getBounds();
+	assert.ok(Math.abs(after.y - before.y - 16) <= 2 && Math.abs(after.width - before.width - 16) <= 2, `As setas não ajustam a janela: ${JSON.stringify([before, after])}`);
+	await run("myLocalCam.floating.adjust(false)");
+	toggle();
+	for (let i = 0; i < 30 && (await consumers()); i++) await wait(200);
+	assert.equal(await consumers(), 0, "Esconder não encerrou os vídeos");
+	await checkCommand(run, main);
+}
+/** What a shortcut or a Stream Deck button does with the app already open. */
+async function checkCommand(run, win) {
+	const windows = process.platform === "win32";
+	const open = (...args) => app.emit("second-instance", {}, [], "", { argv: ["app", ...args] });
+	win.focus = () => {};
+	win.restore = () => {};
+	await run(`(async () => {
+		const [first, other] = await myLocalCam.cameras.list()
+		const layout = await myLocalCam.layouts.create({ name: "Entrada" })
+		await myLocalCam.layouts.update({ ...layout, tiles: [{ id: "t", cameraId: other.id, x: 0, y: 0, width: 6, height: 4 }] })
+		await myLocalCam.cameras.setEnabled((await myLocalCam.cameras.list()).at(-1).id, false)
+	})()`);
+	if (windows) assert.deepEqual(taskbar, ["Layout padrão", "Entrada"], "Os layouts não estão na barra de tarefas");
+	const expanded = 'document.querySelector(".fixed .camera-card")?.getAttribute("aria-label") ?? null';
+	const layout = "myLocalCam.layouts.getSelected().then(l => l.name)";
+	open("--layout", "entrada", "--camera", "um");
+	await until(run, `${expanded} === "Um"`, "O comando não ampliou a câmera");
+	assert.equal(await run(layout), "Entrada");
+	open("--layout=Layout padrão");
+	await until(run, `${layout}.then(name => name === "Layout padrão")`, "O comando não trocou de layout");
+	await until(run, `${expanded} === null`, "A câmera anterior continuou ampliada");
+	open("--layout", "Sítio");
+	await until(run, 'document.body.innerText.includes("Não há um layout chamado “Sítio”.")', "Sem aviso do layout que não existe");
+	assert.equal(await run(layout), "Layout padrão");
+	open("--camera", "quatro");
+	await until(run, 'document.body.innerText.includes("A câmera “Quatro” está pausada.")', "Sem aviso da câmera pausada");
+	await run("document.documentElement.requestFullscreen = async () => { window.filled = true }; 0");
+	open("--tela-cheia");
+	await until(run, "window.filled === true", "O comando não pediu a tela cheia");
+
+	await click(run, "Câmeras");
+	await click(run, "Nova câmera");
+	await fill(run, "#camera-name", "Rascunho");
+	open("--layout", "Entrada");
+	await until(run, 'document.querySelector("dialog[open]")?.innerText.includes("Descartar")', "O comando descartou uma edição sem perguntar");
+	await click(run, "Continuar editando");
+	assert.equal(await run(layout), "Layout padrão");
+	await click(run, "Ao vivo");
+	await click(run, "Descartar");
+
+	await run('myLocalCam.settings.setUnlockPassword("test-only").then(() => myLocalCam.session.lock())');
+	if (windows) assert.equal(taskbar, null, "Bloqueado, os nomes continuam na barra de tarefas");
+	open("--camera", "Dois");
+	await wait(500);
+	assert.equal(await run("myLocalCam.session.takeTarget().then(() => true, () => false)"), false, "Bloqueado, o pedido foi entregue");
+	await unlockByScreen(run, "test-only");
+	await until(run, `${expanded} === "Dois"`, "O pedido se perdeu no desbloqueio");
+	if (windows) assert.deepEqual(taskbar, ["Layout padrão", "Entrada"]);
+	await run('myLocalCam.settings.setUnlockPassword(null, "test-only")');
+}
+/** Every visible text and control of the page. Over a video the background is unknown, so there only the size counts. */
+const AUDIT = `(() => {
+	const rgba = (text) => { const [r, g, b, a = 1] = text.match(/[\\d.]+/g).map(Number); return [r, g, b, a] }
+	const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]))
+	const light = (color) => { const [r, g, b] = color.map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+	const problems = new Set()
+	const visible = (node) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && node.getBoundingClientRect().width > 1 && !node.closest("[inert]")
+	const walker = document.createTreeWalker(document.querySelector("dialog[open]") ?? document.body, NodeFilter.SHOW_TEXT)
+	while (walker.nextNode()) {
+		const node = walker.currentNode.parentElement
+		const text = walker.currentNode.textContent.trim()
+		if (!text || !visible(node) || node.closest("option, script, style")) continue
+		const style = getComputedStyle(node)
+		if (parseFloat(style.fontSize) < 12) problems.add("letra de " + style.fontSize + ": " + text.slice(0, 40))
+		if (node.closest(".camera-card, :disabled, [aria-disabled=true]")) continue
+		const layers = []
+		for (let at = node; at; at = at.parentElement) layers.unshift(rgba(getComputedStyle(at).backgroundColor))
+		const back = layers.reduce((under, top) => over(top, under), [255, 255, 255])
+		const [a, b] = [light(over(rgba(style.color), back)), light(back)].sort((x, y) => y - x)
+		const ratio = (a + 0.05) / (b + 0.05)
+		if (ratio < 4.5) problems.add("contraste " + ratio.toFixed(2) + ": " + text.slice(0, 40) + " (" + node.className + ")")
+	}
+	for (const node of document.querySelectorAll("button, input, select, textarea, [role=switch], [tabindex='0']")) {
+		if (!visible(node)) continue
+		const name = node.getAttribute("aria-label") || node.getAttribute("aria-labelledby") || node.title || node.labels?.length || node.placeholder || (node.tagName !== "SELECT" && node.textContent.trim())
+		if (!name) problems.add("sem nome: " + node.outerHTML.slice(0, 160))
+	}
+	for (const node of document.querySelectorAll("header button, main button, main input, main select")) {
+		const { left, right } = node.getBoundingClientRect()
+		if (visible(node) && !node.closest(".camera-card") && (left < -1 || right > innerWidth + 1)) problems.add("fora da tela: " + (node.title || node.textContent || node.id))
+	}
+	if (document.documentElement.scrollWidth > innerWidth + 1) problems.add("a página passou da largura")
+	return [...problems]
+})()`;
+async function checkReading(run, win) {
+	await run(`(async () => {
+		for (const name of ["Portão", "Garagem"]) await myLocalCam.cameras.create({ name, xaddrs: "", username: "", password: "", lowQualityUrl: "rtsp://127.0.0.1:9/" + name.length, highQualityUrl: "" })
+		await myLocalCam.floating.update({ enabled: true })
+	})()`);
+	await click(run, "Ao vivo");
+	await click(run, "Adicionar todas");
+	const found = [];
+	const audit = async (where) => {
+		await wait(400);
+		if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `${where.replace(/ /g, "-")}.png`), (await win.webContents.capturePage()).toPNG());
+		for (const problem of await run(AUDIT)) found.push(`${where}: ${problem}`);
+	};
+	// 960 × 516 is what is left of a Full HD screen at 200%.
+	for (const [size, [width, height]] of Object.entries({ normal: [1280, 800], dobro: [960, 516] })) {
+		win.setSize(width, height);
+		for (const theme of ["dark", "light"]) {
+			await run(`myLocalCam.settings.updatePreferences({ theme: "${theme}" })`);
+			for (const screen of ["Ao vivo", "Câmeras", "Configurações", "Editar layout"]) {
+				if (screen === "Editar layout") await click(run, "Ao vivo");
+				await click(run, screen);
+				await audit(`${size} ${theme} ${screen}`);
+			}
+			await click(run, "Ao vivo");
+			await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }))`);
+			await audit(`${size} ${theme} atalhos`);
+			await run("document.querySelector('dialog[open]').close()");
+		}
+	}
+	assert.deepEqual(found, [], "Problemas de leitura");
+
+	win.setSize(1280, 800);
+	await click(run, "Editar layout");
+	const tile = `[...document.querySelectorAll(".layout-tile")].find(t => t.getAttribute("aria-label").startsWith("Portão"))`;
+	const place = "myLocalCam.layouts.getSelected().then(({ tiles: [t] }) => [t.x, t.y, t.width, t.height])";
+	const press = (key, shiftKey = false) => run(`${tile}.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", shiftKey: ${shiftKey}, bubbles: true, cancelable: true }))`).then(() => wait(200));
+	await run(`myLocalCam.layouts.getSelected().then(l => myLocalCam.layouts.update({ ...l, columns: 12, tiles: l.tiles.map((t, i) => ({ ...t, x: i * 6, y: 0, width: 5, height: 4 })) }))`);
+	await click(run, "Ao vivo");
+	win.webContents.send("session:change", "data");
+	await click(run, "Editar layout");
+	await until(run, `Boolean(${tile})`, "O quadro não recebe o teclado");
+	await run(`${tile}.focus()`);
+	await press("ArrowRight");
+	assert.deepEqual(await run(place), [1, 0, 5, 4], "A seta não moveu a câmera");
+	await press("ArrowDown", true);
+	await press("ArrowLeft", true);
+	assert.deepEqual(await run(place), [1, 0, 4, 5], "Shift com setas não mudou o tamanho");
+	assert.equal(await run(`document.activeElement === ${tile}`), true, "O foco se perdeu");
+	assert.match(await run("[...document.querySelectorAll('.sr-only')].map(n => n.textContent).join()"), /Portão: coluna 2, linha 1, largura 4, altura 5/);
+	await click(run, "Ao vivo");
+}
 app.once("before-quit", () => camera?.stop());
 // Electron ignores `process.exitCode`, and a failure would end as a success.
 app.once("quit", () => process.exit(result));
@@ -1141,7 +1358,7 @@ app.once("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, aparelhos: checkDevices }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {

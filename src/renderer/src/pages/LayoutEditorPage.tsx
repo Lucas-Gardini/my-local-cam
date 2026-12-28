@@ -107,7 +107,7 @@ export function LayoutEditorPage({
 
 	if (!selected) {
 		return (
-			<div className="flex h-full items-center justify-center text-sm text-zinc-500">
+			<div className="flex h-full items-center justify-center text-sm text-zinc-400">
 				Nenhum layout selecionado.
 			</div>
 		);
@@ -232,22 +232,26 @@ export function LayoutEditorPage({
 								);
 							})}
 						</div>
-						<p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+						<p className="mt-2 text-xs leading-relaxed text-zinc-400">
 							{activeMeta
 								? activeMeta.description
 								: "Disposição livre. Arraste ou redimensione as câmeras diretamente na grade."}
 						</p>
 					</div>
 
+					<p className="text-xs leading-relaxed text-zinc-400">
+						Pelo teclado: Tab chega a cada câmera da grade, as setas movem e Shift com setas redimensiona.
+					</p>
+
 					<div>
 						<div className="mb-2 flex items-center justify-between">
 							<span className="text-xs font-medium text-zinc-300">Câmeras no layout</span>
-							<span className="font-mono text-[11px] tabular-nums text-zinc-500">
+							<span className="font-mono text-xs tabular-nums text-zinc-400">
 								{selected.tiles.length}/{cameras.length}
 							</span>
 						</div>
 						{activePreset === "focus" && orderedTiles.length > 0 && (
-							<p className="mb-2.5 text-[11px] text-zinc-500">
+							<p className="mb-2.5 text-xs text-zinc-400">
 								No modo Foco, a primeira câmera ocupa o destaque.
 							</p>
 						)}
@@ -255,13 +259,14 @@ export function LayoutEditorPage({
 						<ul className="flex flex-col gap-1.5">
 							{orderedTiles.map((tile, index) => {
 								const camera = cameras.find((c) => c.id === tile.cameraId);
+								const name = camera?.name ?? "Câmera removida";
 								const online = signals[tile.cameraId] === "online";
 								return (
 									<li
 										key={tile.id}
 										className="flex items-center gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/50 px-2.5 py-2"
 									>
-										<span className="font-mono text-[10px] tabular-nums text-zinc-500">
+										<span className="font-mono text-xs tabular-nums text-zinc-400">
 											{String(index + 1).padStart(2, "0")}
 										</span>
 										<span
@@ -270,7 +275,7 @@ export function LayoutEditorPage({
 											}`}
 										/>
 										<span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-100">
-											{camera?.name ?? "Câmera removida"}
+											{name}
 										</span>
 										<div className="flex items-center gap-0.5">
 											<button
@@ -278,7 +283,8 @@ export function LayoutEditorPage({
 												disabled={index === 0}
 												onClick={() => handleMove(index, -1)}
 												title="Mover para cima"
-												className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-25"
+												aria-label={`Mover ${name} para cima`}
+												className="rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-25"
 											>
 												<ArrowUp className="h-3 w-3" />
 											</button>
@@ -287,7 +293,8 @@ export function LayoutEditorPage({
 												disabled={index === orderedTiles.length - 1}
 												onClick={() => handleMove(index, 1)}
 												title="Mover para baixo"
-												className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-25"
+												aria-label={`Mover ${name} para baixo`}
+												className="rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-25"
 											>
 												<ArrowDown className="h-3 w-3" />
 											</button>
@@ -295,7 +302,8 @@ export function LayoutEditorPage({
 												type="button"
 												onClick={() => handleRemoveTile(tile.id)}
 												title="Remover do layout"
-												className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-red-400"
+												aria-label={`Remover ${name} do layout`}
+												className="rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-red-400"
 											>
 												<X className="h-3 w-3" />
 											</button>
@@ -308,6 +316,7 @@ export function LayoutEditorPage({
 						{availableCameras.length > 0 && (
 							<div className="mt-3 flex items-center gap-2">
 								<select
+									aria-label="Câmera para adicionar"
 									value={addCameraId}
 									onChange={(event) => setAddCameraId(event.target.value)}
 									className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"

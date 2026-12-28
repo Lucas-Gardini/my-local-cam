@@ -7,3 +7,4 @@ dist/
 
 docs/*
 !docs/images/
+!docs/cameras-testadas.md

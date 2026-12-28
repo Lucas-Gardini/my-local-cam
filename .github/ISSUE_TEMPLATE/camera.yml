@@ -1,0 +1,45 @@
+name: Relato de câmera
+description: Conte se a sua câmera ou o seu DVR funciona, para entrar na lista de testados
+title: "Câmera: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Os relatos entram na [lista de câmeras testadas](https://github.com/Lucas-Gardini/my-local-cam/blob/master/docs/cameras-testadas.md).
+
+        **Esta página é pública.** Não publique senhas, endereços, o IP externo da sua internet, números de série nem imagens da sua casa.
+  - type: input
+    id: modelo
+    attributes:
+      label: Marca e modelo
+      description: Como está na etiqueta ou no manual, sem o número de série.
+    validations:
+      required: true
+  - type: dropdown
+    id: conexao
+    attributes:
+      label: Tipo de conexão usado no app
+      options: [ONVIF, RTSP, XMEye]
+    validations:
+      required: true
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do MyLocalCam
+      description: Aparece em Configurações → Atualização.
+    validations:
+      required: true
+  - type: checkboxes
+    id: funciona
+    attributes:
+      label: O que você testou e funciona
+      options:
+        - label: Vídeo em SD
+        - label: Vídeo em HD
+        - label: Som
+        - label: PTZ
+        - label: Gravações do DVR
+  - type: textarea
+    id: notas
+    attributes:
+      label: O que não funciona, não existe nesse modelo ou precisou de ajuste

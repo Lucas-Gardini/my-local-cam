@@ -65,6 +65,7 @@ const api: MyLocalCamApi = {
 		state: () => ipcRenderer.invoke(IPC_CHANNELS.floatingState),
 		update: (input) => ipcRenderer.invoke(IPC_CHANNELS.floatingUpdate, input),
 		adjust: (on) => ipcRenderer.invoke(IPC_CHANNELS.floatingAdjust, on),
+		nudge: (x, y, resize) => ipcRenderer.invoke(IPC_CHANNELS.floatingNudge, x, y, resize),
 	},
 
 	remote: {
@@ -135,6 +136,7 @@ const api: MyLocalCamApi = {
 		chooseMonitor: (id, chosen) => ipcRenderer.invoke("session:chooseMonitor", id, chosen),
 		windowLayout: () => ipcRenderer.invoke("session:windowLayout"),
 		rememberLayout: (id) => ipcRenderer.invoke("session:rememberLayout", id),
+		takeTarget: () => ipcRenderer.invoke("session:takeTarget"),
 		watching: (on) => ipcRenderer.invoke("session:watching", on),
 		metrics: () => ipcRenderer.invoke("session:metrics"),
 		onChange(callback) {

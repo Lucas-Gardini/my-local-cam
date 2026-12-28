@@ -26,7 +26,7 @@ export function AlertSettings({
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Avisos</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					Um aviso do sistema quando uma câmera ficar fora do ar, mesmo com o app minimizado. Com o app
 					fechado, não há aviso.
 				</p>
@@ -34,7 +34,7 @@ export function AlertSettings({
 			<div className="flex flex-col gap-5">
 				<fieldset>
 					<legend className="text-sm font-medium text-zinc-100">Avisar quando cair</legend>
-					<p className="mt-0.5 text-xs text-zinc-500">
+					<p className="mt-0.5 text-xs text-zinc-400">
 						A cada 30 segundos, o app vê se a câmera responde na rede, sem abrir vídeo nem usar a senha. Uma
 						câmera que responde mas está sem imagem não gera aviso.
 					</p>
@@ -65,10 +65,10 @@ export function AlertSettings({
 									}
 								/>
 								{camera.name}
-								{!camera.enabled && <span className="text-zinc-500">(pausada)</span>}
+								{!camera.enabled && <span className="text-zinc-400">(pausada)</span>}
 							</label>
 						))}
-						{!cameras.length && <span className="text-zinc-500">Nenhuma câmera cadastrada.</span>}
+						{!cameras.length && <span className="text-zinc-400">Nenhuma câmera cadastrada.</span>}
 					</div>
 				</fieldset>
 

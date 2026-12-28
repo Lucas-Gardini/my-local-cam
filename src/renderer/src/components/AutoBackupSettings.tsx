@@ -4,7 +4,7 @@ import { useUnsaved } from "../lib/unsaved";
 import { useAutoBackup } from "../stores/autoBackupStore";
 
 const field =
-	"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none";
+	"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none";
 
 export function AutoBackupSettings() {
 	const state = useAutoBackup();
@@ -44,7 +44,7 @@ export function AutoBackupSettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Backup automático</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					Uma cópia protegida por senha, no máximo uma vez por dia e só quando algo mudou. Ficam as{" "}
 					{AUTO_BACKUP_KEEP} mais novas.
 				</p>
@@ -54,8 +54,8 @@ export function AutoBackupSettings() {
 					<div className="flex items-center justify-between gap-4">
 						<div className="min-w-0">
 							<div className="text-sm font-medium text-zinc-100">Pasta das cópias</div>
-							<p className="mt-0.5 break-all text-xs text-zinc-500">{state.folder}</p>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 break-all text-xs text-zinc-400">{state.folder}</p>
+							<p className="mt-0.5 text-xs text-zinc-400">
 								{state.lastAt
 									? `Última cópia: ${new Date(state.lastAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
 									: "Nenhuma cópia nesta pasta ainda."}
@@ -93,7 +93,7 @@ export function AutoBackupSettings() {
 							Desligar
 						</button>
 					</div>
-					<p className="text-xs text-zinc-500">
+					<p className="text-xs text-zinc-400">
 						Para restaurar, use <strong className="font-medium text-zinc-300">Restaurar arquivo</strong> acima com a
 						senha das cópias. Para trocar a senha, desligue e ative de novo.
 					</p>
@@ -119,7 +119,7 @@ export function AutoBackupSettings() {
 						className={field}
 					/>
 					{again && password !== again && <p className="text-xs text-red-400">As senhas não coincidem.</p>}
-					<p className="text-xs text-zinc-500">
+					<p className="text-xs text-zinc-400">
 						Guarde esta senha fora do computador. Sem ela, não há como abrir as cópias.
 					</p>
 					<div>

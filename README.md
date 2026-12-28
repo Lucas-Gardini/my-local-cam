@@ -105,7 +105,7 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - `1` a `9` ampliam a câmera daquela posição. Com uma ampliada, `←` e `→` passam para a anterior ou a próxima. `Ctrl+1` a `Ctrl+9` trocam de layout. `?` mostra todos os atalhos.
 - O botão HD/SD troca a qualidade da câmera e fica salvo para ela naquele layout. **Padrão** volta a seguir os Ajustes. Quadros com menos de 480 pixels de largura usam SD, onde a diferença não aparece; dá para desligar em **Ajustes → Reprodução**. A qualidade adaptativa, opcional, usa SD na grade e HD ao ampliar. Em **Ajustes → Reprodução**, escolha **Sempre** ou, no Windows, **Automática**: só enquanto outro programa, como um jogo, usar muito a placa de vídeo.
 - Com a câmera em foco, `M` liga ou desliga o som e `S` salva uma imagem PNG. Outro botão copia a imagem para colar com `Ctrl+V`. Em **Ajustes → Fotos e trechos**, escolha uma pasta para salvar sem perguntar. **Fotografar todas**, no topo, salva uma imagem de cada câmera que está na tela. O som começa desligado e só uma câmera por janela pode tocar.
-- A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-` e `0` para voltar ao normal. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
+- A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-`, `0` para voltar ao normal e `Shift` com as setas para mover. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - Com a câmera ampliada, **Girar 90°** e **Espelhar** corrigem a imagem de câmeras instaladas no teto ou de lado. A posição fica salva por câmera e vale também para foto, câmera flutuante, outros aparelhos e PTZ.
 - O controle PTZ aparece em câmeras ONVIF e XMEye e depende do modelo. As XMEye não informam se giram, então o botão aparece em todas. Segure o botão para mover e solte para parar. Se o app travar, a câmera para em até 1,5 segundo. Nas XMEye, quem manda parar é o app: se o computador desligar ou perder a rede durante o movimento, ela pode continuar girando.
@@ -147,14 +147,31 @@ Em **Ajustes → Painel e monitores**, para uma tela dedicada às câmeras:
 
 ### Câmera flutuante
 
-Ative em **Ajustes → Câmera flutuante**. Uma câmera aparece no canto da tela, por cima do que você estiver usando, sem tirar o foco. Os cliques passam direto para o programa de trás.
+Ative em **Ajustes → Câmera flutuante**. De uma a quatro câmeras aparecem no canto da tela, por cima do que você estiver usando, sem tirar o foco. Os cliques passam direto para o programa de trás.
 
-- `Ctrl+Shift+F8` mostra ou esconde. `Ctrl+Shift+F9` passa para a próxima câmera. Troque os atalhos em Ajustes. Se outro programa já usar algum deles, o app avisa.
-- Em **Posição e tamanho → Ajustar**, arraste e redimensione a janela. `Esc` ou **Concluir** salva. Se o monitor usado for desconectado, ela volta para o principal.
+- `Ctrl+Shift+F8` mostra ou esconde. `Ctrl+Shift+F9` passa para a próxima câmera ou o próximo grupo. Troque os atalhos em Ajustes. Se outro programa já usar algum deles, o app avisa.
+- Em **Posição e tamanho → Ajustar**, arraste e redimensione a janela, ou use as setas e `Shift` com as setas. `Esc` ou **Concluir** salva. Se o monitor usado for desconectado, ela volta para o principal.
+- Escolha quais câmeras participam, quantas aparecem juntas e se a troca é automática. Cada câmera na tela é um vídeo a mais aberto. O som só toca com uma por vez.
+- **Transparência** deixa ver o que está atrás. Não existe no Linux.
 - Começa em SD e sem som. Ao esconder, a conexão de vídeo é encerrada.
 - Funciona com jogos em **janela sem bordas**. Em tela cheia exclusiva, pode não aparecer. Não há garantia de compatibilidade com sistemas antitrapaça.
 - Não aparece com o app bloqueado. Enquanto ela estiver na tela, o bloqueio por inatividade fica suspenso.
 - Fechar a janela principal fecha a câmera flutuante e libera os atalhos.
+
+### Abrir por atalho ou comando
+
+Para um ícone na área de trabalho, um botão do Stream Deck ou uma automação, acrescente ao comando do MyLocalCam:
+
+| Opção | O que faz |
+|---|---|
+| `--layout "Entrada"` | Abre naquele layout |
+| `--camera "Portão"` | Amplia a câmera |
+| `--tela-cheia` | Abre em tela cheia |
+
+- No Windows, copie o atalho do MyLocalCam, abra **Propriedades** e escreva a opção no fim do campo **Destino**, depois das aspas.
+- Com o app aberto, a janela que já existe é usada. Bloqueado, ele pede a senha primeiro. Um nome que não existe gera um aviso.
+- As opções só abrem telas: nenhuma muda câmeras ou ajustes.
+- No Windows, os layouts também aparecem no botão direito do ícone na barra de tarefas. Com uma senha definida, só enquanto o app está desbloqueado.
 
 ### Acesso por outros aparelhos
 
@@ -191,10 +208,13 @@ No Windows, o app pergunta uma vez se deve ficar fora de chamadas, transmissões
 <img src="docs/images/editor.png" alt="Editor de layout com a grade e o painel lateral" width="720">
 
 - Comece por um arranjo pronto, **Foco**, **Grade** ou **Tira**, ou arraste e redimensione as câmeras livremente.
+- Pelo teclado, `Tab` chega a cada câmera da grade, as setas movem e `Shift` com as setas redimensiona.
 - No painel lateral, renomeie o layout e adicione, remova ou reordene câmeras. Também dá para duplicar ou excluir o layout, com **Desfazer** por 10 segundos.
 - Tudo é salvo automaticamente. Crie quantos layouts quiser e troque entre eles pelo topo da tela.
 
 ## Câmeras
+
+Veja a [lista de câmeras testadas](docs/cameras-testadas.md).
 
 <img src="docs/images/cameras.png" alt="Tela Câmeras com a lista e o formulário de edição" width="720">
 
@@ -343,7 +363,7 @@ npm run dev
 
 ## Validação local
 
-Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais próprias e janelas fora da tela, em duas partes simultâneas: `telas` e `bloqueio`. Procure uma mensagem SMOKE PASS para cada uma. O teste de senha incorreta gera um erro esperado no console.
+Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais próprias e janelas fora da tela, em nove partes, até três por vez. Procure uma mensagem SMOKE PASS para cada uma. O teste de senha incorreta gera um erro esperado no console.
 
 ## Empacotamento
 
@@ -364,6 +384,8 @@ O Electron leva um navegador inteiro para dentro do instalador, e o `npm audit -
 Consulte o [CHANGELOG.md](CHANGELOG.md) para as mudanças de cada versão.
 
 ## Contribuindo
+
+Testou uma câmera? [Conte se funciona](https://github.com/Lucas-Gardini/my-local-cam/issues/new?template=camera.yml), e ela entra na [lista de câmeras testadas](docs/cameras-testadas.md).
 
 Issues e PRs são bem-vindos. Antes de abrir um PR:
 

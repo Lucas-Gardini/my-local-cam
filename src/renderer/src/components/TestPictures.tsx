@@ -32,14 +32,14 @@ function Picture({ label, picture }: { label: string; picture: TestPicture }) {
 						onError={() => setFailed(true)}
 					/>
 				) : (
-					<p className="px-3 text-center text-[11px] leading-relaxed text-zinc-400">
+					<p className="px-3 text-center text-xs leading-relaxed text-zinc-400">
 						{failed
 							? "Este computador não abre o formato desta imagem."
 							: "Conectada, mas não enviou uma imagem a tempo."}
 					</p>
 				)}
 			</div>
-			<figcaption className="border-t border-zinc-800 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-300">
+			<figcaption className="border-t border-zinc-800 px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] text-zinc-300">
 				{[label, size, picture.codec].filter(Boolean).join(" · ")}
 			</figcaption>
 		</figure>

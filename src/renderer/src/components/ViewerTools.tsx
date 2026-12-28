@@ -116,7 +116,7 @@ export function ViewerTools({
 		<>
 			<button
 				type="button"
-				className="flex items-center gap-1 rounded-lg p-1.5 font-mono text-[11px] text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+				className="flex items-center gap-1 rounded-lg p-1.5 font-mono text-xs text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 				title="Diagnóstico e rotação"
 				onClick={() => {
 					dialog.current?.showModal();
@@ -149,9 +149,9 @@ export function ViewerTools({
 					</button>
 				</div>
 
-				<div className="my-5 grid gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4 font-mono text-[11px]">
+				<div className="my-5 grid gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4 font-mono text-xs">
 					<div className="flex justify-between gap-2 text-zinc-300">
-						<span className="text-zinc-500">Aplicativo</span>
+						<span className="text-zinc-400">Aplicativo</span>
 						<span>
 							{metrics ? usage(metrics.appCpu, metrics.appMemory.total) : "…"} ·{" "}
 							{metrics ? Math.floor(metrics.uptime / 60) : 0} min
@@ -168,14 +168,14 @@ export function ViewerTools({
 								] as const
 							).map(([label, bytes]) => (
 								<span key={label}>
-									<span className="block text-zinc-500">{label}</span>
+									<span className="block text-zinc-400">{label}</span>
 									{megabytes(bytes)}
 								</span>
 							))}
 						</div>
 					)}
 					<div className="flex justify-between gap-2 text-zinc-300">
-						<span className="text-zinc-500">go2rtc</span>
+						<span className="text-zinc-400">go2rtc</span>
 						<span>
 							{bridge || "…"} · {metrics ? usage(metrics.bridgeCpu, metrics.bridgeMemory) : "…"}
 						</span>
@@ -204,13 +204,13 @@ export function ViewerTools({
 											{state.lastFailure ? ` · ${state.lastFailure}` : ""}
 										</span>
 										{stats[camera.id] && state.status === "online" && (
-											<span className="basis-full pl-3.5 text-zinc-500">{describeStats(stats[camera.id])}</span>
+											<span className="basis-full pl-3.5 text-zinc-400">{describeStats(stats[camera.id])}</span>
 										)}
 									</div>
 								))}
 							</div>
 						) : players.length === 0 ? (
-							<div className="text-zinc-500">Abra o visualizador para acompanhar os vídeos.</div>
+							<div className="text-zinc-400">Abra o visualizador para acompanhar os vídeos.</div>
 						) : (
 							players.map((p, i) => (
 								<div key={i} className="text-zinc-300">
@@ -311,7 +311,7 @@ export function ViewerTools({
 							</label>
 						))}
 					</div>
-					<p className="mt-3 text-[11px] text-zinc-500">
+					<p className="mt-3 text-xs text-zinc-400">
 						Selecione pelo menos dois layouts. A rotação pausa ao ampliar, editar ou abrir este
 						painel.
 					</p>

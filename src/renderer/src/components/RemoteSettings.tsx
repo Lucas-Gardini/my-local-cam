@@ -84,7 +84,7 @@ function Device({
 			<div className="flex items-center justify-between gap-4">
 				<div className="min-w-0">
 					<div className="truncate text-sm text-zinc-100">{device.name}</div>
-					<p className="text-xs text-zinc-500">
+					<p className="text-xs text-zinc-400">
 						{device.watching ? "Assistindo agora" : lastUse(device.lastSeen)}
 						{own && ` · ${own.length === 1 ? "1 câmera" : `${own.length} câmeras`}`}
 					</p>
@@ -193,7 +193,7 @@ export function RemoteSettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Acesso por outros aparelhos</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					Veja as câmeras no navegador do celular, da TV ou de outro computador. Só para assistir: ninguém
 					altera nada de fora.
 				</p>
@@ -202,7 +202,7 @@ export function RemoteSettings() {
 				<div className="flex items-center justify-between gap-4">
 					<div>
 						<div className="text-sm font-medium text-zinc-100">Permitir acesso</div>
-						<p className="mt-0.5 text-xs text-zinc-500">
+						<p className="mt-0.5 text-xs text-zinc-400">
 							Funciona na rede de casa, com o MyLocalCam aberto e desbloqueado. Se o sistema perguntar,
 							permita só em redes privadas.
 						</p>
@@ -246,14 +246,14 @@ export function RemoteSettings() {
 										{camera.name}
 									</label>
 								))}
-								{!cameras.length && <span className="text-zinc-500">Nenhuma câmera cadastrada.</span>}
+								{!cameras.length && <span className="text-zinc-400">Nenhuma câmera cadastrada.</span>}
 							</div>
 						</fieldset>
 
 						<label className="flex items-center justify-between gap-4">
 							<span>
 								<span className="block text-sm font-medium text-zinc-100">Evitar que o computador suspenda</span>
-								<span className="mt-0.5 block text-xs text-zinc-500">
+								<span className="mt-0.5 block text-xs text-zinc-400">
 									Só enquanto algum aparelho assiste. A tela ainda pode apagar.
 								</span>
 							</span>
@@ -275,7 +275,7 @@ export function RemoteSettings() {
 						<div className="flex items-center justify-between gap-4">
 							<div>
 								<div className="text-sm font-medium text-zinc-100">Conectar um aparelho</div>
-								<p className="mt-0.5 text-xs text-zinc-500">
+								<p className="mt-0.5 text-xs text-zinc-400">
 									O acesso vence após 30 dias sem uso. Cada uso renova o prazo.
 								</p>
 							</div>
@@ -314,11 +314,11 @@ export function RemoteSettings() {
 								))}
 							</ul>
 						)}
-						<p className="text-xs leading-relaxed text-zinc-500">
+						<p className="text-xs leading-relaxed text-zinc-400">
 							Para ter um ícone no iPhone, abra a página no Safari e use Compartilhar → Adicionar à Tela de
 							Início. No Android, use o menu do Chrome → Adicionar à tela inicial.
 						</p>
-						<p className="text-xs leading-relaxed text-zinc-500">
+						<p className="text-xs leading-relaxed text-zinc-400">
 							Na rede de casa, a transmissão não é criptografada. Não libere o acesso em redes públicas nem
 							abra portas no roteador.
 						</p>

@@ -1,4 +1,4 @@
-import type { StoredFloating } from "@shared/floating.types";
+import { FLOATING_DEFAULTS, type StoredFloating } from "@shared/floating.types";
 import type { StoredAutoBackup } from "../backup/autoBackup";
 import type { FailedAttempts } from "../settings/unlockAttempts";
 import type { RemoteKeepAwake } from "@shared/remote.types";
@@ -97,6 +97,7 @@ const store = new Store<StoredSchema>({
 			quality: "low",
 			audio: false,
 			cameraId: null,
+			...FLOATING_DEFAULTS,
 		},
 		remote: { enabled: false, cameraIds: null, devices: [] },
 	},
@@ -163,6 +164,9 @@ export const applicationStore = {
 	setLayouts(layouts: CameraLayout[]): void {
 		store.set("layouts", layouts);
 	},
+	onLayoutsChange(listener: () => void): void {
+		store.onDidChange("layouts", listener);
+	},
 	getSelectedLayoutId(): string | null {
 		return store.get("selectedLayoutId");
 	},
@@ -188,7 +192,7 @@ export const applicationStore = {
 		store.set("remote", remote);
 	},
 	getFloating(): StoredFloating {
-		return store.get("floating");
+		return { ...FLOATING_DEFAULTS, ...store.get("floating") };
 	},
 	setFloating(floating: StoredFloating): void {
 		store.set("floating", floating);

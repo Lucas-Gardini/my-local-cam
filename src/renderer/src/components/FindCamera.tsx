@@ -64,7 +64,7 @@ export function FindCamera({ camera, startNow, onMoved }: FindCameraProps) {
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<div className="text-xs font-medium text-zinc-200">A câmera mudou de IP?</div>
-					<p className="mt-0.5 text-[11px] text-zinc-500">Procura o mesmo aparelho em outro endereço da rede.</p>
+					<p className="mt-0.5 text-xs text-zinc-400">Procura o mesmo aparelho em outro endereço da rede.</p>
 				</div>
 				<button
 					type="button"
@@ -85,13 +85,13 @@ export function FindCamera({ camera, startNow, onMoved }: FindCameraProps) {
 				<div role="status" className="mt-3 border-t border-zinc-800 pt-3 text-xs text-zinc-300">
 					<p>Um aparelho com a mesma identificação respondeu em outro endereço:</p>
 					<dl className="my-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono">
-						<dt className="text-zinc-500">Antigo</dt>
+						<dt className="text-zinc-400">Antigo</dt>
 						<dd>{result.from}</dd>
-						<dt className="text-zinc-500">Novo</dt>
+						<dt className="text-zinc-400">Novo</dt>
 						<dd className="text-zinc-100">{result.to}</dd>
 					</dl>
 					{result.others.length > 0 && <p>Também muda: {result.others.join(", ")}.</p>}
-					<p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						Ao trocar, o usuário e a senha desta câmera passam a ser enviados ao endereço novo. Confirme só se
 						reconhecer a sua rede. Nome, layouts e preferências continuam iguais.
 					</p>

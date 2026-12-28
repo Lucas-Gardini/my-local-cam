@@ -42,12 +42,12 @@ export function FoundDevices({ devices, disabled, onChoose }: FoundDevicesProps)
 						>
 							<span className="min-w-0">
 								<span className="block truncate text-xs font-medium text-zinc-100">{device.name ?? device.host}</span>
-								<span className="block truncate font-mono text-[11px] text-zinc-500">{describe(device)}</span>
+								<span className="block truncate font-mono text-xs text-zinc-400">{describe(device)}</span>
 							</span>
 							{device.registered.length > 0 && (
 								<span
 									title={device.registered.join(", ")}
-									className="max-w-[45%] shrink-0 truncate rounded-full border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-300"
+									className="max-w-[45%] shrink-0 truncate rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-300"
 								>
 									Cadastrada: {device.registered[0]}
 									{device.registered.length > 1 && ` +${device.registered.length - 1}`}

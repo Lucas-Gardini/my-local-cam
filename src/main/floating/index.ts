@@ -1,5 +1,5 @@
 import { BrowserWindow, globalShortcut, screen } from "electron";
-import type { FloatingBounds } from "@shared/floating.types";
+import { FLOATING_MIN_SIZE, type FloatingBounds } from "@shared/floating.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { updateFloatingInputSchema } from "@shared/schemas";
 import { z } from "zod";
@@ -21,8 +21,8 @@ const CLOSE_DELAY = 400;
 function openWindow(saved: FloatingBounds | undefined, closed: () => void): FloatingWindow {
 	const win = new BrowserWindow({
 		...place(saved),
-		minWidth: 200,
-		minHeight: 112,
+		minWidth: FLOATING_MIN_SIZE.width,
+		minHeight: FLOATING_MIN_SIZE.height,
 		backgroundColor: "#000000",
 		title: "Câmera flutuante",
 		show: false,
@@ -79,6 +79,7 @@ function openWindow(saved: FloatingBounds | undefined, closed: () => void): Floa
 		},
 		bounds: () => win.getBounds(),
 		place: (bounds) => win.setBounds(place(bounds)),
+		fade: (opacity) => win.setOpacity(opacity),
 		close,
 	};
 }
@@ -92,6 +93,8 @@ export function registerFloatingCamera() {
 		changed: () => {
 			if (!isLocked()) notify("floating");
 		},
+		// Electron ignores it on Linux.
+		fadeable: process.platform !== "linux",
 		shortcuts: {
 			register: (shortcut, run) => globalShortcut.register(shortcut, run),
 			unregister: (shortcut) => globalShortcut.unregister(shortcut),
@@ -103,6 +106,10 @@ export function registerFloatingCamera() {
 		floating.update(updateFloatingInputSchema.parse(input)),
 	);
 	guarded.handle(IPC_CHANNELS.floatingAdjust, (_event, on: unknown) => floating.adjust(z.boolean().parse(on)));
+	const step = z.number().int().min(-100).max(100);
+	guarded.handle(IPC_CHANNELS.floatingNudge, (_event, x: unknown, y: unknown, resize: unknown) =>
+		floating.nudge(step.parse(x), step.parse(y), z.boolean().parse(resize)),
+	);
 	screen.on("display-added", floating.reposition);
 	screen.on("display-removed", floating.reposition);
 	screen.on("display-metrics-changed", floating.reposition);

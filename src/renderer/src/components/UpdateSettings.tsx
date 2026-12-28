@@ -38,7 +38,7 @@ export function UpdateSettings({
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">Atualização</h2>
-				<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					A consulta vai ao GitHub e não envia nada sobre você ou as câmeras. Baixar e instalar
 					só acontecem quando você clica.
 				</p>
@@ -47,11 +47,11 @@ export function UpdateSettings({
 				<div className="flex items-center justify-between gap-4">
 					<div>
 						<div className="text-sm font-medium text-zinc-100">Versão {updates?.version ?? "…"}</div>
-						<p role="status" className="mt-0.5 text-xs text-zinc-500">
+						<p role="status" className="mt-0.5 text-xs text-zinc-400">
 							{updates?.latest ? `A ${updates.latest} está disponível.` : message || "Versão instalada."}
 						</p>
 						{updates?.latest && installNote(updates) && (
-							<p className="mt-0.5 text-xs text-zinc-500">{installNote(updates)}</p>
+							<p className="mt-0.5 text-xs text-zinc-400">{installNote(updates)}</p>
 						)}
 					</div>
 					{updates?.latest ? (
@@ -72,7 +72,7 @@ export function UpdateSettings({
 				<div className="flex items-center justify-between gap-4">
 					<div>
 						<div className="text-sm font-medium text-zinc-100">Avisar de versão nova</div>
-						<p className="mt-0.5 text-xs text-zinc-500">Consulta ao abrir o app e uma vez por dia.</p>
+						<p className="mt-0.5 text-xs text-zinc-400">Consulta ao abrir o app e uma vez por dia.</p>
 					</div>
 					<Toggle
 						checked={preferences.updateCheck}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FLOATING_ROTATIONS, MAX_TOGETHER, MIN_OPACITY } from "./floating.types";
 import { isShortcut } from "./shortcut";
 
 // Also bundled in the renderer, whose CSP forbids the eval that Zod uses as a shortcut.
@@ -63,6 +64,10 @@ export const updateFloatingInputSchema = z
 		nextShortcut: shortcutSchema,
 		quality: cameraQualitySchema,
 		audio: z.boolean(),
+		skip: z.array(z.string().max(1024)).max(1000),
+		together: z.number().int().min(1).max(MAX_TOGETHER),
+		rotation: z.number().refine((seconds) => FLOATING_ROTATIONS.includes(seconds)),
+		opacity: z.number().int().min(MIN_OPACITY).max(100),
 	})
 	.partial();
 

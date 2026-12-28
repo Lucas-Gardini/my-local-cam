@@ -10,9 +10,9 @@ export function PausedCamera({ name, onActivate }: { name: string; onActivate: (
 			aria-label={`${name}, pausada`}
 			className="flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-md border border-dashed border-zinc-800 p-3 text-center"
 		>
-			<Pause className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden />
+			<Pause className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
 			<p className="max-w-full truncate text-sm font-medium text-zinc-300">{name}</p>
-			<p role={failed ? "alert" : undefined} className="text-xs text-zinc-500">
+			<p role={failed ? "alert" : undefined} className="text-xs text-zinc-400">
 				{failed ? "Não foi possível ativar. Tente de novo." : "Pausada"}
 			</p>
 			<button

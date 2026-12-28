@@ -3,6 +3,11 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 const trusted = new WeakSet<WebContents>();
 let locked = true;
 export const isLocked = () => locked;
+export const lockListeners = new Set<() => void>();
+function setLocked(value: boolean) {
+	locked = value;
+	for (const listener of lockListeners) listener();
+}
 export function isTrusted(sender: WebContents) {
 	return trusted.has(sender);
 }
@@ -10,10 +15,10 @@ export function trust(sender: WebContents) {
 	trusted.add(sender);
 }
 export function lock() {
-	locked = true;
+	setLocked(true);
 }
 export function unlock() {
-	locked = false;
+	setLocked(false);
 }
 export function assertUnlocked() {
 	if (locked) throw new Error("Sessão bloqueada.");

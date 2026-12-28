@@ -16,7 +16,7 @@ export function ShowInLayout({
 				className="accent-white"
 			/>
 			<span>
-				Mostrar no layout atual <span className="text-zinc-500">({layoutName})</span>
+				Mostrar no layout atual <span className="text-zinc-400">({layoutName})</span>
 			</span>
 		</label>
 	);

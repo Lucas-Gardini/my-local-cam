@@ -53,7 +53,7 @@ function LiveClock() {
 	const seconds = String(now.getSeconds()).padStart(2, "0");
 
 	return (
-		<span className="hidden select-none font-mono text-[11px] tabular-nums tracking-wider text-zinc-500 sm:inline">
+		<span className="hidden select-none font-mono text-xs tabular-nums tracking-wider text-zinc-400 sm:inline">
 			{day}/{month} · {hours}:{minutes}:{seconds}
 		</span>
 	);
@@ -73,7 +73,7 @@ export function WindowControls() {
 				type="button"
 				onClick={() => void window.myLocalCam.window.minimize()}
 				title="Minimizar"
-				className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+				className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 			>
 				<Minus className="h-3.5 w-3.5" />
 			</button>
@@ -81,7 +81,7 @@ export function WindowControls() {
 				type="button"
 				onClick={() => void window.myLocalCam.window.toggleMaximize()}
 				title={maximized ? "Restaurar" : "Maximizar"}
-				className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+				className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 			>
 				{maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
 			</button>
@@ -89,7 +89,7 @@ export function WindowControls() {
 				type="button"
 				onClick={() => void window.myLocalCam.window.close()}
 				title="Fechar"
-				className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-red-600 hover:text-white"
+				className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
 			>
 				<X className="h-3.5 w-3.5" />
 			</button>
@@ -157,7 +157,7 @@ export function TopBar({
 											className={`rounded-lg p-1.5 transition-colors ${
 												active
 													? "bg-white text-zinc-950"
-													: "text-zinc-500 hover:text-zinc-100"
+													: "text-zinc-400 hover:text-zinc-100"
 											}`}
 										>
 											<Icon className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export function TopBar({
 						)}
 					</>
 				) : (
-					<span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500">
+					<span className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-zinc-400">
 						MyLocalCam
 					</span>
 				)}
@@ -179,7 +179,7 @@ export function TopBar({
 					<span
 						role="status"
 						title="Outro programa está usando muito a placa de vídeo. A qualidade volta sozinha depois."
-						className="whitespace-nowrap rounded-full border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-400"
+						className="whitespace-nowrap rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400"
 					>
 						SD automático
 					</span>

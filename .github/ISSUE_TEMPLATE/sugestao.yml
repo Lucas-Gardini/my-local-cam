@@ -1,0 +1,21 @@
+name: Sugestão
+description: Uma ideia para o app
+labels: [enhancement]
+body:
+  - type: textarea
+    id: necessidade
+    attributes:
+      label: O que você quer conseguir fazer?
+      description: Conte a situação em que isso faz falta.
+    validations:
+      required: true
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Como imagina que funcionaria?
+  - type: markdown
+    attributes:
+      value: |
+        Ficam fora do projeto: gravação contínua, nuvem, conta de usuário e reconhecimento de pessoas ou objetos.
+
+        **Esta página é pública.** Não publique senhas, endereços nem imagens da sua casa.

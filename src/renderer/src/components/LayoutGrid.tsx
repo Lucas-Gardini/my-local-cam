@@ -1,9 +1,10 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import GridLayout, { type Layout, WidthProvider } from "react-grid-layout";
 import { chooseQuality, type PlayerState } from "../lib/player";
+import { changeTile } from "../lib/tileKeys";
 import { GRID_MARGIN, type GridArea, rowHeightFor, rowsOf, smallTiles } from "../lib/tileSize";
 import { CameraCard } from "./CameraCard";
 import { PausedCamera } from "./PausedCamera";
@@ -54,6 +55,7 @@ export function LayoutGrid({
 	const [containerHeight, setContainerHeight] = useState<number>(0);
 	/** Null until measured, before any video opens. */
 	const [settled, setSettled] = useState<GridArea | null>(null);
+	const [moved, setMoved] = useState("");
 	const lastSmall = useRef(NONE);
 	const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -132,9 +134,22 @@ export function LayoutGrid({
 		onTilesChange(updated);
 	}
 
+	const describePlace = ({ x, y, width, height }: CameraLayoutTile) =>
+		`coluna ${x + 1}, linha ${y + 1}, largura ${width}, altura ${height}`;
+	function handleKey(event: KeyboardEvent<HTMLElement>, tile: CameraLayoutTile, name: string) {
+		// The keys of the buttons inside belong to them.
+		if (event.target !== event.currentTarget || event.ctrlKey || event.altKey || event.metaKey) return;
+		if (!event.key.startsWith("Arrow")) return;
+		event.preventDefault();
+		const tiles = changeTile(layout.tiles, layout.columns, tile.id, event.key, event.shiftKey);
+		if (tiles) onTilesChange(tiles);
+		const now = tiles?.find(({ id }) => id === tile.id);
+		setMoved(now ? `${name}: ${describePlace(now)}` : `${name}: já está no limite`);
+	}
+
 	if (layout.tiles.length === 0) {
 		return (
-			<div className="flex h-full items-center justify-center rounded-xl border border-dashed border-zinc-800 text-sm text-zinc-500">
+			<div className="flex h-full items-center justify-center rounded-xl border border-dashed border-zinc-800 text-sm text-zinc-400">
 				Nenhuma câmera neste layout ainda.
 			</div>
 		);
@@ -142,6 +157,11 @@ export function LayoutGrid({
 
 	return (
 		<div ref={wrapperRef} className="h-full w-full">
+			{editable && (
+				<span role="status" className="sr-only">
+					{moved}
+				</span>
+			)}
 			{settled && <ResponsiveGridLayout
 				className="layout"
 				layout={gridItems}
@@ -157,8 +177,19 @@ export function LayoutGrid({
 			>
 				{layout.tiles.map((tile) => {
 					const camera = camerasById.get(tile.cameraId);
+					const name = camera?.name ?? "Câmera removida";
 					return (
-						<div key={tile.id} className="overflow-hidden">
+						<div
+							key={tile.id}
+							className="layout-tile overflow-hidden"
+							{...(editable && {
+								tabIndex: 0,
+								role: "group",
+								"aria-roledescription": "quadro",
+								"aria-label": `${name}, ${describePlace(tile)}. Setas movem, Shift com setas redimensiona.`,
+								onKeyDown: (event: KeyboardEvent<HTMLElement>) => handleKey(event, tile, name),
+							})}
+						>
 							{camera && !camera.enabled ? (
 								<PausedCamera name={camera.name} onActivate={() => onActivate(camera.id)} />
 							) : camera && camera.id === expandedId ? null : camera ? (
@@ -179,7 +210,7 @@ export function LayoutGrid({
 									onFind={onFind}
 								/>
 							) : (
-								<div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-zinc-800 text-xs text-zinc-600">
+								<div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-zinc-800 text-xs text-zinc-400">
 									Câmera removida
 								</div>
 							)}

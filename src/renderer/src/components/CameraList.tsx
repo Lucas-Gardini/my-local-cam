@@ -54,14 +54,14 @@ export function CameraList({ cameras, signals, editingId, disabled, onEdit, onRe
 			{searchable && (
 				<label className="relative block">
 					<span className="sr-only">Procurar câmera</span>
-					<Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-zinc-500" />
+					<Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-zinc-400" />
 					<input
 						id="camera-search"
 						type="search"
 						placeholder="Procurar câmera"
 						value={search}
 						onChange={(event) => setSearch(event.target.value)}
-						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 py-2 pl-8 pr-3 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 py-2 pl-8 pr-3 text-xs text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 					/>
 				</label>
 			)}
@@ -118,24 +118,24 @@ export function CameraList({ cameras, signals, editingId, disabled, onEdit, onRe
 								/>
 								<div className="min-w-0 flex-1">
 									<div className="truncate text-sm font-medium text-zinc-100">{camera.name}</div>
-									<div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500">
+									<div className="mt-0.5 truncate font-mono text-xs uppercase tracking-[0.12em] text-zinc-400">
 										Canal {String(index + 1).padStart(2, "0")}
 										{camera.onvif ? " · ONVIF" : ""} · {signalLabels[signal]}
 									</div>
 								</div>
-								<ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
+								<ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
 							</button>
 						</li>
 					);
 				})}
 				{!shown.length && (
-					<li className="col-span-full rounded-2xl border border-dashed border-zinc-800 px-4 py-6 text-center text-xs text-zinc-500">
+					<li className="col-span-full rounded-2xl border border-dashed border-zinc-800 px-4 py-6 text-center text-xs text-zinc-400">
 						{cameras.length ? "Nenhuma câmera com esse nome." : "Nenhuma câmera cadastrada ainda."}
 					</li>
 				)}
 			</ul>
 			{cameras.length > 1 && (
-				<p className="px-1 text-[11px] leading-relaxed text-zinc-500">
+				<p className="px-1 text-xs leading-relaxed text-zinc-400">
 					Arraste para mudar a ordem, ou use <span className="font-medium text-zinc-300">Alt</span> com as setas.
 				</p>
 			)}

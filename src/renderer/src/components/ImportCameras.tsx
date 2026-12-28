@@ -94,7 +94,7 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 					title="Fechar importação"
 					aria-label="Fechar importação"
 					onClick={onClose}
-					className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100"
+					className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
 				>
 					<X className="h-4 w-4" />
 				</button>
@@ -157,7 +157,7 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 							<Upload className="h-3.5 w-3.5" />
 							Escolher arquivo .json
 						</button>
-						<span className="text-xs text-zinc-500">ou arraste o arquivo para cá</span>
+						<span className="text-xs text-zinc-400">ou arraste o arquivo para cá</span>
 					</>
 				)}
 			</div>
@@ -176,7 +176,7 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 						onChange={(event) => setText(event.target.value)}
 						rows={6}
 						placeholder="Cole aqui o array JSON de câmeras…"
-						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 font-mono text-xs text-zinc-200 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 					/>
 				</>
 			)}

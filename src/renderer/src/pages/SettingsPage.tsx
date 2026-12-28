@@ -95,7 +95,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 	}
 
 	const inputClasses =
-		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none";
+		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none";
 
 	return (
 		<div className="mx-auto flex w-full max-w-4xl flex-col px-6 py-8 pb-12 text-zinc-100">
@@ -111,7 +111,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Geral</h2>
-					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						Como o MyLocalCam se comporta quando o computador liga.
 					</p>
 				</div>
@@ -119,7 +119,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Iniciar com o sistema</div>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								Abre junto com o sistema, direto no layout padrão.
 							</p>
 						</div>
@@ -132,7 +132,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Atalhos do teclado</div>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								Em qualquer tela, pressione ? para ver a lista.
 							</p>
 						</div>
@@ -166,7 +166,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">Segurança</h2>
-					<p className="mt-1 text-xs leading-relaxed text-zinc-500">
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						O app oculta as câmeras e pede a senha quando você volta a usar o computador.
 					</p>
 				</div>
@@ -177,7 +177,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 							<label htmlFor="idle-minutes" className="text-sm font-medium text-zinc-100">
 								Bloqueio por inatividade
 							</label>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								Tempo ocioso antes de exigir a senha novamente.
 							</p>
 						</div>
@@ -199,7 +199,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<div className="text-sm font-medium text-zinc-100">Bloquear junto com o sistema</div>
-							<p className="mt-0.5 text-xs text-zinc-500">
+							<p className="mt-0.5 text-xs text-zinc-400">
 								{!preferences.systemLockReadable
 									? "Indisponível: instale o dbus-monitor e abra o app de novo."
 									: preferences.hasUnlockPassword
@@ -217,7 +217,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 
 					<div className="border-t border-zinc-800/70 pt-5">
 						<h3 className="text-sm font-medium text-zinc-100">Senha de desbloqueio</h3>
-						<p id="password-help" aria-live="polite" className="mb-3 mt-1 text-xs text-zinc-500">
+						<p id="password-help" aria-live="polite" className="mb-3 mt-1 text-xs text-zinc-400">
 							{needsPassword
 								? `Para ativar o bloqueio após ${minutes} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.`
 								: preferences.hasUnlockPassword

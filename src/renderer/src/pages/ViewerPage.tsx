@@ -19,6 +19,9 @@ interface ViewerPageProps {
 	/** In the order of the list, for the shortcuts. */
 	layoutIds: string[];
 	onSelectLayout: (id: string) => void;
+	/** A camera to expand, or null for the grid, asked from outside the app. */
+	request: { cameraId: string | null } | null;
+	onRequestDone: () => void;
 	cameras: CameraViewModel[];
 	baseUrl: string;
 	defaultQuality: CameraQuality;
@@ -36,6 +39,8 @@ export function ViewerPage({
 	layout,
 	layoutIds,
 	onSelectLayout,
+	request,
+	onRequestDone,
 	cameras,
 	baseUrl,
 	defaultQuality,
@@ -91,6 +96,14 @@ export function ViewerPage({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another layout goes back to its grid
 	useEffect(() => setExpandedId(null), [layout.id]);
 
+	// After the one above, which would close it again.
+	useEffect(() => {
+		if (!request) return;
+		setExpandedQuality(undefined);
+		setExpandedId(request.cameraId);
+		onRequestDone();
+	}, [request, onRequestDone]);
+
 	const expandedIndex = cameras.findIndex((camera) => camera.id === expandedId && camera.enabled);
 	const expandedCamera = expandedIndex >= 0 ? cameras[expandedIndex] : null;
 
@@ -101,7 +114,7 @@ export function ViewerPage({
 	}, [onExpandedChange, expandedCamera]);
 	useEffect(() => () => onExpandedChange?.(false), [onExpandedChange]);
 
-	if (empty && !layout.tiles.length) return <div className="h-full p-1.5">{empty}</div>;
+	if (empty && !layout.tiles.length && !expandedCamera) return <div className="h-full p-1.5">{empty}</div>;
 
 	return (
 		<div className="h-full p-1.5">

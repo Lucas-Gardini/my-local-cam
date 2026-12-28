@@ -20,7 +20,7 @@ export function EmptyLayout({ cameraCount, onSearch, onAddManually, onAddAll }: 
 				<p className="text-sm font-medium text-zinc-100">
 					{some ? "Nenhuma câmera neste layout ainda." : "Nenhuma câmera cadastrada ainda."}
 				</p>
-				<p className="mt-1 text-xs text-zinc-500">
+				<p className="mt-1 text-xs text-zinc-400">
 					{some
 						? "Coloque todas de uma vez ou escolha em Editar layout."
 						: "Procure as câmeras da sua rede ou digite o endereço."}

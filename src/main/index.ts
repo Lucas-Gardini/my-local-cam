@@ -30,6 +30,7 @@ import { startCameraHistory } from "./history";
 import { bridgeOutput, flushLog, logError, startLog } from "./log";
 import { registerClips, stopClip } from "./clips";
 import { closeRecordings, registerRecordings } from "./recordings";
+import { askToOpen, registerOpening } from "./opening";
 import { registerUpdates } from "./updates";
 import { createResume } from "./resume";
 import { x11Relaunch } from "./x11Relaunch";
@@ -188,6 +189,7 @@ async function bootstrap(): Promise<void> {
 		else watching.delete(id);
 		updateHolds();
 	});
+	registerOpening(mainWindow);
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
 	registerPhotos();
@@ -246,11 +248,13 @@ if (again) {
 // The same as in electron-builder.yml. Windows shows no notification without it.
 if (process.platform === "win32") app.setAppUserModelId("com.mylocalcam.desktop");
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock({ argv: process.argv })) app.quit();
 else {
-	app.on("second-instance", () => {
+	askToOpen(process.argv);
+	app.on("second-instance", (_event, _argv, _folder, data) => {
 		mainWindow?.restore();
 		mainWindow?.focus();
+		askToOpen((data as { argv?: unknown } | undefined)?.argv);
 	});
 	app.whenReady().then(bootstrap);
 }
