@@ -34,6 +34,7 @@ import {
 	updateDevice,
 	listDvrChannels,
 } from "../cameras/cameraRepository";
+import { go2rtcService } from "../bridge/go2rtcService";
 import { syncBridge } from "./bridgeHandlers";
 
 const cameraId = z.string().min(1).max(1024);
@@ -159,6 +160,9 @@ export function registerCameraHandlers(): void {
 	ipcMain.handle(IPC_CHANNELS.camerasCheck, (_event, id: unknown) => checkCamera(cameraId.parse(id)));
 	ipcMain.handle(IPC_CHANNELS.camerasTest, (_event, input: unknown, id?: unknown) =>
 		testCameraInput(parseInput(input), cameraId.optional().parse(id)),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasUsbCaptureStatus, (_event, forceRefresh?: unknown) =>
+		go2rtcService.getUsbCaptureStatus(z.boolean().optional().parse(forceRefresh)),
 	);
 	ipcMain.handle(IPC_CHANNELS.camerasDvrChannels, async (_event, raw: unknown) => {
 		const input = dvrInputSchema.parse(raw);

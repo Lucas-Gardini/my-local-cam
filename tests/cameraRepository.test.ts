@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Camera } from "@shared/camera.types";
 import {
+	checkCamera,
 	createCamera,
 	importCameras,
 	updateCamera,
@@ -24,13 +25,14 @@ import {
 import { registerCameraHandlers } from "../src/main/ipc/cameraHandlers";
 import { stopCameraOperations } from "../src/main/cameras/devices";
 
-const { probe, sync, handlers, bridge, search, identify } = vi.hoisted(() => ({
+const { probe, sync, handlers, bridge, search, identify, usbCapture } = vi.hoisted(() => ({
 	search: vi.fn(),
 	identify: vi.fn(),
 	bridge: { state: "ready" },
 	probe: vi.fn(),
 	sync: vi.fn(),
 	handlers: new Map(),
+	usbCapture: { mode: "ffmpeg" as "v4l2" | "ffmpeg" | "missing" },
 }));
 let cameras: Camera[] = [];
 let revision = 0;
@@ -55,7 +57,15 @@ vi.mock("../src/main/storage/applicationStore", () => ({
 	},
 }));
 vi.mock("../src/main/bridge/go2rtcService", () => ({
-	go2rtcService: { probe, getStatus: () => bridge },
+	go2rtcService: {
+		probe,
+		getStatus: () => bridge,
+		getUsbCaptureStatus: async () =>
+			usbCapture.mode === "missing"
+				? { available: false, mode: "missing", message: "ffmpeg não instalado" }
+				: { available: true, mode: usbCapture.mode },
+		getCachedUsbMode: () => usbCapture.mode,
+	},
 }));
 vi.mock("../src/main/cameras/discovery", () => ({ search, identify, cancelDiscovery: vi.fn() }));
 vi.mock("../src/main/ipc/windowHandlers", () => ({ notify: vi.fn() }));
@@ -443,4 +453,93 @@ it("bloquear o app descarta a sugestão de troca", async () => {
 	await findAgain(id);
 	invalidateCameraSources();
 	expect(() => confirmMove(id, "192.168.0.9")).toThrow(/de novo/i);
+});
+
+it("strips and retains sensitive query params on http cameras", async () => {
+	const source = "http://u:hidden@cam/mjpeg?stream=1&pwd=secret";
+	const camera = await createCamera({
+		name: "ESP32",
+		xaddrs: "",
+		username: "",
+		password: "",
+		lowQualityUrl: source,
+		highQualityUrl: source,
+	});
+	const editable = getEditableFields(camera.id);
+	expect(editable.lowQualityUrl).toBe("http://cam/mjpeg?stream=1");
+	expect(editable.highQualityUrl).toBe("http://cam/mjpeg?stream=1");
+	const updated = await updateCamera(camera.id, { ...editable, name: "ESP32 Renovada", password: "" });
+	expect(updated.lowQualitySource).toBe(source);
+	expect(updated.highQualitySource).toBe(source);
+});
+
+it("omits generated URLs on edit for tapo and usb cameras", async () => {
+	const tapo = await createCamera({
+		name: "Tapo",
+		xaddrs: "tapo://192.168.0.50",
+		username: "admin",
+		password: "ABC",
+		lowQualityUrl: "",
+		highQualityUrl: "",
+	});
+	expect(getEditableFields(tapo.id)).toMatchObject({
+		xaddrs: "tapo://192.168.0.50",
+		username: "admin",
+		lowQualityUrl: "",
+		highQualityUrl: "",
+	});
+	const usb = await createCamera({
+		name: "Webcam",
+		xaddrs: "usb://0",
+		username: "",
+		password: "",
+		lowQualityUrl: "",
+		highQualityUrl: "",
+	});
+	expect(getEditableFields(usb.id)).toMatchObject({
+		xaddrs: "usb://0",
+		username: "",
+		lowQualityUrl: "",
+		highQualityUrl: "",
+	});
+});
+
+it("allows saving and importing usb cameras without ffmpeg and surfaces ffmpeg não instalado", async () => {
+	usbCapture.mode = "missing";
+	try {
+		const usb = await createCamera({
+			name: "Webcam",
+			xaddrs: "usb://0",
+			username: "",
+			password: "",
+			lowQualityUrl: "",
+			highQualityUrl: "",
+		});
+		const imported = await importCameras([
+			{ name: "Webcam 2", xaddrs: "usb://1", username: "", password: "", low_quality_url: "", high_quality_url: "" },
+		]);
+		expect(imported.imported).toBe(1);
+		expect(toViewModel(usb).captureUnavailable).toBe("ffmpeg-missing");
+		expect(await checkCamera(usb.id)).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("ffmpeg não instalado"),
+		});
+		expect(
+			await testCameraInput({
+				name: "Webcam",
+				xaddrs: "usb://0",
+				username: "",
+				password: "",
+				lowQualityUrl: "",
+				highQualityUrl: "",
+			}),
+		).toMatchObject({
+			ok: false,
+			status: "invalid-source",
+			message: expect.stringContaining("ffmpeg não instalado"),
+		});
+		expect(probe).not.toHaveBeenCalled();
+	} finally {
+		usbCapture.mode = "ffmpeg";
+	}
 });

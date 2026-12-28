@@ -55,3 +55,72 @@ it("round trips protected visual settings and leaves data untouched on cancellat
 	expect((await importSettingsBackup(store, dialogs, files, "password123")).ok).toBe(true);
 	expect(store.importPlaintext).toHaveBeenCalledWith(expect.objectContaining(basic));
 });
+
+it.each([
+	{
+		sourceType: "http" as const,
+		lowQualitySource: "http://192.168.1.20/mjpeg",
+		highQualitySource: "https://192.168.1.20/mjpeg",
+	},
+	{
+		sourceType: "tapo" as const,
+		lowQualitySource: "tapo://p@192.168.1.50?subtype=1",
+		highQualitySource: "tapo://u:p@192.168.1.50:443?subtype=0",
+	},
+	{
+		sourceType: "usb" as const,
+		lowQualitySource: "usb://0",
+		highQualitySource: "usb://0",
+	},
+])("accepts valid backup sources for $sourceType", async (entry) => {
+	data = JSON.stringify({
+		...basic,
+		cameras: [
+			{
+				id: "c",
+				name: "c",
+				xaddrs: "",
+				username: "",
+				password: "",
+				enabled: true,
+				createdAt: "",
+				updatedAt: "",
+				...entry,
+			},
+		],
+	});
+	expect((await importSettingsBackup(store, dialogs, files)).ok).toBe(true);
+});
+
+it.each([
+	"exec:calc.exe",
+	"EXEC://a",
+	"ffmpeg:device?video=0#video=h264",
+	"FFMPEG:rtsp://a",
+	"v4l2:device?video=/dev/video0",
+])("rejects dangerous backup source %s across all sourceTypes", async (bad) => {
+	for (const sourceType of ["rtsp", "onvif", "dvrip", "http", "tapo", "usb"] as const) {
+		data = JSON.stringify({
+			...basic,
+			cameras: [
+				{
+					id: "c",
+					name: "c",
+					sourceType,
+					xaddrs: "",
+					username: "",
+					password: "",
+					lowQualitySource: bad,
+					highQualitySource: bad,
+					enabled: true,
+					createdAt: "",
+					updatedAt: "",
+				},
+			],
+		});
+		const result = await importSettingsBackup(store, dialogs, files);
+		expect(result.ok).toBe(false);
+		expect(result.message).toBe("Fonte de vídeo incompatível no backup.");
+		expect(store.importPlaintext).not.toHaveBeenCalled();
+	}
+});

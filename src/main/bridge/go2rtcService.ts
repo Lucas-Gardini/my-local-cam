@@ -116,6 +116,10 @@ class Go2rtcService {
 		return this.schemes.has(scheme.toLowerCase());
 	}
 
+	getCachedUsbMode(): UsbCaptureStatus["mode"] {
+		return getCachedUsbMode();
+	}
+
 	async getUsbCaptureStatus(forceRefresh = false): Promise<UsbCaptureStatus> {
 		const previous = getCachedUsbMode();
 		const status = await detectUsbCaptureStatus({

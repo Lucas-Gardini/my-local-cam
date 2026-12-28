@@ -17,6 +17,8 @@ const api: MyLocalCamApi = {
 		restore: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasRestore, id),
 		check: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasCheck, id),
 		test: (input, id) => ipcRenderer.invoke(IPC_CHANNELS.camerasTest, input, id),
+		usbCaptureStatus: (forceRefresh) =>
+			ipcRenderer.invoke(IPC_CHANNELS.camerasUsbCaptureStatus, forceRefresh),
 		dvrChannels: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasDvrChannels, input),
 		testChannel: (input) => ipcRenderer.invoke(IPC_CHANNELS.camerasTestChannel, input),
 		sync: () => ipcRenderer.invoke(IPC_CHANNELS.camerasSync),

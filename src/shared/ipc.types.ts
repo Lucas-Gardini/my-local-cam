@@ -7,6 +7,7 @@ import type {
 	PtzCapabilities,
 	PtzMove,
 	PtzPositions,
+	UsbCaptureStatus,
 	CameraTestResult,
 	CameraViewModel,
 	DvrChannel,
@@ -91,6 +92,7 @@ export interface MyLocalCamApi {
 		/** Connects once to a stored camera. Rejects if the bridge is not available. */
 		check(id: string): Promise<{ ok: boolean; message: string }>;
 		test(input: CameraInput, id?: string): Promise<CameraTestResult>;
+		usbCaptureStatus(forceRefresh?: boolean): Promise<UsbCaptureStatus>;
 		/** Channels of a DVR, still untested. */
 		dvrChannels(input: DvrInput): Promise<{ ok: true; channels: DvrChannel[] } | { ok: false; message: string }>;
 		/** Like `test`, only in SD. */
@@ -293,6 +295,7 @@ export const IPC_CHANNELS = {
 	camerasRestore: "cameras:restore",
 	camerasCheck: "cameras:check",
 	camerasTest: "cameras:test",
+	camerasUsbCaptureStatus: "cameras:usbCaptureStatus",
 	camerasReconnect: "cameras:reconnect",
 	camerasDvrChannels: "cameras:dvrChannels",
 	camerasTestChannel: "cameras:testChannel",

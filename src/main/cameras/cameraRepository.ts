@@ -17,8 +17,11 @@ import type {
 import { assertUnlocked } from "../ipc/guard";
 import { onvifChannelOf, withOnvifChannel } from "@shared/dvr";
 import { type Orientation, UPRIGHT } from "@shared/orientation";
+import { isUsbAddress } from "@shared/usb";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { AUTHENTICATION_REFUSED, destination, prepareInput, CameraError, cameraErrorMessage, retainRtspCredentials } from "./destinations";
+import { FFMPEG_INSTALL_HINT } from "./ffmpeg";
+import { resolveTapoCamera } from "./tapoResolver";
 import { go2rtcService } from "../bridge/go2rtcService";
 import { applicationStore } from "../storage/applicationStore";
 import { removals } from "../storage/removals";
@@ -92,6 +95,10 @@ export function toResolvedCamera(camera: Camera): ResolvedCamera | null {
 }
 
 export function toViewModel(camera: Camera): CameraViewModel {
+	const captureUnavailable =
+		camera.sourceType === "usb" && go2rtcService.getCachedUsbMode() === "missing"
+			? ("ffmpeg-missing" as const)
+			: undefined;
 	return {
 		id: camera.id,
 		name: camera.name,
@@ -102,6 +109,7 @@ export function toViewModel(camera: Camera): CameraViewModel {
 		orientation: camera.orientation ?? UPRIGHT,
 		findable: !!camera.deviceId,
 		recordings: camera.sourceType === "dvrip",
+		...(captureUnavailable && { captureUnavailable }),
 		lowStreamName: streamName(camera, "low"),
 		highStreamName: streamName(camera, "high"),
 	};
@@ -229,10 +237,8 @@ export function getEditableFields(id: string): CameraEditableFields {
 	if (!camera) {
 		throw new Error(`Câmera "${id}" não encontrada.`);
 	}
-	// XMEye/DVR-IP sources are re-derived from `xaddrs` alone on every resolve
-	// (see resolveXmCamera) — showing the generated dvrip:// URL here would
-	// just confuse editing, since typing into it has no effect.
-	const generated = camera.sourceType !== "rtsp";
+	// XMEye/DVR-IP, Tapo and USB sources are re-derived from `xaddrs` alone on every resolve.
+	const generated = camera.sourceType !== "rtsp" && camera.sourceType !== "http";
 	return {
 		name: camera.name,
 		xaddrs: /[@?]/.test(camera.xaddrs) ? withoutCredentials(camera.xaddrs) : camera.xaddrs,
@@ -283,7 +289,12 @@ function snapshot(id?: string) {
 
 function editInput(input: CameraInput, current?: Camera) {
 	const effective = prepareInput(input, current);
-	if (!current || current.sourceType !== "rtsp" || input.password || current.username !== input.username)
+	if (
+		!current ||
+		(current.sourceType !== "rtsp" && current.sourceType !== "http") ||
+		input.password ||
+		current.username !== input.username
+	)
 		return effective;
 	// Preserve hidden query fields only on the exact URL. A path change must
 	// still pass the same user, protocol, host and port checks for userinfo.
@@ -301,8 +312,12 @@ function editInput(input: CameraInput, current?: Camera) {
 
 /** Cameras with the same answer are channels of the same device. */
 function deviceOf(camera: Camera): string | null {
+	if (camera.sourceType === "usb") return null;
 	try {
-		return destination((camera.sourceType === "rtsp" ? camera.lowQualitySource : camera.xaddrs) ?? "");
+		return destination(
+			(camera.sourceType === "rtsp" || camera.sourceType === "http" ? camera.lowQualitySource : camera.xaddrs) ?? "",
+			camera.sourceType === "rtsp" || camera.sourceType === "http",
+		);
 	} catch {
 		return null;
 	}
@@ -312,9 +327,14 @@ type Credentials = Pick<Camera, "username" | "password">;
 const sameCredentials = (a: Credentials, b: Credentials) => a.username === b.username && a.password === b.password;
 
 function changeCredentials(camera: Camera, { username, password }: Credentials): Camera {
+	if (camera.sourceType === "usb") return camera;
 	const updated = { ...camera, username, password, updatedAt: nowIso() };
 	if (camera.sourceType === "dvrip") {
 		const { lowSource, highSource } = resolveXmCamera(toImportedShape({ ...updated, lowQualityUrl: "", highQualityUrl: "" }));
+		return { ...updated, lowQualitySource: lowSource, highQualitySource: highSource };
+	}
+	if (camera.sourceType === "tapo") {
+		const { lowSource, highSource } = resolveTapoCamera(toImportedShape({ ...updated, lowQualityUrl: "", highQualityUrl: "" }));
 		return { ...updated, lowQualitySource: lowSource, highQualitySource: highSource };
 	}
 	const change = (source: string | null) => {
@@ -368,7 +388,7 @@ export async function listDvrChannels({ xaddrs, username, password, count }: Dvr
 	checkEpoch(start);
 	const taken = new Set(
 		listCameras()
-			.filter((camera) => camera.sourceType !== "rtsp" && deviceOf(camera) === device)
+			.filter((camera) => (camera.sourceType === "dvrip" || camera.sourceType === "onvif") && deviceOf(camera) === device)
 			.map((camera) => channelOf(camera.xaddrs)),
 	);
 	return Array.from({ length: total }, (_, index) => ({
@@ -532,6 +552,10 @@ async function probe(source: string, withPicture = false) {
 /** Quick answer about a stored camera. SD is enough to know that the device responds. */
 export async function checkCamera(id: string): Promise<{ ok: boolean; message: string }> {
 	const { lowQualitySource } = findCamera(id);
+	if (lowQualitySource && isUsbAddress(lowQualitySource)) {
+		const status = await go2rtcService.getUsbCaptureStatus();
+		if (status.mode === "missing") return { ok: false, message: FFMPEG_INSTALL_HINT };
+	}
 	const assertBridge = () => {
 		if (go2rtcService.getStatus().state !== "ready") throw new Error("Serviço de vídeo indisponível.");
 	};
@@ -550,6 +574,12 @@ export async function testCameraInput(input: CameraInput, id?: string, quick = f
 			toImportedShape(editInput(input, operation.current)),
 		);
 		operation.check();
+		if (isUsbAddress(resolved.lowSource)) {
+			const status = await go2rtcService.getUsbCaptureStatus();
+			if (status.mode === "missing") {
+				return { ok: false, status: "invalid-source", message: FFMPEG_INSTALL_HINT };
+			}
+		}
 		const same = resolved.lowSource === resolved.highSource;
 		const low = await probe(resolved.lowSource, !quick);
 		operation.check();

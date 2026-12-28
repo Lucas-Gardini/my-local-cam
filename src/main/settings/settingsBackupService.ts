@@ -1,3 +1,4 @@
+import { isAllowedBackupSource } from "../cameras/destinations";
 import { seal, open } from "./portable";
 import { validateReferences } from "../storage/references";
 import type { VisualPreferences } from "@shared/settings.types";
@@ -146,10 +147,9 @@ export async function importSettingsBackup(
 			value = JSON.parse(await open(value, password));
 		const parsed = parseSettingsBackup(value, (cameras) => store.decryptLegacyBackup(cameras));
 		for (const camera of parsed.cameras) {
-			const prefix = camera.sourceType === "dvrip" ? "dvrip://" : "rtsp://";
 			for (const source of [camera.lowQualitySource, camera.highQualitySource]) {
 				if (source === null) continue;
-				if (!source.toLowerCase().startsWith(prefix) || !URL.canParse(source) || !new URL(source).hostname)
+				if (!isAllowedBackupSource(camera.sourceType, source))
 					throw new Error("Fonte de vídeo incompatível no backup.");
 			}
 		}
