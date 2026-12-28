@@ -9,8 +9,11 @@ const field = (body, name) => {
 	return found && unescape(found[1]);
 };
 
-/** `positions`: [token, name], or null for a camera that does not keep them. */
-async function startOnvif({ url, positions = [], home = true }) {
+/**
+ * `positions`: [token, name], or null for a camera that does not keep them. `cheap` imitates a real one
+ * that hangs up on what it does not know, lists only part of its services and does not describe the movement.
+ */
+async function startOnvif({ url, positions = [], home = true, cheap = false }) {
 	const log = [];
 	const saved = new Map(positions);
 	const answers = {
@@ -45,13 +48,25 @@ async function startOnvif({ url, positions = [], home = true }) {
 			saved.set(place, name);
 			return `<PresetToken>${escape(place)}</PresetToken>`;
 		},
-		ContinuousMove: () => "",
+		GetCapabilities: () =>
+			`<Capabilities><Media><XAddr>${address()}/onvif/ptz_service</XAddr></Media><PTZ><XAddr>${address()}/onvif/deviceio_service</XAddr></PTZ></Capabilities>`,
+		ContinuousMove() {
+			log.push("mover");
+			return "";
+		},
 		Stop: () => "",
 	};
+	if (cheap) {
+		for (const name of ["GetSystemDateAndTime", "GetNodes", "GetPresets", "Stop"]) delete answers[name];
+		const { GetProfiles } = answers;
+		answers.GetProfiles = () => GetProfiles().replace(/<DefaultContinuous.*?<\/DefaultContinuous\w+>/, "");
+		answers.GetServices = () => `<Service><Namespace>http://www.onvif.org/ver10/events/wsdl</Namespace><XAddr>${address()}/onvif/device_service</XAddr><Version><Major>0</Major><Minor>3</Minor></Version></Service>`;
+	}
 	const server = createServer(async (request, response) => {
 		let body = "";
 		for await (const part of request) body += part;
 		const name = Object.keys(answers).find((action) => new RegExp(`<${action}[ />]`).test(body));
+		if (cheap && !name) return request.socket.destroy();
 		const answer = name ? answers[name](body) : null;
 		const content =
 			answer === null

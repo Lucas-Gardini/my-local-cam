@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.32.2 — 2026-12-27
+
+- **Corrigido:** **Falha ao consultar PTZ** em câmeras que respondem ao ONVIF só em parte, comuns entre as mais baratas. Elas agora mostram as setas e também podem ser cadastradas só com o endereço ONVIF.
+
 ## 0.32.1 — 2026-12-27
 
 - **Corrigido:** o controle PTZ não aparecia em câmeras cadastradas com o endereço ONVIF e também com as URLs RTSP preenchidas. Agora aparece, desde que os dois endereços sejam do mesmo aparelho.

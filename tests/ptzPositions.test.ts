@@ -1,8 +1,9 @@
 import { afterEach, expect, it } from "vitest";
 import type { Camera } from "@shared/camera.types";
+import { resolveOnvifCamera } from "../src/main/cameras/onvifResolver";
 import { hasOnvif } from "../src/main/cameras/relocation";
 import { ptzPositionNameSchema } from "@shared/schemas";
-import { ptzCapabilities, ptzGoTo, ptzPositions, ptzSavePosition, stopCameraOperations } from "../src/main/cameras/devices";
+import { ptz, ptzCapabilities, ptzGoTo, ptzPositions, ptzSavePosition, stopCameraOperations } from "../src/main/cameras/devices";
 // @ts-expect-error plain script shared with the smoke test
 import { startOnvif } from "../scripts/onvif.cjs";
 
@@ -27,6 +28,17 @@ it("oferece PTZ com URLs RTSP digitadas, só se o ONVIF for do mesmo aparelho", 
 	await expect(ptzCapabilities(other)).rejects.toThrow();
 	expect(hasOnvif({ ...camera, xaddrs: "" })).toBe(false);
 	expect(hasOnvif({ ...camera, sourceType: "dvrip", xaddrs: "xm://127.0.0.1:34567/:0" })).toBe(false);
+});
+it("fala com câmeras baratas que derrubam perguntas e não descrevem o movimento", async () => {
+	const camera = await open({ cheap: true });
+	expect(await ptzPositions(camera)).toBeNull();
+	await ptz(camera, "left");
+	await ptz(camera, "stop");
+	expect(device.log).toEqual(["mover"]);
+	expect(await resolveOnvifCamera({ ...camera, name: "Garagem", low_quality_url: "", high_quality_url: "" })).toEqual({
+		lowSource: "rtsp://127.0.0.1:9/x",
+		highSource: "rtsp://127.0.0.1:9/x",
+	});
 });
 it("lista e vai só a posições que a câmera informou", async () => {
 	const camera = await open({ positions: [["001", "Portão"], ["a&b", "12"], ["9", ""]] });

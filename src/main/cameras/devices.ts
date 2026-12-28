@@ -2,7 +2,7 @@ import type { Cam } from "onvif";
 import { onvifChannelOf } from "@shared/dvr";
 import type { Camera, PtzAction, PtzPositions } from "@shared/camera.types";
 import { cancelDiscovery } from "./discovery";
-import { channelProfiles, channelUnknown, connectCam } from "./onvifResolver";
+import { channelProfiles, channelUnknown, connectCam, hungUp } from "./onvifResolver";
 import { hasOnvif } from "./relocation";
 
 interface Controller {
@@ -23,6 +23,9 @@ export function cameraGeneration() {
 	return generation;
 }
 
+/** Cheap cameras have PTZ without describing any kind of movement. They turn, but have no zoom. */
+const saysNothing = (configuration: object) => !Object.keys(configuration).some((key) => /^default.*Space$/.test(key));
+
 export async function ptzCapabilities(camera: Camera) {
 	if (!hasOnvif(camera) || !camera.enabled)
 		throw new Error("PTZ indisponível.");
@@ -31,14 +34,17 @@ export async function ptzCapabilities(camera: Camera) {
 	if (start !== generation) throw new Error("Operação cancelada.");
 	// Moving the camera of another channel would be worse than not moving any.
 	if (camera.sourceType === "rtsp" && channelUnknown(camera, cam.profiles ?? [])) return { panTilt: false, zoom: false };
-	const profile = channelProfiles(cam.profiles, onvifChannelOf(camera.xaddrs)).find(
+	const profile = channelProfiles(cam.profiles ?? [], onvifChannelOf(camera.xaddrs)).find(
 		(p) =>
 			p.PTZConfiguration &&
 			(p.PTZConfiguration.defaultContinuousPanTiltVelocitySpace ||
-				p.PTZConfiguration.defaultContinuousZoomVelocitySpace),
+				p.PTZConfiguration.defaultContinuousZoomVelocitySpace ||
+				saysNothing(p.PTZConfiguration)),
 	);
 	const caps = {
-		panTilt: !!profile?.PTZConfiguration?.defaultContinuousPanTiltVelocitySpace,
+		panTilt:
+			!!profile?.PTZConfiguration &&
+			(!!profile.PTZConfiguration.defaultContinuousPanTiltVelocitySpace || saysNothing(profile.PTZConfiguration)),
 		zoom: !!profile?.PTZConfiguration?.defaultContinuousZoomVelocitySpace,
 	};
 	const previous = controllers.get(camera.id);
@@ -62,7 +68,8 @@ async function stop(controller: Controller) {
 	const { profileToken, panTilt, zoom } = controller;
 	await new Promise<void>((resolve, reject) => {
 		controller.cam.stop({ profileToken, panTilt, zoom }, (err) =>
-			err ? reject(new Error("Falha ao parar PTZ.")) : resolve(),
+			// A camera without this command ends the movement by its own time limit.
+			err && !hungUp(err) ? reject(new Error("Falha ao parar PTZ.")) : resolve(),
 		);
 	});
 }

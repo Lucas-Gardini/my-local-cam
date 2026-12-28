@@ -75,7 +75,14 @@ declare module "onvif" {
 			callback: (error: Error | null, nodes?: Record<string, { homeSupported?: unknown }>) => void,
 		): void;
 		constructor(options: CamOptions, callback: (this: Cam, err: Error | null) => void);
-		profiles: OnvifProfile[];
+		/** Absent when the camera listed no media service. */
+		profiles?: OnvifProfile[];
+		/** Clock of the camera, less the time this process has been running. In milliseconds. */
+		timeShift?: number;
+		/** Fills the addresses of the services. */
+		getCapabilities(callback: (error: Error | null) => void): void;
+		/** Fills `profiles`. */
+		getProfiles(callback: (error: Error | null) => void): void;
 		connect(callback: (this: Cam, err: Error | null) => void): void;
 		getStreamUri(
 			options: GetStreamUriOptions,

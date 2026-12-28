@@ -18,6 +18,22 @@ function parseXaddrs(xaddrs: string): {
 	};
 }
 
+/** What cheap cameras do with a command they do not know, instead of refusing it. */
+export const hungUp = (error: Error) =>
+	/ECONNRESET|socket hang up/i.test(`${(error as NodeJS.ErrnoException).code} ${error.message}`);
+
+/**
+ * Cheap cameras hang up when asked for the time, the first step of the library, or list only part of
+ * their services. The older way of asking still works on them. Without their time, this computer's is used.
+ */
+async function askDirectly(cam: Cam): Promise<void> {
+	cam.timeShift ??= Date.now() - process.uptime() * 1000;
+	const step = (ask: (done: (error: Error | null) => void) => void) =>
+		new Promise<void>((resolve, reject) => ask((error) => (error ? reject(error) : resolve())));
+	await step((done) => cam.getCapabilities(done));
+	await step((done) => cam.getProfiles(done));
+}
+
 export function connectCam(camera: Pick<ImportedCamera, "xaddrs" | "username" | "password">): Promise<Cam> {
 	const { hostname, port, path } = parseXaddrs(camera.xaddrs);
 	const url = new URL(camera.xaddrs);
@@ -36,8 +52,13 @@ export function connectCam(camera: Pick<ImportedCamera, "xaddrs" | "username" | 
 				timeout: 10000,
 			},
 			function connectCallback(this: Cam, err: Error | null) {
-				if (err) reject(err);
-				else resolve(this);
+				if (!err && this.profiles?.length) return resolve(this);
+				// Only for a camera that hangs up: a refused password or no answer would just repeat.
+				if (err && !hungUp(err)) return reject(err);
+				askDirectly(this).then(
+					() => resolve(this),
+					(failure) => (err ? reject(failure) : resolve(this)),
+				);
 			},
 		);
 	});
