@@ -5,6 +5,8 @@
  * camera form.
  */
 
+export const TAPO_DEFAULT_PORT = 8800;
+
 export interface TapoAddress {
 	host: string;
 	port?: number;

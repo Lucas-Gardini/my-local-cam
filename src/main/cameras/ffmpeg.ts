@@ -96,6 +96,9 @@ export async function getUsbCaptureStatus(options: {
 		found = findFfmpeg(await refreshWindowsPath(), platform);
 	}
 
+	if (!found && useGlobalState && lastFfmpegPath && !options.forceRefresh) {
+		found = findFfmpeg(dirname(lastFfmpegPath), platform);
+	}
 	if (useGlobalState) {
 		lastFfmpegPath = found;
 		cachedMode = found ? "ffmpeg" : "missing";
@@ -110,10 +113,20 @@ export async function getUsbCaptureStatus(options: {
 export function resolveRuntimeSource(
 	source: string,
 	mode: UsbCaptureStatus["mode"],
+	v4l2Sources: string[] = [],
+	platform: NodeJS.Platform = process.platform,
 ): string | null {
 	if (!isUsbAddress(source)) return source;
 	const { index } = parseUsbAddress(source);
-	if (mode === "v4l2") return `v4l2:device?video=/dev/video${index}`;
-	if (mode === "ffmpeg") return `ffmpeg:device?video=${index}#video=h264`;
+	if (mode === "v4l2") {
+		const prefix = `v4l2:device?video=/dev/video${index}&input_format=`;
+		const formats = /^(?:h264|mjpeg|hevc|yuyv422|nv12)&video_size=\d+x\d+&framerate=\d+$/;
+		return v4l2Sources.find((url) => url.startsWith(prefix) && formats.test(url.slice(prefix.length)))
+			?? prefix + "mjpeg";
+	}
+	if (mode === "ffmpeg") {
+		const device = platform === "linux" ? `/dev/video${index}` : index;
+		return `ffmpeg:device?video=${device}#video=h264`;
+	}
 	return null;
 }

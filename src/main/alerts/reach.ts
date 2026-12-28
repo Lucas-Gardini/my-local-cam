@@ -1,11 +1,12 @@
 import { connect } from "node:net";
+import { TAPO_DEFAULT_PORT } from "@shared/tapo";
 
 export interface Address {
 	host: string;
 	port: number;
 }
 
-const PORTS: Record<string, number> = { "rtsp:": 554, "rtsps:": 322, "dvrip:": 34567, "http:": 80, "https:": 443, "tapo:": 443 };
+const PORTS: Record<string, number> = { "rtsp:": 554, "rtsps:": 322, "dvrip:": 34567, "http:": 80, "https:": 443, "tapo:": TAPO_DEFAULT_PORT };
 const TIMEOUT = 3000;
 
 export function addressOf(source: string | null): Address | null {

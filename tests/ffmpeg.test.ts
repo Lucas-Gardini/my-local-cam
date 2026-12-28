@@ -58,8 +58,11 @@ describe("resolveRuntimeSource", () => {
 	});
 
 	it("translates valid usb:// sources according to runtime mode", () => {
-		expect(resolveRuntimeSource("usb://0", "v4l2")).toBe("v4l2:device?video=/dev/video0");
-		expect(resolveRuntimeSource("usb://2", "ffmpeg")).toBe("ffmpeg:device?video=2#video=h264");
+		expect(resolveRuntimeSource("usb://0", "v4l2")).toBe("v4l2:device?video=/dev/video0&input_format=mjpeg");
+		expect(resolveRuntimeSource("usb://2", "ffmpeg", [], "win32")).toBe("ffmpeg:device?video=2#video=h264");
+		expect(resolveRuntimeSource("usb://2", "ffmpeg", [], "linux")).toBe("ffmpeg:device?video=/dev/video2#video=h264");
+		const native = "v4l2:device?video=/dev/video2&input_format=h264&video_size=640x480&framerate=30";
+		expect(resolveRuntimeSource("usb://2", "v4l2", [native + "#extra", native])).toBe(native);
 		expect(resolveRuntimeSource("usb://0", "missing")).toBeNull();
 	});
 

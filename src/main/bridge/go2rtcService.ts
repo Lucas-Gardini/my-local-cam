@@ -121,13 +121,19 @@ class Go2rtcService {
 	}
 
 	async getUsbCaptureStatus(forceRefresh = false): Promise<UsbCaptureStatus> {
+		const generation = this.generation;
 		const previous = getCachedUsbMode();
+		const previousDir = getFfmpegDir();
 		const status = await detectUsbCaptureStatus({
 			forceRefresh,
 			hasV4l2: this.schemes.has("v4l2"),
 		});
-		if (forceRefresh && previous === "missing" && status.mode === "ffmpeg" && this.state === "ready") {
-			void this.restart(this.desired).catch(() => {});
+		if (forceRefresh && generation === this.generation && this.state === "ready") {
+			if (status.mode === "ffmpeg" && (previous !== status.mode || previousDir !== getFfmpegDir())) {
+				await this.restart(this.desired);
+			} else if (previous !== status.mode) {
+				await this.sync(this.desired);
+			}
 		}
 		return status;
 	}
@@ -212,7 +218,7 @@ class Go2rtcService {
 			const ffmpegDir = getFfmpegDir();
 			const inheritedPath = process.env.PATH ?? "";
 			const env =
-				ffmpegDir && !inheritedPath.toLowerCase().includes(ffmpegDir.toLowerCase())
+				ffmpegDir
 					? { ...process.env, PATH: `${ffmpegDir}${delimiter}${inheritedPath}` }
 					: undefined;
 			const child = spawn(go2rtcExecutablePath(resourcesPath()), buildGo2rtcLaunchArguments(), {
@@ -299,15 +305,28 @@ class Go2rtcService {
 		return data as Streams;
 	}
 
+	private async v4l2Sources(): Promise<string[]> {
+		try {
+			const response = await this.request(go2rtcBaseUrl() + "/api/v4l2", "GET", 1500);
+			const { sources } = await response.json() as { sources?: unknown };
+			return Array.isArray(sources)
+				? sources.flatMap((source) => typeof source?.url === "string" ? [source.url] : [])
+				: [];
+		} catch {
+			return [];
+		}
+	}
+
 	private async reconcile(cameras: ResolvedCamera[]) {
 		const base = go2rtcBaseUrl();
 		const hasUsb = cameras.some((c) => isUsbAddress(c.lowSource) || isUsbAddress(c.highSource));
 		const usbMode = hasUsb
 			? (await detectUsbCaptureStatus({ hasV4l2: this.schemes.has("v4l2") })).mode
 			: getCachedUsbMode();
+		const v4l2Sources = hasUsb && usbMode === "v4l2" ? await this.v4l2Sources() : [];
 		const resolvedCameras = cameras.flatMap((camera) => {
-			const lowSource = resolveRuntimeSource(camera.lowSource, usbMode);
-			const highSource = resolveRuntimeSource(camera.highSource, usbMode);
+			const lowSource = resolveRuntimeSource(camera.lowSource, usbMode, v4l2Sources);
+			const highSource = resolveRuntimeSource(camera.highSource, usbMode, v4l2Sources);
 			if (!lowSource || !highSource) return [];
 			return [{ ...camera, lowSource, highSource }];
 		});
@@ -354,7 +373,8 @@ class Go2rtcService {
 			let effectiveSource = source;
 			if (isUsbAddress(source)) {
 				const status = await detectUsbCaptureStatus({ hasV4l2: this.schemes.has("v4l2") });
-				const translated = resolveRuntimeSource(source, status.mode);
+				const v4l2Sources = status.mode === "v4l2" ? await this.v4l2Sources() : [];
+				const translated = resolveRuntimeSource(source, status.mode, v4l2Sources);
 				if (!translated) return { ok: false, reason: "unavailable", message: FFMPEG_INSTALL_HINT };
 				effectiveSource = translated;
 			}
@@ -375,7 +395,10 @@ class Go2rtcService {
 				if (producer?.id != null && producer.medias?.length) {
 					const connected = { ok: true, message: "Conexão estabelecida." };
 					if (!withPicture) return connected;
-					return { ...connected, picture: { codec: codecOf(producer), frame: await this.frame(name) } };
+					const codec = codecOf(producer);
+					const jpeg = codec === "JPEG" || codec === "MJPEG";
+					const frame = await this.frame(name, jpeg ? "jpeg" : "mp4");
+					return { ...connected, picture: { codec, frame, ...(jpeg && { format: "jpeg" as const }) } };
 				}
 				return probeFailure(detail);
 			} catch (error) {
@@ -416,10 +439,10 @@ class Go2rtcService {
 		}).catch(() => {});
 	}
 
-	/** One frame in MP4, as the camera sent it, from the connection already open. Only in memory. */
-	private async frame(name: string): Promise<Uint8Array | null> {
+	/** One frame from the connection already open. Only in memory. */
+	private async frame(name: string, format: "jpeg" | "mp4"): Promise<Uint8Array | null> {
 		try {
-			const response = await this.request(`${go2rtcBaseUrl()}/api/frame.mp4?src=${name}`, "GET", FRAME_TIMEOUT);
+			const response = await this.request(`${go2rtcBaseUrl()}/api/frame.${format}?src=${name}`, "GET", FRAME_TIMEOUT);
 			if (!response.ok) return null;
 			const frame = new Uint8Array(await response.arrayBuffer());
 			return frame.length ? frame : null;

@@ -5,20 +5,31 @@ function Picture({ label, picture }: { label: string; picture: TestPicture }) {
 	const [url, setUrl] = useState<string>();
 	const [size, setSize] = useState("");
 	const [failed, setFailed] = useState(false);
+	const jpeg = picture.format === "jpeg";
 	useEffect(() => {
 		setSize("");
 		setFailed(false);
 		if (!picture.frame) return setUrl(undefined);
 		// Only in memory, and gone together with the result.
-		const created = URL.createObjectURL(new Blob([picture.frame as Uint8Array<ArrayBuffer>], { type: "video/mp4" }));
+		const created = URL.createObjectURL(new Blob([picture.frame as Uint8Array<ArrayBuffer>], { type: jpeg ? "image/jpeg" : "video/mp4" }));
 		setUrl(created);
 		return () => URL.revokeObjectURL(created);
-	}, [picture]);
+	}, [jpeg, picture]);
 
 	return (
 		<figure className="min-w-0 flex-1 overflow-hidden rounded-xl border border-zinc-800 bg-black" data-test-picture={label}>
 			<div className="flex h-36 items-center justify-center">
-				{url && !failed ? (
+				{url && !failed ? jpeg ? (
+					<img
+						src={url}
+						alt={`Imagem de teste em ${label}`}
+						className="h-full w-full object-contain"
+						onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
+							setSize(`${naturalWidth}×${naturalHeight}`)
+						}
+						onError={() => setFailed(true)}
+					/>
+				) : (
 					<video
 						src={url}
 						muted

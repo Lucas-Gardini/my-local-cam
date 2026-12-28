@@ -348,10 +348,10 @@ describe("isAllowedBackupSource", () => {
 });
 
 describe("reach and relocation for new sources", () => {
-	it("uses port 443 for tapo and returns null for usb", () => {
+	it("uses port 8800 for tapo and returns null for usb", () => {
 		expect(addressOf("tapo://p@192.168.1.50?subtype=0")).toEqual({
 			host: "192.168.1.50",
-			port: 443,
+			port: 8800,
 		});
 		expect(addressOf("usb://0")).toBeNull();
 	});

@@ -1,5 +1,5 @@
 import type { Camera, CameraInput, CameraSourceType } from "@shared/camera.types";
-import { isTapoAddress, parseTapoAddress } from "@shared/tapo";
+import { isTapoAddress, parseTapoAddress, TAPO_DEFAULT_PORT } from "@shared/tapo";
 import { isUsbAddress, parseUsbAddress } from "@shared/usb";
 import { isXmAddress, parseXmAddress } from "@shared/xmeye";
 import { isHttpStreamUrl, isMetadataOnly, isRtspUrl } from "./sourceUtils";
@@ -53,7 +53,7 @@ export function destination(raw: string, allowStreamUserinfo = false) {
 	}
 	if (isTapoAddress(raw)) {
 		const { host, port } = parseTapoAddress(raw);
-		return "tapo://" + host.toLowerCase() + ":" + (port ?? 443);
+		return "tapo://" + host.toLowerCase() + ":" + (port ?? TAPO_DEFAULT_PORT);
 	}
 	if (isUsbAddress(raw)) {
 		const { index } = parseUsbAddress(raw);

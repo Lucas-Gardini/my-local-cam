@@ -161,8 +161,12 @@ export function registerCameraHandlers(): void {
 	ipcMain.handle(IPC_CHANNELS.camerasTest, (_event, input: unknown, id?: unknown) =>
 		testCameraInput(parseInput(input), cameraId.optional().parse(id)),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasUsbCaptureStatus, (_event, forceRefresh?: unknown) =>
-		go2rtcService.getUsbCaptureStatus(z.boolean().optional().parse(forceRefresh)),
+	ipcMain.handle(IPC_CHANNELS.camerasUsbCaptureStatus, async (_event, forceRefresh?: unknown) => {
+		const refresh = z.boolean().optional().parse(forceRefresh);
+		const status = await go2rtcService.getUsbCaptureStatus(refresh);
+		if (refresh) notify("data");
+		return status;
+	},
 	);
 	ipcMain.handle(IPC_CHANNELS.camerasDvrChannels, async (_event, raw: unknown) => {
 		const input = dvrInputSchema.parse(raw);

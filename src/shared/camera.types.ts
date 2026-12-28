@@ -107,8 +107,9 @@ export interface CameraEditableFields {
 export interface TestPicture {
 	/** As in "H.264". */
 	codec: string | null;
-	/** A single frame in MP4. */
+	/** A single frame in MP4 or JPEG. */
 	frame: Uint8Array | null;
+	format?: "jpeg";
 }
 
 export interface CameraTestResult {
