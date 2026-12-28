@@ -11,6 +11,8 @@ import { applicationStore } from "../storage/applicationStore";
 import { getPreferences, unlockAttempts } from "../settings/settingsService";
 import { hasWeakStorage } from "../storage/vault";
 import { go2rtcService } from "../bridge/go2rtcService";
+import { logLines } from "../log";
+import { reportExtrasSchema } from "@shared/schemas";
 
 export function notify(kind: string) {
 	for (const w of BrowserWindow.getAllWindows()) w.webContents.send("session:change", kind);
@@ -66,7 +68,8 @@ export function registerWindowHandlers(main: BrowserWindow, onWatching: (window:
 		};
 	}
 	guarded.handle("session:metrics", metrics);
-	guarded.handle("session:report", async (e, raw) => {
+	guarded.handle("session:report", async (e, raw, rawExtras) => {
+		const { streams, log } = reportExtrasSchema.parse(rawExtras);
 		const players = z
 			.array(
 				z.object({
@@ -88,7 +91,13 @@ export function registerWindowHandlers(main: BrowserWindow, onWatching: (window:
 			await writeFile(
 				filePath,
 				JSON.stringify(
-					{ players, metrics: await metrics(), bridge: go2rtcService.getStatus().state },
+					{
+						players,
+						streams,
+						metrics: await metrics(),
+						bridge: go2rtcService.getStatus().state,
+						...(log && { log: logLines() }),
+					},
 					null,
 					2,
 				),

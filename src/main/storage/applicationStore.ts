@@ -1,4 +1,5 @@
 import type { StoredFloating } from "@shared/floating.types";
+import type { StoredAutoBackup } from "../backup/autoBackup";
 import type { FailedAttempts } from "../settings/unlockAttempts";
 import type { RemoteKeepAwake } from "@shared/remote.types";
 import type { StoredDevice } from "../remote/access";
@@ -37,6 +38,7 @@ export interface StoredSettings extends VisualPreferences {
 	updateCheck?: boolean;
 	dismissedUpdate?: string;
 	photoFolder?: string;
+	autoBackup?: StoredAutoBackup;
 	offlineAlerts?: OfflineAlerts;
 	failedUnlocks?: FailedAttempts;
 	autostart: boolean;

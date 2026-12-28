@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from "react";
 import { CLEAN_VIDEO_STREAM_TAG, type CleanVideoStream } from "../lib/cleanVideoStream";
 import { outageFor } from "../lib/outage";
 import { createPasswordGuard } from "../lib/passwordGuard";
+import { trackStream } from "../lib/streamStats";
 import { type PlayerState, releaseAudio, startPlayer } from "../lib/player";
 
 interface CameraPlayerProps {
@@ -52,6 +53,7 @@ export function CameraPlayer({
 			element.style.cssText = "width:100%;height:100%;display:block";
 			container.appendChild(element);
 			const video = element.video;
+			const untrack = trackStream(cameraId, element);
 			media.current = video;
 			video.style.objectFit = fit.current;
 			const listeners = new AbortController();
@@ -99,6 +101,7 @@ export function CameraPlayer({
 			let callback = video.requestVideoFrameCallback(frame);
 			element.src = `${baseUrl}/api/ws?src=${encodeURIComponent(streamName)}`;
 			return () => {
+				untrack();
 				listeners.abort();
 				video.cancelVideoFrameCallback(callback);
 				releaseAudio(video);

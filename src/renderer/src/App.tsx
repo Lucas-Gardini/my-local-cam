@@ -2,6 +2,7 @@ import logo from "./assets/logo.png";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDiscardDialog } from "./components/DiscardDialog";
 import { EmptyLayout } from "./components/EmptyLayout";
+import { BackupNotice } from "./components/BackupNotice";
 import { FloatingNotice } from "./components/FloatingNotice";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { StorageNotice } from "./components/StorageNotice";
@@ -281,7 +282,10 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 				{!auxiliary && page !== "settings" && <UpdateNotice />}
 				{!auxiliary && weakStorage && <StorageNotice />}
 				{!auxiliary && page !== "settings" && (
-					<FloatingNotice onOpenSettings={() => void navigate("settings")} />
+					<>
+						<BackupNotice onOpenSettings={() => void navigate("settings")} />
+						<FloatingNotice onOpenSettings={() => void navigate("settings")} />
+					</>
 				)}
 
 				<main className="min-h-0 flex-1 overflow-y-auto bg-[#050506]">

@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.33.0 — 2026-12-27
+
+- **Backup automático:** escolha uma pasta e uma senha em **Ajustes → Backup automático**. O app guarda ali uma cópia protegida quando algo muda, no máximo uma vez por dia, e mantém as 5 mais novas. A senha das cópias fica no cofre do sistema. Se a pasta não estiver disponível, o app avisa.
+- **Histórico de quedas:** **Ajustes → Histórico de quedas** mostra, por câmera, quando ela ficou sem sinal nos últimos 30 dias, por quanto tempo e o motivo. O tempo com o app fechado ou com o vídeo não aberto aparece separado e não conta como queda. Fica só neste computador, e dá para apagar.
+- **Medidas do vídeo:** o diagnóstico mostra, por câmera, os quadros por segundo, a taxa em Mbps, o formato, o tipo de conexão, os quadros perdidos e se a placa de vídeo decodifica aquele formato. O app só mede com o painel aberto. As medidas também vão para o relatório, sem nomes nem endereços.
+- **Registro de erros:** um arquivo pequeno neste computador, sem senhas, endereços nem nomes de câmeras. Em **Ajustes → Registro de erros** dá para abrir a pasta e apagar. Ele só entra no relatório se você marcar a opção, e nada é enviado.
+
 ## 0.32.2 — 2026-12-27
 
 - **Corrigido:** **Falha ao consultar PTZ** em câmeras que respondem ao ONVIF só em parte, comuns entre as mais baratas. Elas agora mostram as setas e também podem ser cadastradas só com o endereço ONVIF.

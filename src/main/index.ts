@@ -25,6 +25,9 @@ import { prepareVault } from "./storage/vault";
 import { getPreferences, syncAutostart } from "./settings/settingsService";
 import { shouldStayAwake, shouldStayOn } from "./stayAwake";
 import { registerPhotos } from "./photos";
+import { registerAutoBackup } from "./backup";
+import { startCameraHistory } from "./history";
+import { bridgeOutput, flushLog, logError, startLog } from "./log";
 import { registerClips, stopClip } from "./clips";
 import { closeRecordings, registerRecordings } from "./recordings";
 import { registerUpdates } from "./updates";
@@ -35,6 +38,7 @@ let mainWindow: BrowserWindow | null = null;
 let floating: FloatingCamera | null = null;
 let remote: RemoteAccess | null = null;
 let stopAlerts: (() => void) | null = null;
+let history: ReturnType<typeof startCameraHistory> | null = null;
 let quitting = false;
 
 const sessionLock = createSessionLock({
@@ -47,6 +51,7 @@ const sessionLock = createSessionLock({
 		remote?.sweep();
 		void stopClip();
 		void closeRecordings();
+		history?.closeAll();
 		notify("session");
 		// Also stops a PTZ movement, which the page can no longer do.
 		invalidateCameraSources();
@@ -96,6 +101,8 @@ async function bootstrap(): Promise<void> {
 		return;
 	}
 
+	startLog();
+	go2rtcService.onTrouble = bridgeOutput;
 	if (!applicationStore.getSettings().unlockPasswordHash) unlock();
 	registerIpcHandlers();
 	const lockIfIdle = () => {
@@ -119,6 +126,7 @@ async function bootstrap(): Promise<void> {
 	// Never emitted on Linux.
 	powerMonitor.on("lock-screen", sessionLock.systemLocked);
 	guarded.handle("session:lock", () => sessionLock.lockNow());
+	powerMonitor.on("resume", () => history?.resumed());
 	powerMonitor.on(
 		"resume",
 		createResume({
@@ -156,7 +164,7 @@ async function bootstrap(): Promise<void> {
 	try {
 		syncAutostart();
 	} catch {
-		console.error("[autostart] não foi possível atualizar o início automático");
+		logError("início automático", "não foi possível atualizar");
 	}
 	ensureDefaultLayout();
 	const { layoutId, fullscreen } = getPreferences().panel;
@@ -166,14 +174,13 @@ async function bootstrap(): Promise<void> {
 	try {
 		if (!isLocked()) await go2rtcService.start(listResolvedCameras());
 	} catch (error) {
-		console.error(
-			"[go2rtc] falha ao iniciar bridge de mídia:",
-			error instanceof Error ? error.message : error,
-		);
+		logError("go2rtc", error);
 	}
 
 	if (!isLocked()) learnDevices();
 
+	history = startCameraHistory();
+	registerAutoBackup();
 	const bounds = applicationStore.getWindowBounds();
 	mainWindow = createMainWindow(bounds, fullscreen);
 	registerWindowHandlers(mainWindow, (id, on) => {
@@ -218,6 +225,7 @@ async function shutdown(): Promise<void> {
 	updateHolds();
 	gpuMonitor.stop();
 	stopAlerts?.();
+	history?.dispose();
 	linuxScreenLock?.set(false);
 	floating?.dispose();
 	lock();
@@ -226,6 +234,7 @@ async function shutdown(): Promise<void> {
 	await Promise.all([stopClip(), closeRecordings()]);
 	await stopCameraOperations();
 	await go2rtcService.stop();
+	flushLog();
 }
 
 const again = x11Relaunch(process.env, [process.execPath, ...process.argv.slice(1)]);

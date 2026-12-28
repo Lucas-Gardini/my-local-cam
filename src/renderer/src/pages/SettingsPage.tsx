@@ -1,7 +1,10 @@
 import { type FormEvent, useRef, useState } from "react";
 import { AlertSettings } from "../components/AlertSettings";
+import { AutoBackupSettings } from "../components/AutoBackupSettings";
 import { DataSettings } from "../components/DataSettings";
 import { FloatingSettings } from "../components/FloatingSettings";
+import { HistorySettings } from "../components/HistorySettings";
+import { LogSettings } from "../components/LogSettings";
 import { PanelSettings } from "../components/PanelSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
 import { UpdateSettings } from "../components/UpdateSettings";
@@ -145,11 +148,17 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 
 			<DataSettings preferences={preferences} update={updatePreferences} />
 
+			<AutoBackupSettings />
+
 			<AlertSettings alerts={preferences.offlineAlerts} update={updatePreferences} />
+
+			<HistorySettings />
 
 			<FloatingSettings idleLock={!!preferences.idleMinutes} />
 
 			<RemoteSettings />
+
+			<LogSettings />
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>

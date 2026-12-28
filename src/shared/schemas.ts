@@ -206,3 +206,34 @@ export const legacySettingsBackupSchema = z.object({
 	selectedLayoutId: z.string().nullable(),
 	exportedAt: z.string().optional(),
 });
+
+const failureReasonSchema = z.enum(["authentication", "timeout", "unavailable", "unsupported-codec", "unknown"]);
+export const cameraReportsSchema = z
+	.array(
+		z.object({
+			cameraId: z.string().max(1024),
+			on: z.boolean(),
+			downFor: z.number().nonnegative().transform(Math.round),
+			reason: failureReasonSchema.nullable(),
+		}),
+	)
+	.max(1000);
+
+const measure = z.number().nonnegative().nullable();
+/** What goes to a file the user may share: nothing that could hold a name fits in it. */
+export const reportExtrasSchema = z.object({
+	streams: z.array(
+		z.object({
+			mode: z.enum(["WebRTC", "MSE", "JPEG"]),
+			codec: z
+				.string()
+				.regex(/^[\w.]{1,12}$/)
+				.nullable(),
+			fps: measure,
+			mbps: measure,
+			dropped: measure,
+			hardware: z.boolean().nullable(),
+		}),
+	),
+	log: z.boolean(),
+});

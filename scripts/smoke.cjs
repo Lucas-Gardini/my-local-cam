@@ -22,7 +22,7 @@ if (!process.versions.electron) {
 }
 const part = process.argv.at(-1);
 const [API_PORT, RTC_PORT] = PARTS[part];
-const { app, dialog, powerMonitor, powerSaveBlocker } = require("electron");
+const { app, dialog, powerMonitor, powerSaveBlocker, shell } = require("electron");
 const dgram = require("node:dgram");
 const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
@@ -513,8 +513,58 @@ async function checkUpdates(run) {
 	await click(run, "Ao vivo");
 	assert.doesNotMatch(await text(), /999/, "O aviso dispensado voltou");
 }
+/** The copies need a password, warn when the folder is gone and never bring it back by themselves. */
+async function checkCopies(run) {
+	const folder = path.join(base, "copias");
+	fs.mkdirSync(folder);
+	dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+	await click(run, "Configurações");
+	await until(run, `Boolean(document.querySelector('[aria-label="Senha das cópias"]'))`, "Sem o backup automático");
+	await fill(run, '[aria-label="Senha das cópias"]', "senha-das-copias");
+	await fill(run, '[aria-label="Confirmar senha das cópias"]', "senha-das-copias");
+	await click(run, "Escolher pasta e ativar");
+	await until(run, 'document.body.innerText.includes("Última cópia:")', "A primeira cópia não foi feita");
+	const [file, ...others] = fs.readdirSync(folder);
+	assert.match(file, /^mylocalcam-auto-[\da-f]{6}-\d{4}-\d\d-\d\d-\d{6}\.json$/);
+	assert.deepEqual(others, []);
+	const text = fs.readFileSync(path.join(folder, file), "utf8");
+	assert.equal(JSON.parse(text).format, "mylocalcam-protected");
+	assert.doesNotMatch(text, /cameras|layouts/, "A cópia está legível");
+	assert.doesNotMatch(fs.readFileSync(path.join(base, "mylocalcam.json"), "utf8"), /senha-das-copias/, "A senha das cópias está legível");
+	fs.renameSync(folder, `${folder}-fora`);
+	await click(run, "Fazer cópia agora");
+	await until(run, 'document.body.innerText.includes("A pasta do backup não está disponível")', "Não avisou da pasta");
+	assert.equal(fs.existsSync(folder), false, "O app recriou a pasta");
+	await click(run, "Ao vivo");
+	await until(run, 'document.body.innerText.includes("Backup automático: A pasta")', "O aviso não aparece fora dos ajustes");
+	await click(run, "Abrir Ajustes");
+	await click(run, "Desligar");
+	await until(run, `Boolean(document.querySelector('[aria-label="Senha das cópias"]'))`, "O backup automático não desligou");
+	await click(run, "Ao vivo");
+}
+async function checkLog(run) {
+	const file = path.join(base, "registro", "registro.log");
+	let opened;
+	shell.openPath = async (folder) => {
+		opened = folder;
+		return "";
+	};
+	await run('console.error("falha de teste em rtsp://fulano:segredo@10.9.8.7/ao-vivo")');
+	await click(run, "Configurações");
+	await click(run, "Abrir pasta");
+	assert.equal(opened, path.dirname(file));
+	const text = fs.readFileSync(file, "utf8");
+	assert.match(text, /\[interface\] falha de teste em \[endereço\]/);
+	assert.doesNotMatch(text, /fulano|segredo|10\.9/);
+	await click(run, "Apagar registro");
+	await until(run, 'document.body.innerText.includes("Nenhum erro em disco")', "O registro não foi apagado");
+	assert.equal(fs.existsSync(file), false);
+	await click(run, "Ao vivo");
+}
 async function checkScreens(run) {
 	await checkUpdates(run);
+	await checkCopies(run);
+	await checkLog(run);
 	await checkUnsaved(run);
 	await checkRemovals(run);
 	await checkEmptyLayout(run);
@@ -807,6 +857,42 @@ async function checkPause(run) {
 	await click(run, "Ativar");
 	await seeVideo(run);
 }
+/** What the panel measures also goes to the report, without the name of the camera. */
+async function checkMeasures(run) {
+	const file = path.join(base, "diagnostico.json");
+	dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+	await click(run, "Diagnóstico e rotação");
+	await until(run, String.raw`/[1-9]\d* fps · [\d,]+ Mbps · H\.264 · (WebRTC|MSE)/.test(document.querySelector("dialog[open]").innerText)`, "Sem as medidas do vídeo");
+	await run('document.querySelector("dialog[open] label input").click()');
+	await click(run, "Salvar relatório");
+	for (let i = 0; i < 25 && !fs.existsSync(file); i++) await wait(200);
+	await wait(200);
+	const text = fs.readFileSync(file, "utf8");
+	const { streams, log } = JSON.parse(text);
+	assert.equal(streams.length, 1);
+	assert.equal(streams[0].codec, "H.264");
+	assert.ok(streams[0].fps > 0 && Array.isArray(log));
+	const [{ id, name }] = await run("myLocalCam.cameras.list()");
+	assert.ok(!text.includes(name) && !text.includes(id) && !text.includes("127.0.0.1"), "O relatório identifica a câmera");
+	console.log(`medidas: ${JSON.stringify(streams[0])}`);
+	await run('document.querySelector("dialog[open]").close()');
+}
+/** Last one: the camera does not come back. */
+async function checkFall(run) {
+	const read = "myLocalCam.history.list().then(([camera]) => camera)";
+	const before = await run(read);
+	assert.ok(before.time.on > 5000 && before.falls.length === 0, `Histórico antes da queda: ${JSON.stringify(before)}`);
+	camera.stop();
+	await until(run, `${read}.then(({ falls }) => falls.length === 1 && falls[0].to === null)`, "A queda não entrou no histórico", 25_000);
+	await click(run, "Configurações");
+	await until(run, 'document.body.innerText.includes("1 queda ·")', "A queda não aparece na tela");
+	// Leaving Ao vivo closes the video, and only then the fall ends.
+	await until(run, `${read}.then(({ falls }) => falls[0].to !== null && !falls[0].recovered)`, "A queda não terminou com o vídeo fechado");
+	await click(run, "Apagar histórico");
+	await until(run, 'document.body.innerText.includes("Histórico apagado")', "O histórico não foi apagado");
+	assert.equal(await run(`${read}.then(({ falls }) => falls.length)`), 0);
+	await click(run, "Ao vivo");
+}
 async function checkCameras(run) {
 	camera = await startCamera();
 	await registerCamera(run, camera.url);
@@ -815,7 +901,9 @@ async function checkCameras(run) {
 	await checkPhotos(run);
 	await checkTestPicture(run);
 	await checkTurn(run);
+	await checkMeasures(run);
 	await checkAlerts(run);
+	await checkFall(run);
 }
 async function checkLock(run, win) {
 	camera = await startCamera();

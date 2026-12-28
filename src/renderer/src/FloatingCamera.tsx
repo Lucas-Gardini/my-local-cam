@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { CameraPlayer } from "./components/CameraPlayer";
 import { CameraStatus, StatusDot } from "./components/CameraStatus";
 import { OutageTime } from "./components/OutageTime";
+import { followCamera } from "./lib/cameraHistory";
 import { type PlayerState, reconnectAll, toggleAudio } from "./lib/player";
 import { describeFailure } from "./lib/streamFailure";
 import { useFloating } from "./stores/floatingStore";
 
 const ignore = () => {};
+const view = Symbol();
 const finish = () => void window.myLocalCam.floating.adjust(false);
 
 /** Content of the always-on-top window: one camera, its name and status. */
@@ -47,7 +49,15 @@ export default function FloatingCamera() {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [adjusting]);
 
-	const onState = useCallback((state: PlayerState) => setPlayer(state), []);
+	const cameraId = floating?.camera?.id;
+	const onState = useCallback(
+		(state: PlayerState) => {
+			setPlayer(state);
+			if (cameraId) followCamera(view, cameraId, state);
+		},
+		[cameraId],
+	);
+	useEffect(() => () => followCamera(view, cameraId ?? "", null), [cameraId]);
 	if (!floating || !baseUrl || closing) return null;
 	const { camera, quality } = floating;
 	const down = player?.status === "offline" || player?.status === "stalled";

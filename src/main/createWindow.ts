@@ -1,4 +1,5 @@
 import { trust } from "./ipc/guard";
+import { logError } from "./log";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BrowserWindow, dialog, screen } from "electron";
@@ -46,7 +47,7 @@ function recoverPage(window: BrowserWindow, giveUp?: () => void) {
 		kill: () => process.env.ELECTRON_RENDERER_URL || page.forcefullyCrashRenderer(),
 	});
 	page.on("render-process-gone", (_event, { reason, exitCode }) => {
-		console.error(`[interface] a página parou: ${reason} (${exitCode})`);
+		logError("interface", `a página parou: ${reason} (${exitCode})`);
 		recovery.gone(reason);
 	});
 	window.on("unresponsive", recovery.unresponsive);

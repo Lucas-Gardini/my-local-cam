@@ -3,6 +3,8 @@ import { Activity, X } from "lucide-react";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
 import { INTERVALS, readRotation, type Rotation, saveRotation } from "../lib/rotation";
+import type { StreamStats } from "@shared/streamStats";
+import { createStatsReader, describeStats } from "../lib/streamStats";
 import { getPlayerDiagnostics, type PlayerState, retryOffline } from "../lib/player";
 
 const labels: Record<PlayerState["status"], string> = {
@@ -54,6 +56,8 @@ export function ViewerTools({
 	const [players, setPlayers] = useState(getPlayerDiagnostics);
 	const [bridge, setBridge] = useState("");
 	const [detail, setDetail] = useState("");
+	const [stats, setStats] = useState<Record<string, StreamStats>>({});
+	const [withLog, setWithLog] = useState(false);
 	const [metrics, setMetrics] =
 		useState<Awaited<ReturnType<typeof window.myLocalCam.session.metrics>>>();
 
@@ -70,8 +74,10 @@ export function ViewerTools({
 	useEffect(() => {
 		if (!visible) return;
 		let active = true;
+		const readStats = createStatsReader();
 		async function refresh() {
 			setPlayers(getPlayerDiagnostics());
+			void readStats().then((next) => active && setStats(next));
 			try {
 				const [status, data] = await Promise.all([
 					window.myLocalCam.bridge.getStatus(),
@@ -124,7 +130,7 @@ export function ViewerTools({
 			<dialog
 				ref={dialog}
 				onClose={() => show(false)}
-				className="w-[540px] rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-sm text-zinc-100 shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+				className="max-h-[90vh] w-[620px] overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-sm text-zinc-100 shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm"
 			>
 				<div className="flex items-start justify-between">
 					<div>
@@ -184,7 +190,7 @@ export function ViewerTools({
 						{namedStatuses.length > 0 ? (
 							<div className="grid gap-1.5">
 								{namedStatuses.map(({ camera, state }) => (
-									<div key={camera.id} className="flex items-center justify-between gap-2">
+									<div key={camera.id} className="flex flex-wrap items-center justify-between gap-x-2">
 										<span className="flex min-w-0 items-center gap-2 text-zinc-200">
 											<span
 												className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -197,6 +203,9 @@ export function ViewerTools({
 											{labels[state.status]} · {state.resolution ?? "—"}
 											{state.lastFailure ? ` · ${state.lastFailure}` : ""}
 										</span>
+										{stats[camera.id] && state.status === "online" && (
+											<span className="basis-full pl-3.5 text-zinc-500">{describeStats(stats[camera.id])}</span>
+										)}
 									</div>
 								))}
 							</div>
@@ -224,7 +233,14 @@ export function ViewerTools({
 					<button
 						type="button"
 						className="settings-secondary"
-						onClick={() => void run(() => window.myLocalCam.session.report(players))}
+						onClick={() =>
+							void run(() =>
+								window.myLocalCam.session.report(players, {
+									streams: cameras.flatMap(({ id }) => stats[id] ?? []),
+									log: withLog,
+								}),
+							)
+						}
 					>
 						Salvar relatório
 					</button>
@@ -252,6 +268,11 @@ export function ViewerTools({
 						</button>
 					)}
 				</div>
+
+				<label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
+					<input type="checkbox" checked={withLog} onChange={(event) => setWithLog(event.target.checked)} />
+					Incluir o registro de erros no relatório
+				</label>
 
 				{message && (
 					<p role="status" className="my-3 text-xs text-zinc-400">

@@ -15,7 +15,10 @@ import type {
 } from "./camera.types";
 import type { FloatingPreferences, FloatingState } from "./floating.types";
 import type { Orientation } from "./orientation";
+import type { AutoBackupState } from "./autoBackup";
 import type { ClipState } from "./clips";
+import type { CameraHistory, CameraReport } from "./history";
+import type { StreamStats } from "./streamStats";
 import type { PlaybackState, RecordingDay } from "./recordings";
 import type { RemoteKeepAwake, RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
@@ -182,6 +185,33 @@ export interface MyLocalCamApi {
 		close(): Promise<void>;
 	};
 
+	/** Protected copies of the backup, at most one a day, only when something changed. */
+	autoBackup: {
+		state(): Promise<AutoBackupState>;
+		/** Asks for the folder and makes the first copy. Stays off if the user gave up. */
+		enable(password: string): Promise<AutoBackupState>;
+		chooseFolder(): Promise<AutoBackupState>;
+		run(): Promise<AutoBackupState>;
+		/** The copies already made stay in the folder. */
+		disable(): Promise<AutoBackupState>;
+	};
+
+	/** When each camera was down, from what the open videos show. Only on this computer. */
+	history: {
+		/** Everything this page knows now. Replaces its previous report. */
+		report(cameras: CameraReport[]): Promise<void>;
+		list(): Promise<CameraHistory[]>;
+		clear(): Promise<void>;
+	};
+
+	/** Local record of errors, without names, addresses or passwords. */
+	log: {
+		/** In bytes. */
+		size(): Promise<number>;
+		openFolder(): Promise<void>;
+		clear(): Promise<void>;
+	};
+
 	updates: {
 		state(): Promise<UpdateState>;
 		/** Rejects when GitHub does not answer. */
@@ -210,7 +240,11 @@ export interface MyLocalCamApi {
 		rememberLayout(id: string): Promise<void>;
 		/** Whether this window is showing Ao vivo, to hold the screen on. */
 		watching(on: boolean): Promise<void>;
-		report(players: { status: string; attempts: number; resolution: string | null }[]): Promise<void>;
+		/** Saves what is on screen to a file, without names or addresses. */
+		report(
+			players: { status: string; attempts: number; resolution: string | null }[],
+			extras: { streams: StreamStats[]; log: boolean },
+		): Promise<void>;
 		metrics(): Promise<{
 			uptime: number;
 			appCpu: number;
@@ -300,6 +334,20 @@ export const IPC_CHANNELS = {
 	recordingsPause: "recordings:pause",
 	recordingsState: "recordings:state",
 	recordingsClose: "recordings:close",
+
+	autoBackupState: "autoBackup:state",
+	autoBackupEnable: "autoBackup:enable",
+	autoBackupChooseFolder: "autoBackup:chooseFolder",
+	autoBackupRun: "autoBackup:run",
+	autoBackupDisable: "autoBackup:disable",
+
+	historyReport: "history:report",
+	historyList: "history:list",
+	historyClear: "history:clear",
+
+	logSize: "log:size",
+	logOpenFolder: "log:openFolder",
+	logClear: "log:clear",
 
 	updatesState: "updates:state",
 	updatesCheck: "updates:check",

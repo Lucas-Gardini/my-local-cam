@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { app } from "electron";
 import type { ResolvedCamera, TestPicture } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
@@ -88,6 +89,8 @@ class Go2rtcService {
 	private attempts = 0;
 	private readySince = 0;
 	private controller = new AbortController();
+	/** Hears what goes wrong, in go2rtc's own words: they may hold addresses. */
+	onTrouble: (line: string) => void = () => {};
 
 	getStatus(): BridgeStatus {
 		return {
@@ -151,6 +154,7 @@ class Go2rtcService {
 	private failed(message: string) {
 		this.state = "error";
 		this.message = message;
+		this.onTrouble(message);
 		const delay = RETRY_DELAYS[this.attempts];
 		if (message === PORT_BUSY || !delay) {
 			if (!delay) this.message += " Reinicie o bridge manualmente.";
@@ -178,9 +182,12 @@ class Go2rtcService {
 			this.controller.signal.throwIfAborted();
 			const child = spawn(go2rtcExecutablePath(resourcesPath()), buildGo2rtcLaunchArguments(), {
 				windowsHide: true,
-				stdio: "ignore",
+				stdio: ["ignore", "pipe", "pipe"],
 			});
 			this.child = child;
+			// Always read, or a full pipe would stop go2rtc.
+			for (const output of [child.stdout, child.stderr])
+				if (output) createInterface({ input: output }).on("line", (line) => this.onTrouble(line));
 			const lost = () => {
 				if (child !== this.child || generation !== this.generation || this.controller.signal.aborted) return;
 				this.controller.abort();

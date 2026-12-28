@@ -110,6 +110,11 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
 - Em câmeras que guardam posições, **PTZ → Posições** vai até uma delas com um clique ou salva a posição atual com um nome. As posições ficam na própria câmera, e o app pergunta antes de substituir uma.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
+- O diagnóstico também mede cada vídeo enquanto está aberto: quadros por segundo, taxa em Mbps, formato, tipo de conexão (WebRTC ou MSE), quadros perdidos e se a placa de vídeo decodifica aquele formato.
+
+### Histórico de quedas
+
+Em **Configurações → Histórico de quedas**, veja por câmera quando ela ficou sem sinal nos últimos 30 dias, por quanto tempo e o motivo. O app só sabe de uma queda enquanto o vídeo está aberto. Por isso, o tempo com o vídeo não aberto e com o app fechado aparece separado. O histórico fica só neste computador e pode ser apagado.
 
 ### Gravar um trecho
 
@@ -242,6 +247,15 @@ Em **Configurações → Backup e restauração**, defina uma senha de pelo meno
 
 Para restaurar, informe a senha do arquivo protegido e selecione **Restaurar arquivo**. Confira as contagens antes de substituir os dados. Limite de 32 MB. O leitor aceita o formato v1 e backups antigos compatíveis, incluindo o legado criptografado pela mesma conta do Windows.
 
+### Backup automático
+
+Em **Configurações → Backup automático**, escolha uma senha e uma pasta, de preferência em outro disco. Com o app aberto e desbloqueado, ele grava uma cópia protegida quando algo muda, no máximo uma vez por dia, e mantém as 5 mais novas. Outros arquivos da pasta não são tocados.
+
+- Guarde a senha fora do computador: sem ela, não há como abrir as cópias.
+- Se a pasta não estiver disponível, o app avisa e tenta de novo sozinho.
+- Para restaurar, use **Restaurar arquivo** com a senha das cópias.
+- As preferências da câmera flutuante não entram no backup, porque os atalhos e a posição são de cada computador.
+
 ## Configurações
 
 <img src="docs/images/ajustes.png" alt="Tela de Configurações com tema, qualidade e backup" width="720">
@@ -257,6 +271,8 @@ Com uma senha definida, o app pode bloquear de três formas. Todas encerram a re
 - **Junto com o sistema:** quando o Windows ou o Linux é bloqueado, mesmo com alguém assistindo. No Linux, precisa do `dbus-monitor`, que já vem em muitas distribuições, e de um ambiente que avise o bloqueio, como GNOME, KDE, Cinnamon, MATE ou Xfce.
 
 Depois de três senhas erradas, é preciso esperar para tentar de novo: 5 segundos no começo, até 5 minutos.
+
+**Registro de erros:** o app guarda as falhas em um arquivo pequeno neste computador, sem senhas, endereços nem nomes de câmeras. Dá para abrir a pasta e apagar. Ele só entra no relatório do diagnóstico se você marcar a opção, e nada é enviado.
 
 **Versão nova:** ao abrir e uma vez por dia, o app consulta o GitHub e avisa se houver uma versão mais recente. No Windows, **Baixar e instalar** traz o instalador e confere a origem dele. Depois, **Reiniciar e instalar** fecha o app, atualiza e abre de novo, com as mesmas câmeras, layouts e senha. No Linux e em instalações para todos os usuários, o aviso traz o link para baixar. Na primeira abertura, ele pergunta se você quer manter ou desativar. Em **Configurações → Atualização**, dá para mudar a escolha ou clicar em **Procurar atualização**.
 

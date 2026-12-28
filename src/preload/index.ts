@@ -95,6 +95,26 @@ const api: MyLocalCamApi = {
 		close: () => ipcRenderer.invoke(IPC_CHANNELS.recordingsClose),
 	},
 
+	autoBackup: {
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.autoBackupState),
+		enable: (password) => ipcRenderer.invoke(IPC_CHANNELS.autoBackupEnable, password),
+		chooseFolder: () => ipcRenderer.invoke(IPC_CHANNELS.autoBackupChooseFolder),
+		run: () => ipcRenderer.invoke(IPC_CHANNELS.autoBackupRun),
+		disable: () => ipcRenderer.invoke(IPC_CHANNELS.autoBackupDisable),
+	},
+
+	history: {
+		report: (cameras) => ipcRenderer.invoke(IPC_CHANNELS.historyReport, cameras),
+		list: () => ipcRenderer.invoke(IPC_CHANNELS.historyList),
+		clear: () => ipcRenderer.invoke(IPC_CHANNELS.historyClear),
+	},
+
+	log: {
+		size: () => ipcRenderer.invoke(IPC_CHANNELS.logSize),
+		openFolder: () => ipcRenderer.invoke(IPC_CHANNELS.logOpenFolder),
+		clear: () => ipcRenderer.invoke(IPC_CHANNELS.logClear),
+	},
+
 	updates: {
 		state: () => ipcRenderer.invoke(IPC_CHANNELS.updatesState),
 		check: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),
@@ -108,7 +128,7 @@ const api: MyLocalCamApi = {
 	session: {
 		state: () => ipcRenderer.invoke("session:state"),
 		lock: () => ipcRenderer.invoke("session:lock"),
-		report: (players) => ipcRenderer.invoke("session:report", players),
+		report: (players, extras) => ipcRenderer.invoke("session:report", players, extras),
 		monitors: () => ipcRenderer.invoke("session:monitors"),
 		monitorList: () => ipcRenderer.invoke("session:monitorList"),
 		chooseMonitor: (id, chosen) => ipcRenderer.invoke("session:chooseMonitor", id, chosen),

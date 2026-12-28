@@ -1,6 +1,7 @@
 import { app } from "electron";
 import { openGpuCounter } from "./gpuCounter";
 import { createLoadDetector, type EngineUse, heaviestProgram } from "./gpuLoad";
+import { logError } from "./log";
 
 const INTERVAL = 5000;
 
@@ -37,7 +38,7 @@ export const gpuMonitor = {
 				if (next === busy) return;
 				busy = next;
 			} catch {
-				console.error("[gpu] não foi possível ler o uso da placa de vídeo");
+				logError("gpu", "não foi possível ler o uso da placa de vídeo");
 				gpuMonitor.stop();
 				readable = false;
 				busy = false;

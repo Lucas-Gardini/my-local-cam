@@ -22,6 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { photoName } from "@shared/photoName";
 import { copyFrame } from "../lib/capture";
 import { CLIP_LIMIT_SECONDS } from "@shared/clips";
+import { followCamera } from "../lib/cameraHistory";
 import { useClip } from "../lib/clips";
 import { announcePhotos, registerPhoto, savePicture } from "../lib/photos";
 import { type PlayerState, toggleAudio } from "../lib/player";
@@ -120,6 +121,10 @@ export function CameraCard({
 		onStatusChange?.(camera.id, state);
 	}, [camera.id, state, onStatusChange]);
 	useEffect(() => () => onStatusChange?.(camera.id, null), [camera.id, onStatusChange]);
+
+	const [view] = useState(() => Symbol());
+	useEffect(() => followCamera(view, camera.id, state), [view, camera.id, state]);
+	useEffect(() => () => followCamera(view, camera.id, null), [view, camera.id]);
 
 	const [details, setDetails] = useState(false);
 	const isFullscreen = useRef(fullscreen);
