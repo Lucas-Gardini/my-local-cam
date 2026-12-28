@@ -116,7 +116,7 @@ export const cameraInputSchema = z
 	})
 	.refine(
 		(input) => Boolean(input.xaddrs.trim() || input.lowQualityUrl.trim() || input.highQualityUrl.trim()),
-		"Informe o endereço da câmera ou uma URL RTSP.",
+		"Informe o endereço da câmera ou uma URL de vídeo.",
 	);
 
 export const dvrInputSchema = z.object({
@@ -152,7 +152,7 @@ export const createLayoutInputSchema = z.object({
 	rowHeight: z.number().int().min(1).optional(),
 });
 
-const cameraSourceTypeSchema = z.enum(["rtsp", "onvif", "dvrip"]);
+const cameraSourceTypeSchema = z.enum(["rtsp", "onvif", "dvrip", "http", "tapo", "usb"]);
 
 export const storedCameraSchema = z
 	.object({

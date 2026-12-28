@@ -10,8 +10,15 @@ export interface ImportedCamera {
 	high_quality_url: string;
 }
 
-export type CameraSourceType = "rtsp" | "onvif" | "dvrip";
+export type CameraSourceType = "rtsp" | "onvif" | "dvrip" | "http" | "tapo" | "usb";
 export type CameraFitMode = "cover" | "contain";
+
+export interface UsbCaptureStatus {
+	available: boolean;
+	mode: "v4l2" | "ffmpeg" | "missing";
+	/** Present when mode === "missing" ("ffmpeg não instalado"). */
+	message?: string;
+}
 
 export interface Camera {
 	id: string;
@@ -69,6 +76,8 @@ export interface CameraViewModel {
 	findable: boolean;
 	/** What the DVR recorded can be watched here. */
 	recordings: boolean;
+	/** Set when a USB webcam cannot run because FFmpeg is not installed. */
+	captureUnavailable?: "ffmpeg-missing";
 	lowStreamName: string;
 	highStreamName: string;
 }
