@@ -3,7 +3,7 @@ import { z } from "zod";
 import { cameraErrorMessage } from "../cameras/destinations";
 import { notify } from "./windowHandlers";
 import { cancelDiscovery } from "../cameras/discovery";
-import { ptz, ptzCapabilities } from "../cameras/devices";
+import { ptz, ptzCapabilities, ptzGoTo, ptzPositions, ptzSavePosition } from "../cameras/devices";
 import type {
 	CameraEditableFields,
 	CameraFitMode,
@@ -12,7 +12,7 @@ import type {
 	CameraViewModel,
 } from "@shared/camera.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
-import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema, orientationSchema } from "@shared/schemas";
+import { cameraFitModeSchema, cameraInputSchema, dvrInputSchema, orientationSchema, ptzPositionNameSchema } from "@shared/schemas";
 import {
 	checkCamera,
 	confirmMove,
@@ -104,6 +104,13 @@ export function registerCameraHandlers(): void {
 			throw new Error("Falha no comando PTZ.");
 		}
 	});
+	ipcMain.handle(IPC_CHANNELS.camerasPtzPositions, (_event, id: unknown) => ptzPositions(camera(id)));
+	ipcMain.handle(IPC_CHANNELS.camerasPtzGoTo, (_event, id: unknown, token: unknown) =>
+		ptzGoTo(camera(id), z.string().max(256).nullable().parse(token)),
+	);
+	ipcMain.handle(IPC_CHANNELS.camerasPtzSavePosition, (_event, id: unknown, name: unknown, replace: unknown) =>
+		ptzSavePosition(camera(id), ptzPositionNameSchema.parse(name), z.boolean().parse(replace)),
+	);
 	ipcMain.handle(IPC_CHANNELS.camerasList, (): CameraViewModel[] => listCameras().map(toViewModel));
 	ipcMain.handle(IPC_CHANNELS.camerasCreate, (_event, input: unknown) =>
 		mutate(async () => (await createCamera(parseInput(input))).id),

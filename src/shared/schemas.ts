@@ -66,8 +66,19 @@ export const updateFloatingInputSchema = z
 	.partial();
 
 export const updateRemoteInputSchema = z
-	.object({ enabled: z.boolean(), cameraIds: z.array(z.string().max(1024)).max(1000) })
+	.object({
+		enabled: z.boolean(),
+		cameraIds: z.array(z.string().max(1024)).max(1000),
+		keepAwake: z.enum(["plugged", "always", "never"]),
+	})
 	.partial();
+
+export const ptzPositionNameSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(64)
+	.regex(/^\P{Cc}+$/u);
 
 export const cameraInputSchema = z
 	.object({

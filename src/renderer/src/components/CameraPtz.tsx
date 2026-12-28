@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cameraDirection, type Orientation } from "@shared/orientation";
+import type { PtzPositions as Positions } from "@shared/camera.types";
 import { bindPtz, type Direction } from "../lib/ptz";
+import { PtzPositions } from "./PtzPositions";
 
 const actions: Record<Direction, string> = {
 	left: "←",
@@ -29,6 +31,8 @@ export function CameraPtz({
 	onOpenChange: (open: boolean) => void;
 }) {
 	const [caps, setCaps] = useState<{ panTilt: boolean; zoom: boolean }>();
+	const [saved, setSaved] = useState<Positions | null>(null);
+	const [choosing, setChoosing] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const ptz = useRef<ReturnType<typeof bindPtz>>();
@@ -60,13 +64,18 @@ export function CameraPtz({
 		if (caps) {
 			ptz.current?.stop();
 			setCaps(undefined);
+			setSaved(null);
+			setChoosing(false);
 			return;
 		}
 		setBusy(true);
 		try {
 			const result = await window.myLocalCam.cameras.ptzCapabilities(id);
-			if (result.panTilt || result.zoom) setCaps(result);
-			else setError("PTZ indisponível.");
+			if (result.panTilt || result.zoom) {
+				setCaps(result);
+				// The arrows do not wait for it, and a camera without positions simply has no button.
+				window.myLocalCam.cameras.ptzPositions(id).then(setSaved, () => {});
+			} else setError("PTZ indisponível.");
 		} catch {
 			setError("Falha ao consultar PTZ.");
 		} finally {
@@ -86,7 +95,23 @@ export function CameraPtz({
 				{busy ? "…" : "PTZ"}
 			</button>
 			{open && (
-				<div className="absolute bottom-full right-3 mb-1 flex flex-wrap gap-1 rounded-lg bg-black/75 p-1 text-xs text-zinc-100">
+				<div
+					// Over the other buttons while choosing, or the list would not fit in a small tile.
+					className={`absolute right-3 z-10 flex flex-wrap justify-end gap-1 rounded-lg p-1 text-xs text-zinc-100 ${
+						choosing
+							? "bottom-2 w-[28rem] max-w-[calc(100%-1.5rem)] bg-black/90"
+							: "bottom-full mb-1 max-w-[calc(100%-1.5rem)] bg-black/75"
+					}`}
+				>
+					{caps && saved && choosing && (
+						<PtzPositions
+							id={id}
+							saved={saved}
+							onSaved={setSaved}
+							onError={setError}
+							beforeMove={() => ptz.current?.stop()}
+						/>
+					)}
 					{caps &&
 						(Object.keys(actions) as Direction[])
 							.filter((key) =>
@@ -120,7 +145,21 @@ export function CameraPtz({
 									{actions[key]}
 								</button>
 							))}
-					{error}
+					{caps && saved && (
+						<button
+							type="button"
+							aria-expanded={choosing}
+							className="h-7 rounded bg-zinc-700 px-2 hover:bg-zinc-600"
+							onClick={() => setChoosing(!choosing)}
+						>
+							Posições
+						</button>
+					)}
+					{error && (
+						<span role="alert" className="self-center px-1">
+							{error}
+						</span>
+					)}
 				</div>
 			)}
 		</>

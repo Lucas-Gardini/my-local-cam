@@ -1,7 +1,7 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155] };
 if (!process.versions.electron) {
 	// More than this at once exhausts the memory of a computer in use.
 	const AT_ONCE = 3;
@@ -24,16 +24,19 @@ const part = process.argv.at(-1);
 const [API_PORT, RTC_PORT] = PARTS[part];
 const { app, dialog, powerMonitor, powerSaveBlocker } = require("electron");
 const dgram = require("node:dgram");
-const { EventEmitter } = require("node:events");
+const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
 const { syncBuiltinESMExports } = require("node:module");
+const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { WebSocket } = require("ws");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
 const { startDvr } = require("./dvr.cjs");
+const { startOnvif } = require("./onvif.cjs");
 const { AFTER_UNLOCK, answerUpdates, fill, until, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
@@ -139,10 +142,10 @@ function release(url, { signal }) {
 powerMonitor.getSystemIdleTime = () => 0;
 
 const { start: hold, stop: letGo } = powerSaveBlocker;
-const held = new Set();
+const held = new Map();
 powerSaveBlocker.start = (type) => {
 	const id = hold.call(powerSaveBlocker, type);
-	held.add(id);
+	held.set(id, type);
 	return id;
 };
 powerSaveBlocker.stop = (id) => {
@@ -717,6 +720,78 @@ async function checkRecordings(run, win) {
 	assert.equal(dvr.log.refused, 0);
 	await escape(run);
 }
+/** Positions kept in a PTZ camera, and a device of the network that keeps the computer on. */
+async function checkDevices(run, win) {
+	const video = await startCamera();
+	const onvif = await startOnvif({ url: video.url, positions: [["1", "Portão"], ["2", "Rua & praça"]] });
+	camera = { stop: () => [video, onvif].forEach((device) => device.stop()) };
+	const { state, id } = await run(`myLocalCam.cameras.create({ name: "Quintal", xaddrs: ${JSON.stringify(onvif.xaddrs)}, username: "", password: "", lowQualityUrl: "", highQualityUrl: "" })`);
+	assert.equal(state, "saved");
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Adicionar todas")`, "O layout vazio não oferece as câmeras");
+	await click(run, "Adicionar todas");
+	await seeVideo(run);
+	const has = (label) => `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === ${JSON.stringify(label)})`;
+	await click(run, "PTZ");
+	await until(run, has("Posições"), "As posições não apareceram");
+	await click(run, "Posições");
+	await click(run, "Rua & praça");
+	for (let i = 0; i < 25 && !onvif.log.length; i++) await wait(100);
+	await click(run, "Posição inicial");
+	for (let i = 0; i < 25 && onvif.log.length < 2; i++) await wait(100);
+	assert.deepEqual(onvif.log, ["ir 2", "ir início"]);
+	await wait(300);
+	if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, "posicoes.png"), (await win.webContents.capturePage()).toPNG());
+	await fill(run, "[aria-label='Nome da posição']", "Casa <1>");
+	await click(run, "Salvar");
+	await until(run, has("Casa <1>"), "A posição nova não entrou na lista");
+	await fill(run, "[aria-label='Nome da posição']", "portão");
+	await click(run, "Salvar");
+	await until(run, has("Substituir"), "O app não avisou antes de substituir");
+	assert.deepEqual(onvif.log.slice(2), ["salvar novo Casa <1>"], "Substituiu sem perguntar");
+	await click(run, "Substituir");
+	await until(run, `!${has("Substituir")}`, "A substituição não terminou");
+	assert.equal(onvif.log.at(-1), "salvar 1 portão");
+	await click(run, "PTZ");
+
+	const kinds = () => [...held.values()];
+	// Only this computer reaches the server, so the firewall has nothing to ask.
+	const { listen } = net.Server.prototype;
+	net.Server.prototype.listen = function (port, host, ...rest) {
+		return listen.call(this, host === "0.0.0.0" ? 0 : port, host === "0.0.0.0" ? "127.0.0.1" : host, ...rest);
+	};
+	powerMonitor.isOnBatteryPower = () => false;
+	const remote = await run(`myLocalCam.remote.update({ enabled: true, cameraIds: [${JSON.stringify(id)}] })`);
+	net.Server.prototype.listen = listen;
+	assert.equal(remote.keepAwake, "plugged");
+	await run("myLocalCam.remote.pair()");
+	const code = await run("myLocalCam.remote.state().then(s => s.pairing.code)");
+	const origin = `http://127.0.0.1:${remote.port}`;
+	const paired = await realFetch(`${origin}/api/pair`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ code }) });
+	assert.equal(paired.status, 204);
+	const cookie = paired.headers.getSetCookie()[0].split(";")[0];
+	await wait(2300);
+	assert.deepEqual(kinds(), [], "O computador ficou preso sem ninguém assistindo");
+	const viewer = new WebSocket(`${origin.replace("http", "ws")}/ws?camera=${encodeURIComponent(id)}`, { headers: { origin, cookie } });
+	await once(viewer, "open");
+	await wait(2300);
+	assert.deepEqual(kinds(), ["prevent-app-suspension"], "O computador pode suspender com alguém assistindo");
+	powerMonitor.isOnBatteryPower = () => true;
+	await wait(2300);
+	assert.deepEqual(kinds(), [], "Na bateria, o padrão é deixar suspender");
+	await click(run, "Configurações");
+	await run(`{
+		const select = document.querySelector("#remote-keep-awake")
+		select.value = "always"
+		select.dispatchEvent(new Event("change", { bubbles: true }))
+	}`);
+	await wait(2300);
+	assert.deepEqual(kinds(), ["prevent-app-suspension"], "Sempre não vale na bateria");
+	viewer.terminate();
+	await wait(2300);
+	assert.deepEqual(kinds(), [], "O último aparelho saiu e o computador continua preso");
+	await run("myLocalCam.remote.update({ enabled: false })");
+	await click(run, "Ao vivo");
+}
 /** Paused in Cameras, brought back from the grid. */
 async function checkPause(run) {
 	await click(run, "Câmeras");
@@ -844,7 +919,7 @@ app.on("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, aparelhos: checkDevices }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {

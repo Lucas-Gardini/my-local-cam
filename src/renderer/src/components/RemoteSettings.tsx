@@ -1,5 +1,5 @@
 import type { CameraViewModel } from "@shared/camera.types";
-import type { RemoteState } from "@shared/remote.types";
+import type { RemoteKeepAwake, RemoteState } from "@shared/remote.types";
 import qrcode from "qrcode-generator";
 import { useEffect, useState } from "react";
 import { useRemote } from "../stores/remoteStore";
@@ -141,6 +141,28 @@ export function RemoteSettings() {
 								{!cameras.length && <span className="text-zinc-500">Nenhuma câmera cadastrada.</span>}
 							</div>
 						</fieldset>
+
+						<label className="flex items-center justify-between gap-4">
+							<span>
+								<span className="block text-sm font-medium text-zinc-100">Evitar que o computador suspenda</span>
+								<span className="mt-0.5 block text-xs text-zinc-500">
+									Só enquanto algum aparelho assiste. A tela ainda pode apagar.
+								</span>
+							</span>
+							<select
+								id="remote-keep-awake"
+								className="shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+								value={remote.keepAwake}
+								onChange={(event) => {
+									const keepAwake = event.target.value as RemoteKeepAwake;
+									void run(() => api.update({ keepAwake }));
+								}}
+							>
+								<option value="plugged">Só na tomada</option>
+								<option value="always">Sempre</option>
+								<option value="never">Nunca</option>
+							</select>
+						</label>
 
 						<div className="flex items-center justify-between gap-4">
 							<div>

@@ -108,6 +108,7 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - Com a câmera ampliada, **Girar 90°** e **Espelhar** corrigem a imagem de câmeras instaladas no teto ou de lado. A posição fica salva por câmera e vale também para foto, câmera flutuante, outros aparelhos e PTZ.
 - O controle PTZ aparece em câmeras ONVIF e depende do modelo. Cada comando dura no máximo 1,5 segundo.
+- Em câmeras que guardam posições, **PTZ → Posições** vai até uma delas com um clique ou salva a posição atual com um nome. As posições ficam na própria câmera, e o app pergunta antes de substituir uma.
 - O botão de atividade, no topo, abre o diagnóstico, a reconexão de câmeras fora do ar, um relatório local sem nomes de câmeras, a rotação de layouts e as janelas por monitor. Fechar a janela principal encerra todas.
 
 ### Gravar um trecho
@@ -161,6 +162,7 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 - Com o app bloqueado, ninguém vê as câmeras. Enquanto alguém assiste, o bloqueio por inatividade fica suspenso.
 - **Ícone na tela de início:** no iPhone, abra a página no Safari e use **Compartilhar → Adicionar à Tela de Início**. Ela abre em tela própria, como um app. Se pedir um código, gere outro no computador. No Android, o menu do Chrome cria um atalho.
 - O ícone guarda o endereço do computador. Se ele mudar, adicione de novo ou reserve um IP fixo para o computador no roteador.
+- Enquanto alguém assiste, o computador não suspende sozinho, mas a tela pode apagar. Em notebook, por padrão, isso vale só na tomada. Mude em **Evitar que o computador suspenda**.
 - Com o computador desligado ou suspenso, não há transmissão.
 - Câmeras em H.265 podem não abrir em alguns navegadores.
 - **Fora de casa**, instale uma VPN pessoal, como o Tailscale, no computador e no aparelho. Escolha o endereço dela em **Rede usada no código**. Não abra portas no roteador.

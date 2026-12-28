@@ -1,6 +1,6 @@
 import type { Cam } from "onvif";
 import { onvifChannelOf } from "@shared/dvr";
-import type { Camera, PtzAction } from "@shared/camera.types";
+import type { Camera, PtzAction, PtzPositions } from "@shared/camera.types";
 import { cancelDiscovery } from "./discovery";
 import { channelProfiles, connectCam } from "./onvifResolver";
 
@@ -11,6 +11,9 @@ interface Controller {
 	panTilt: boolean;
 	zoom: boolean;
 	moving: boolean;
+	nodeToken?: string | number;
+	/** As last read from the camera. */
+	saved?: PtzPositions;
 }
 
 const controllers = new Map<string, Controller>();
@@ -43,6 +46,7 @@ export async function ptzCapabilities(camera: Camera) {
 			cam,
 			updatedAt: camera.updatedAt,
 			profileToken: profile.$.token,
+			nodeToken: profile.PTZConfiguration?.nodeToken,
 			moving: false,
 		});
 	else controllers.delete(camera.id);
@@ -98,6 +102,80 @@ export async function ptz(camera: Camera, action: PtzAction) {
 		await stop(controller);
 		throw error;
 	}
+}
+
+/** The library writes the text in the XML as it is. */
+const xml = (text: string) =>
+	text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+function readyController(camera: Camera): Controller {
+	const controller = controllers.get(camera.id);
+	if (!controller || camera.updatedAt !== controller.updatedAt || !camera.enabled)
+		throw new Error("Comando PTZ indisponível.");
+	if (controller.moving) throw new Error("PTZ ocupado.");
+	return controller;
+}
+
+function request<T = void>(send: (done: (error?: Error | null, result?: T) => void) => void): Promise<T> {
+	const start = generation;
+	return new Promise((resolve, reject) =>
+		send((error, result) => {
+			if (error) reject(new Error("A câmera recusou o comando."));
+			else if (start !== generation) reject(new Error("Operação cancelada."));
+			else resolve(result as T);
+		}),
+	);
+}
+
+async function readPositions({ cam, profileToken }: Controller) {
+	const byToken = await request<Record<string, { name?: unknown }>>((done) =>
+		cam.getPresets({ profileToken }, (error, _byName, found) => done(error, found)),
+	);
+	return Object.entries(byToken).map(([token, { name }]) => ({
+		token,
+		name: (typeof name === "string" || typeof name === "number" ? String(name).trim() : "") || `Posição ${token}`,
+	}));
+}
+
+/** Null when the camera does not save positions. */
+export async function ptzPositions(camera: Camera): Promise<PtzPositions | null> {
+	const controller = readyController(camera);
+	const positions = await readPositions(controller).catch(() => null);
+	if (!positions) return null;
+	const nodes = await request<Record<string, { homeSupported?: unknown }>>((done) =>
+		controller.cam.getNodes(done),
+	).catch(() => ({}) as Record<string, { homeSupported?: unknown }>);
+	controller.saved = { positions, home: nodes?.[controller.nodeToken ?? ""]?.homeSupported === true };
+	return controller.saved;
+}
+
+/** Only to places the camera itself listed. The camera stops there without another command. */
+export async function ptzGoTo(camera: Camera, token: string | null): Promise<void> {
+	const { cam, profileToken, saved } = readyController(camera);
+	if (token === null ? !saved?.home : !saved?.positions.some((position) => position.token === token))
+		throw new Error("Posição desconhecida.");
+	await request((done) =>
+		token === null
+			? cam.gotoHomePosition({ profileToken }, done)
+			: cam.gotoPreset({ profileToken, preset: xml(token) }, done),
+	);
+}
+
+export async function ptzSavePosition(camera: Camera, name: string, replace: boolean) {
+	const controller = readyController(camera);
+	const { cam, profileToken } = controller;
+	const home = controller.saved?.home ?? false;
+	// Someone else may have saved one in the meantime.
+	const positions = await readPositions(controller);
+	controller.saved = { positions, home };
+	const key = name.toLocaleLowerCase();
+	const same = positions.filter((position) => position.name.toLocaleLowerCase() === key);
+	if (same.length > 1) throw new Error("Nome repetido na câmera.");
+	if (same.length && !replace) return { state: "exists" as const, current: controller.saved };
+	const presetToken = same.length ? xml(same[0].token) : undefined;
+	await request((done) => cam.setPreset({ profileToken, presetName: xml(name), presetToken }, done));
+	controller.saved = { positions: await readPositions(controller).catch(() => positions), home };
+	return { state: "saved" as const, current: controller.saved };
 }
 
 export function invalidateController(id: string) {

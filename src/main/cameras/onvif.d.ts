@@ -12,6 +12,7 @@ declare module "onvif" {
 		PTZConfiguration?: {
 			defaultContinuousPanTiltVelocitySpace?: string;
 			defaultContinuousZoomVelocitySpace?: string;
+			nodeToken?: string | number;
 		};
 		$: { token: string; fixed?: boolean };
 		name?: string;
@@ -57,6 +58,21 @@ declare module "onvif" {
 		stop(
 			options: { profileToken: string; panTilt: boolean; zoom: boolean },
 			callback: (error?: Error) => void,
+		): void;
+		/** The second object goes from token to preset. Names that look like numbers arrive as numbers. */
+		getPresets(
+			options: { profileToken: string },
+			callback: (error: Error | null, byName: unknown, byToken: Record<string, { name?: unknown }>) => void,
+		): void;
+		/** These put the text in the XML as it is: escape it before. */
+		gotoPreset(options: { profileToken: string; preset: string }, callback: (error?: Error | null) => void): void;
+		setPreset(
+			options: { profileToken: string; presetName: string; presetToken?: string },
+			callback: (error?: Error | null) => void,
+		): void;
+		gotoHomePosition(options: { profileToken: string }, callback: (error?: Error | null) => void): void;
+		getNodes(
+			callback: (error: Error | null, nodes?: Record<string, { homeSupported?: unknown }>) => void,
 		): void;
 		constructor(options: CamOptions, callback: (this: Cam, err: Error | null) => void);
 		profiles: OnvifProfile[];

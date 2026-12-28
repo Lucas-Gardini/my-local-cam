@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.32.0 — 2026-12-27
+
+- **Posições salvas no PTZ:** nas câmeras ONVIF compatíveis, o controle PTZ tem o botão **Posições**. Ele lista as posições guardadas na câmera, leva até elas com um clique e salva a posição atual com um nome. Se o nome já existir, o app pergunta antes de substituir. A **Posição inicial** aparece quando a câmera tem uma.
+- **O computador não suspende enquanto alguém assiste** por outro aparelho. A tela ainda pode apagar, e tudo volta ao normal quando o último aparelho sai ou perde a rede. Em notebook, vale só na tomada. Dá para mudar em **Ajustes → Acesso por outros aparelhos**.
+
 ## 0.31.0 — 2026-12-27
 
 - **Atualizar pelo app:** no Windows, o aviso de versão nova agora tem **Baixar e instalar**. O app baixa o instalador do GitHub, confere se ele foi mesmo gerado por este projeto e só então oferece **Reiniciar e instalar**. Câmeras, layouts e senha continuam iguais. Se algo não conferir, o arquivo é apagado e nada é instalado. Nada é baixado nem instalado sem o seu clique. No Linux e em instalações para todos os usuários, continua o link para o GitHub.

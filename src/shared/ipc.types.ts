@@ -5,6 +5,7 @@ import type {
 	CameraMutation,
 	CameraSearch,
 	PtzAction,
+	PtzPositions,
 	CameraTestResult,
 	CameraViewModel,
 	DvrChannel,
@@ -16,7 +17,7 @@ import type { FloatingPreferences, FloatingState } from "./floating.types";
 import type { Orientation } from "./orientation";
 import type { ClipState } from "./clips";
 import type { PlaybackState, RecordingDay } from "./recordings";
-import type { RemoteState } from "./remote.types";
+import type { RemoteKeepAwake, RemoteState } from "./remote.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
 import type { AppPreferences, CameraQuality, MonitorInfo, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
 
@@ -93,6 +94,16 @@ export interface MyLocalCamApi {
 		cancelDiscovery(): Promise<void>;
 		ptzCapabilities(id: string): Promise<{ panTilt: boolean; zoom: boolean }>;
 		ptz(id: string, action: PtzAction): Promise<void>;
+		/** Places saved in the camera itself. Call it after `ptzCapabilities`. Null if it has none of this. */
+		ptzPositions(id: string): Promise<PtzPositions | null>;
+		/** `null` is the home position. */
+		ptzGoTo(id: string, token: string | null): Promise<void>;
+		/** Saves where the camera is now. `exists`: nothing changed, ask before calling again with `replace`. */
+		ptzSavePosition(
+			id: string,
+			name: string,
+			replace: boolean,
+		): Promise<{ state: "saved" | "exists"; current: PtzPositions }>;
 	};
 
 	layouts: {
@@ -131,7 +142,7 @@ export interface MyLocalCamApi {
 
 	remote: {
 		state(): Promise<RemoteState>;
-		update(input: { enabled?: boolean; cameraIds?: string[] }): Promise<RemoteState>;
+		update(input: { enabled?: boolean; cameraIds?: string[]; keepAwake?: RemoteKeepAwake }): Promise<RemoteState>;
 		/** Creates a one-time code. The previous one stops working. */
 		pair(): Promise<void>;
 		revoke(deviceId: string): Promise<void>;
@@ -242,6 +253,9 @@ export const IPC_CHANNELS = {
 	camerasConfirmMove: "cameras:confirmMove",
 	camerasPtzCapabilities: "cameras:ptzCapabilities",
 	camerasPtz: "cameras:ptz",
+	camerasPtzPositions: "cameras:ptzPositions",
+	camerasPtzGoTo: "cameras:ptzGoTo",
+	camerasPtzSavePosition: "cameras:ptzSavePosition",
 
 	layoutsList: "layouts:list",
 	layoutsGetSelected: "layouts:getSelected",

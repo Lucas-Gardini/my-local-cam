@@ -80,6 +80,7 @@ export function registerRemoteAccess() {
 	async function state(): Promise<RemoteState> {
 		return {
 			enabled: read().enabled,
+			keepAwake: read().keepAwake ?? "plugged",
 			port,
 			error,
 			addresses: await localAddresses(),
@@ -119,6 +120,7 @@ export function registerRemoteAccess() {
 
 	return {
 		watching: () => (server?.watching() ?? 0) > 0,
+		keepAwake: () => read().keepAwake ?? "plugged",
 		/** Locking the app or removing a camera must end the video at once. */
 		sweep: () => server?.sweep(),
 		dispose() {

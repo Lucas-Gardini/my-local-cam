@@ -26,6 +26,10 @@ const api: MyLocalCamApi = {
 		confirmMove: (id, to) => ipcRenderer.invoke(IPC_CHANNELS.camerasConfirmMove, id, to),
 		ptzCapabilities: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzCapabilities, id),
 		ptz: (id, action) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtz, id, action),
+		ptzPositions: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzPositions, id),
+		ptzGoTo: (id, token) => ipcRenderer.invoke(IPC_CHANNELS.camerasPtzGoTo, id, token),
+		ptzSavePosition: (id, name, replace) =>
+			ipcRenderer.invoke(IPC_CHANNELS.camerasPtzSavePosition, id, name, replace),
 		reconnect: (id) => ipcRenderer.invoke(IPC_CHANNELS.camerasReconnect, id),
 	},
 

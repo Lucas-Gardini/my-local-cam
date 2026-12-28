@@ -1,3 +1,4 @@
+import type { RemoteKeepAwake } from "@shared/remote.types";
 import type { PanelPreferences } from "@shared/settings.types";
 
 const minutes = (time: string) => {
@@ -24,4 +25,9 @@ export function shouldStayAwake(
 	{ watching, locked, now }: Situation,
 ): boolean {
 	return keepAwake && watching && !locked && !(sleepFrom && sleepTo && inside(sleepFrom, sleepTo, now));
+}
+
+/** For the devices of the remote access. Only the computer: the screen may turn off. */
+export function shouldStayOn(mode: RemoteKeepAwake, { watching, onBattery }: { watching: boolean; onBattery: boolean }) {
+	return watching && (mode === "always" || (mode === "plugged" && !onBattery));
 }

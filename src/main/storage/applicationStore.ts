@@ -1,5 +1,6 @@
 import type { StoredFloating } from "@shared/floating.types";
 import type { FailedAttempts } from "../settings/unlockAttempts";
+import type { RemoteKeepAwake } from "@shared/remote.types";
 import type { StoredDevice } from "../remote/access";
 import type { SavedMonitor } from "../monitors";
 import type { OfflineAlerts, PanelPreferences, VisualPreferences } from "@shared/settings.types";
@@ -49,6 +50,8 @@ export interface StoredRemote {
 	/** null until the user turns the access on for the first time. */
 	cameraIds: string[] | null;
 	devices: StoredDevice[];
+	/** Absent is `plugged`. */
+	keepAwake?: RemoteKeepAwake;
 }
 
 interface StoredSchema {

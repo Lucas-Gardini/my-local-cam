@@ -23,7 +23,7 @@ import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 import { prepareVault } from "./storage/vault";
 import { getPreferences, syncAutostart } from "./settings/settingsService";
-import { shouldStayAwake } from "./stayAwake";
+import { shouldStayAwake, shouldStayOn } from "./stayAwake";
 import { registerPhotos } from "./photos";
 import { registerClips, stopClip } from "./clips";
 import { closeRecordings, registerRecordings } from "./recordings";
@@ -55,16 +55,28 @@ const sessionLock = createSessionLock({
 });
 /** Windows showing Ao vivo right now. */
 const watching = new Set<number>();
-let awake: number | null = null;
-function holdScreen() {
-	const hold =
+function createHold(type: "prevent-display-sleep" | "prevent-app-suspension") {
+	let id: number | null = null;
+	return (on: boolean) => {
+		if (on && id === null) id = powerSaveBlocker.start(type);
+		else if (!on && id !== null) {
+			powerSaveBlocker.stop(id);
+			id = null;
+		}
+	};
+}
+const holdScreen = createHold("prevent-display-sleep");
+const holdComputer = createHold("prevent-app-suspension");
+function updateHolds() {
+	holdScreen(
 		!quitting &&
-		shouldStayAwake(getPreferences().panel, { watching: watching.size > 0, locked: isLocked(), now: new Date() });
-	if (hold && awake === null) awake = powerSaveBlocker.start("prevent-display-sleep");
-	else if (!hold && awake !== null) {
-		powerSaveBlocker.stop(awake);
-		awake = null;
-	}
+			shouldStayAwake(getPreferences().panel, { watching: watching.size > 0, locked: isLocked(), now: new Date() }),
+	);
+	holdComputer(
+		!quitting &&
+			!!remote &&
+			shouldStayOn(remote.keepAwake(), { watching: remote.watching(), onBattery: powerMonitor.isOnBatteryPower() }),
+	);
 }
 
 const linuxScreenLock =
@@ -101,7 +113,7 @@ async function bootstrap(): Promise<void> {
 	};
 	setInterval(() => {
 		lockIfIdle();
-		holdScreen();
+		updateHolds();
 		if (!quitting) linuxScreenLock?.set(!!applicationStore.getSettings().lockWithSystem);
 	}, 2000).unref();
 	// Never emitted on Linux.
@@ -167,7 +179,7 @@ async function bootstrap(): Promise<void> {
 	registerWindowHandlers(mainWindow, (id, on) => {
 		if (on) watching.add(id);
 		else watching.delete(id);
-		holdScreen();
+		updateHolds();
 	});
 	floating = registerFloatingCamera();
 	remote = registerRemoteAccess();
@@ -203,7 +215,7 @@ async function bootstrap(): Promise<void> {
 async function shutdown(): Promise<void> {
 	if (quitting) return;
 	quitting = true;
-	holdScreen();
+	updateHolds();
 	gpuMonitor.stop();
 	stopAlerts?.();
 	linuxScreenLock?.set(false);

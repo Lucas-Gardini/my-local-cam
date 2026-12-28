@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { inside, shouldStayAwake } from "../src/main/stayAwake";
+import { inside, shouldStayAwake, shouldStayOn } from "../src/main/stayAwake";
 
 const at = (time: string) => new Date(`2026-12-27T${time}:00`);
 const on = { keepAwake: true, sleepFrom: null, sleepTo: null };
@@ -20,4 +20,13 @@ it("deixa a tela apagar no horário escolhido, mesmo passando da meia-noite", ()
 it("horário igual ou incompleto não vale", () => {
 	expect(inside("08:00", "08:00", at("08:00"))).toBe(false);
 	expect(shouldStayAwake({ ...night, sleepTo: null }, { watching: true, locked: false, now: at("23:30") })).toBe(true);
+});
+
+it("segura o computador só com alguém assistindo e, por padrão, só na tomada", () => {
+	expect(shouldStayOn("plugged", { watching: true, onBattery: false })).toBe(true);
+	expect(shouldStayOn("plugged", { watching: true, onBattery: true })).toBe(false);
+	expect(shouldStayOn("always", { watching: true, onBattery: true })).toBe(true);
+	expect(shouldStayOn("never", { watching: true, onBattery: false })).toBe(false);
+	for (const mode of ["plugged", "always", "never"] as const)
+		expect(shouldStayOn(mode, { watching: false, onBattery: false })).toBe(false);
 });

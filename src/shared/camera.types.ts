@@ -168,4 +168,10 @@ export type CameraSearch =
 	  }
 	| { state: "same" | "ambiguous" | "missing" };
 
+export interface PtzPositions {
+	positions: { token: string; name: string }[];
+	/** Whether the camera has a home position. */
+	home: boolean;
+}
+
 export type PtzAction = "up" | "down" | "left" | "right" | "in" | "out" | "stop";
