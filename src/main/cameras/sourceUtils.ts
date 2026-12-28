@@ -4,6 +4,11 @@ export function isRtspUrl(value: string): boolean {
 	return value.trim().toLowerCase().startsWith("rtsp://");
 }
 
+export function isHttpStreamUrl(value: string): boolean {
+	const trimmed = value.trim().toLowerCase();
+	return trimmed.startsWith("http://") || trimmed.startsWith("https://");
+}
+
 /** True when the field only carries XMEye channel metadata, not a usable URL. */
 export function isMetadataOnly(value: string): boolean {
 	if (!value.trim()) return true;

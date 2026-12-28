@@ -4,7 +4,9 @@ import type { Discovered } from "./discovery";
 const HOST = /^[a-z]+:\/\/(?:[^/?#]*@)?([^/?#:@]+)/i;
 
 export function hostOf(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualitySource">): string | null {
-	const address = camera.sourceType === "rtsp" ? camera.lowQualitySource : camera.xaddrs;
+	if (camera.sourceType === "usb") return null;
+	const address =
+		camera.sourceType === "rtsp" || camera.sourceType === "http" ? camera.lowQualitySource : camera.xaddrs;
 	return HOST.exec(address?.trim() ?? "")?.[1].toLowerCase() ?? null;
 }
 
@@ -13,6 +15,7 @@ export function hostOf(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualit
  * host: the password was given for that device, and must not go to another.
  */
 export function hasOnvif(camera: Pick<Camera, "sourceType" | "xaddrs" | "lowQualitySource">): boolean {
+	if (camera.sourceType === "http" || camera.sourceType === "tapo" || camera.sourceType === "usb") return false;
 	if (camera.sourceType !== "rtsp") return camera.sourceType === "onvif";
 	const address = camera.xaddrs.trim();
 	return /^https?:/i.test(address) && HOST.exec(address)?.[1].toLowerCase() === hostOf(camera);

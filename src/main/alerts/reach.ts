@@ -5,7 +5,7 @@ export interface Address {
 	port: number;
 }
 
-const PORTS: Record<string, number> = { "rtsp:": 554, "rtsps:": 322, "dvrip:": 34567, "http:": 80, "https:": 443 };
+const PORTS: Record<string, number> = { "rtsp:": 554, "rtsps:": 322, "dvrip:": 34567, "http:": 80, "https:": 443, "tapo:": 443 };
 const TIMEOUT = 3000;
 
 export function addressOf(source: string | null): Address | null {
