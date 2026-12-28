@@ -231,3 +231,19 @@ it("sem quadro, a câmera continua conectada", async () => {
 	connected = true;
 	expect(await bridge.probe(a.lowSource, true)).toMatchObject({ ok: true, picture: { codec: "H.265", frame: null } });
 });
+it("starts and serves other cameras when usb:// has no v4l2 or ffmpeg", async () => {
+	const originalPath = process.env.PATH;
+	process.env.PATH = "";
+	try {
+		const usb = { ...a, id: "usb", lowStreamName: "ul", highStreamName: "uh", lowSource: "usb://0", highSource: "usb://0" };
+		await bridge.start([a, usb]);
+		expect(bridge.getStatus().state).toBe("ready");
+		expect([...streams.keys()]).toEqual(["al", "ah"]);
+		expect(await bridge.probe("usb://0")).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("ffmpeg não instalado"),
+		});
+	} finally {
+		process.env.PATH = originalPath;
+	}
+});

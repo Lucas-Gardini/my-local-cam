@@ -1,12 +1,20 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { app } from "electron";
-import type { ResolvedCamera, TestPicture } from "@shared/camera.types";
+import type { ResolvedCamera, TestPicture, UsbCaptureStatus } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
 import { classifyFailure, type FailureReason } from "@shared/streamFailure";
+import { isUsbAddress } from "@shared/usb";
+import {
+	FFMPEG_INSTALL_HINT,
+	getCachedUsbMode,
+	getFfmpegDir,
+	getUsbCaptureStatus as detectUsbCaptureStatus,
+	resolveRuntimeSource,
+} from "../cameras/ffmpeg";
 import {
 	buildGo2rtcLaunchArguments,
 	buildStreamRegistrations,
@@ -85,6 +93,7 @@ class Go2rtcService {
 	private generation = 0;
 	private desired: ResolvedCamera[] = [];
 	private applied = new Map<string, string>();
+	private schemes = new Set<string>();
 	private retry?: ReturnType<typeof setTimeout>;
 	private attempts = 0;
 	private readySince = 0;
@@ -101,6 +110,22 @@ class Go2rtcService {
 	}
 	getPid() {
 		return this.child?.pid;
+	}
+
+	hasScheme(scheme: string): boolean {
+		return this.schemes.has(scheme.toLowerCase());
+	}
+
+	async getUsbCaptureStatus(forceRefresh = false): Promise<UsbCaptureStatus> {
+		const previous = getCachedUsbMode();
+		const status = await detectUsbCaptureStatus({
+			forceRefresh,
+			hasV4l2: this.schemes.has("v4l2"),
+		});
+		if (forceRefresh && previous === "missing" && status.mode === "ffmpeg" && this.state === "ready") {
+			void this.restart(this.desired).catch(() => {});
+		}
+		return status;
 	}
 
 	private enqueue<T>(run: () => Promise<T>): Promise<T> {
@@ -180,9 +205,16 @@ class Go2rtcService {
 			await deleteLegacyGo2rtcConfig();
 			await checkPort();
 			this.controller.signal.throwIfAborted();
+			const ffmpegDir = getFfmpegDir();
+			const inheritedPath = process.env.PATH ?? "";
+			const env =
+				ffmpegDir && !inheritedPath.toLowerCase().includes(ffmpegDir.toLowerCase())
+					? { ...process.env, PATH: `${ffmpegDir}${delimiter}${inheritedPath}` }
+					: undefined;
 			const child = spawn(go2rtcExecutablePath(resourcesPath()), buildGo2rtcLaunchArguments(), {
 				windowsHide: true,
 				stdio: ["ignore", "pipe", "pipe"],
+				...(env && { env }),
 			});
 			this.child = child;
 			// Always read, or a full pipe would stop go2rtc.
@@ -229,7 +261,10 @@ class Go2rtcService {
 
 	private async waitUntilReady(cameras: ResolvedCamera[]) {
 		const schemes = new Set(
-			cameras.flatMap((c) => [c.lowSource, c.highSource]).map((source) => source.split(":")[0].toLowerCase()),
+			cameras
+				.flatMap((c) => [c.lowSource, c.highSource])
+				.filter((source) => !isUsbAddress(source))
+				.map((source) => source.split(":")[0].toLowerCase()),
 		);
 		const deadline = Date.now() + 15000;
 		while (Date.now() < deadline) {
@@ -238,9 +273,11 @@ class Go2rtcService {
 				const response = await this.request(go2rtcBaseUrl() + "/api", "GET", 1000);
 				await response.body?.cancel();
 				if (response.ok) {
-					if (!schemes.size) return;
 					const supported = await (await this.request(go2rtcBaseUrl() + "/api/schemes", "GET", 1000)).json();
-					if (Array.isArray(supported) && [...schemes].every((s) => supported.includes(s))) return;
+					if (Array.isArray(supported)) {
+						this.schemes = new Set(supported.map((entry) => String(entry).toLowerCase()));
+						if ([...schemes].every((s) => this.schemes.has(s))) return;
+					}
 				}
 			} catch {
 				this.controller.signal.throwIfAborted();
@@ -260,7 +297,17 @@ class Go2rtcService {
 
 	private async reconcile(cameras: ResolvedCamera[]) {
 		const base = go2rtcBaseUrl();
-		const registrations = buildStreamRegistrations(base, cameras);
+		const hasUsb = cameras.some((c) => isUsbAddress(c.lowSource) || isUsbAddress(c.highSource));
+		const usbMode = hasUsb
+			? (await detectUsbCaptureStatus({ hasV4l2: this.schemes.has("v4l2") })).mode
+			: getCachedUsbMode();
+		const resolvedCameras = cameras.flatMap((camera) => {
+			const lowSource = resolveRuntimeSource(camera.lowSource, usbMode);
+			const highSource = resolveRuntimeSource(camera.highSource, usbMode);
+			if (!lowSource || !highSource) return [];
+			return [{ ...camera, lowSource, highSource }];
+		});
+		const registrations = buildStreamRegistrations(base, resolvedCameras);
 		const wanted = new Set(registrations.map((s) => s.name));
 		let pending = false;
 		// Inline config cannot be persisted. A PUT or DELETE can report 400 after
@@ -300,13 +347,20 @@ class Go2rtcService {
 		return this.enqueue(async () => {
 			if (generation !== this.generation || this.state !== "ready")
 				return { ok: false, reason: "unavailable", message: UNAVAILABLE };
+			let effectiveSource = source;
+			if (isUsbAddress(source)) {
+				const status = await detectUsbCaptureStatus({ hasV4l2: this.schemes.has("v4l2") });
+				const translated = resolveRuntimeSource(source, status.mode);
+				if (!translated) return { ok: false, reason: "unavailable", message: FFMPEG_INSTALL_HINT };
+				effectiveSource = translated;
+			}
 			const base = go2rtcBaseUrl() + "/api/";
 			const name = "probe_" + randomBytes(12).toString("hex");
 			const stream = base + "streams?src=" + name;
 			const preload = base + "preload?src=" + name;
 			try {
 				const registration = await this.request(
-					base + "streams?name=" + name + "&src=" + encodeURIComponent(source),
+					base + "streams?name=" + name + "&src=" + encodeURIComponent(effectiveSource),
 					"PUT",
 				);
 				await registration.body?.cancel();
