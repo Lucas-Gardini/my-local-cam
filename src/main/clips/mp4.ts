@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 /**
  * go2rtc sends MP4 in fragments, one per frame. That plays while it grows and survives a crash,
  * but many players show no duration and cannot seek. When the clip ends, `finish` describes the
@@ -26,7 +27,7 @@ function boxes(data: Buffer, from: number, to: number): Box[] {
 	const found: Box[] = [];
 	for (let at = from; at + HEADER <= to; ) {
 		const size = data.readUInt32BE(at);
-		if (size < HEADER || at + size > to) throw new Error("MP4 inválido.");
+		if (size < HEADER || at + size > to) throw new Error(t("MP4 inválido."));
 		found.push({ type: data.toString("latin1", at + 4, at + 8), from: at, body: at + HEADER, to: at + size });
 		at += size;
 	}
@@ -83,12 +84,12 @@ export class Mp4Index {
 			if (data.length < HEADER) break;
 			const size = data.readUInt32BE(0);
 			const type = data.toString("latin1", 4, 8);
-			if (size < HEADER) throw new Error("MP4 inválido.");
+			if (size < HEADER) throw new Error(t("MP4 inválido."));
 			if (type === "mdat") {
 				this.skip = size;
 				continue;
 			}
-			if (size > MAX_INDEX) throw new Error("MP4 inválido.");
+			if (size > MAX_INDEX) throw new Error(t("MP4 inválido."));
 			if (data.length < size) break;
 			const box = data.subarray(0, size);
 			if (type === "moov") {
@@ -161,10 +162,10 @@ export class Mp4Index {
 	/** What to write, in order. Cutting it short at any point leaves a file that still plays. */
 	finish(): { length: number; index: Buffer; hide: number[]; seconds: number } {
 		const { moov } = this;
-		if (!moov || !this.samples) throw new Error("A câmera não enviou vídeo.");
+		if (!moov || !this.samples) throw new Error(t("A câmera não enviou vídeo."));
 		const [root] = boxes(moov, 0, moov.length);
 		const mvhd = child(moov, root, "mvhd");
-		if (!mvhd) throw new Error("MP4 inválido.");
+		if (!mvhd) throw new Error(t("MP4 inválido."));
 		// go2rtc writes both headers in version 0, with 32-bit times.
 		const scale = moov.readUInt32BE(mvhd.body + 12);
 		let longest = 0;
@@ -199,7 +200,7 @@ export class Mp4Index {
 
 	private describe(moov: Buffer, stbl: Box, samples: Sample[]): Buffer {
 		const format = child(moov, stbl, "stsd");
-		if (!format) throw new Error("MP4 inválido.");
+		if (!format) throw new Error(t("MP4 inválido."));
 		const runs = (values: number[]) => {
 			const pairs: number[] = [];
 			for (const value of values) {

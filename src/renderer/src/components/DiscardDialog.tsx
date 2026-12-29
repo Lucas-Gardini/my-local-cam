@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useCallback, useRef } from "react";
 import { hasUnsaved } from "../lib/unsaved";
 
@@ -34,15 +35,15 @@ export function useDiscardDialog() {
 			className="w-[400px] rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-sm text-zinc-100 shadow-2xl backdrop:bg-black/75"
 		>
 			<h2 id="discard-title" className="text-lg font-semibold tracking-tight">
-				Descartar as alterações?
+				{t("Descartar as alterações?")}
 			</h2>
-			<p className="mt-1.5 text-zinc-400">O que você digitou ainda não foi salvo.</p>
+			<p className="mt-1.5 text-zinc-400">{t("O que você digitou ainda não foi salvo.")}</p>
 			<div className="mt-5 flex justify-end gap-2">
 				<button type="button" className="settings-secondary" onClick={() => settle(true)}>
-					Descartar
+					{t("Descartar")}
 				</button>
 				<button type="button" autoFocus className="settings-primary" onClick={() => settle(false)}>
-					Continuar editando
+					{t("Continuar editando")}
 				</button>
 			</div>
 		</dialog>

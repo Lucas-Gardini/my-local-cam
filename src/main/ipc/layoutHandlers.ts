@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { randomUUID } from "node:crypto";
 import { guarded as ipcMain } from "./guard";
 import { validateReferences } from "../storage/references";
@@ -50,7 +51,7 @@ function createLayout(input: CreateLayoutInput, tiles: CameraLayoutTile[] = []):
 export function ensureDefaultLayout(): CameraLayout {
 	const layouts = applicationStore.getLayouts();
 	if (layouts.length > 0) return layouts[0];
-	return createLayout({ name: "Layout padrão" }, buildDefaultTiles());
+	return createLayout({ name: t("Layout padrão") }, buildDefaultTiles());
 }
 
 export function registerLayoutHandlers(): void {
@@ -72,7 +73,7 @@ export function registerLayoutHandlers(): void {
 		const layouts = applicationStore.getLayouts();
 		const index = layouts.findIndex((layout) => layout.id === updated.id);
 		if (index === -1) {
-			throw new Error(`Layout "${updated.id}" não encontrado.`);
+			throw new Error(t("Layout \"{0}\" não encontrado.", updated.id));
 		}
 		layouts[index] = { ...updated, updatedAt: nowIso() };
 		validateReferences(listCameras(), layouts, null);
@@ -94,13 +95,13 @@ export function registerLayoutHandlers(): void {
 	ipcMain.handle(IPC_CHANNELS.layoutsDuplicate, (_event, id: string): CameraLayout => {
 		const source = applicationStore.getLayouts().find((layout) => layout.id === id);
 		if (!source) {
-			throw new Error(`Layout "${id}" não encontrado.`);
+			throw new Error(t("Layout \"{0}\" não encontrado.", id));
 		}
 		const timestamp = nowIso();
 		const duplicated: CameraLayout = {
 			...source,
 			id: randomUUID(),
-			name: `${source.name} (cópia)`,
+			name: t("{0} (cópia)", source.name),
 			tiles: source.tiles.map((tile) => ({ ...tile, id: randomUUID() })),
 			createdAt: timestamp,
 			updatedAt: timestamp,

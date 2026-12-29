@@ -1,9 +1,10 @@
+import { t } from "@shared/i18n";
 import { safeStorage } from "electron";
 import type { ConnectionCipher } from "./connectionStorage";
 
 function ensureEncryptionAvailable(): void {
 	if (!safeStorage.isEncryptionAvailable()) {
-		throw new Error("A proteção de dados do sistema não está disponível.");
+		throw new Error(t("A proteção de dados do sistema não está disponível."));
 	}
 }
 

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * TP-Link Tapo native (`tapo://`) address parsing and URL construction.
  *
@@ -21,16 +22,16 @@ export function isTapoAddress(value: string): boolean {
 
 export function parseTapoAddress(xaddrs: string): TapoAddress {
 	const match = TAPO_ADDRESS_PATTERN.exec(xaddrs.trim());
-	if (!match) throw new Error(TAPO_FORMAT_ERROR);
+	if (!match) throw new Error(t(TAPO_FORMAT_ERROR));
 
 	const [, host, portText] = match;
-	if (!host) throw new Error(TAPO_FORMAT_ERROR);
+	if (!host) throw new Error(t(TAPO_FORMAT_ERROR));
 
 	if (portText === undefined) return { host };
 
 	const port = Number(portText);
 	if (!Number.isInteger(port) || port < 1 || port > 65535) {
-		throw new Error("A porta informada para a câmera Tapo é inválida.");
+		throw new Error(t("A porta informada para a câmera Tapo é inválida."));
 	}
 	return { host, port };
 }

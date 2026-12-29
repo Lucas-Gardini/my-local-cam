@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraSourceType, ImportedCamera } from "@shared/camera.types";
 import { isTapoAddress } from "@shared/tapo";
 import { isUsbAddress } from "@shared/usb";
@@ -48,5 +49,5 @@ export async function resolveCameraSources(camera: ImportedCamera): Promise<Reso
 		return { sourceType: "onvif", lowSource, highSource };
 	}
 
-	throw new CameraError(`Fonte não reconhecida para a câmera "${camera.name}".`);
+	throw new CameraError(t("Fonte não reconhecida para a câmera \"{0}\".", camera.name));
 }

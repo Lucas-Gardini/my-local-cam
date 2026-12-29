@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import { DAY, type PlaybackState, type RecordingDay, type RecordingSegment } from "@shared/recordings";
 import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
@@ -14,9 +15,9 @@ const colors: Record<RecordingSegment["event"], string> = {
 	alarm: "bg-red-400",
 };
 const names: Record<RecordingSegment["event"], string> = {
-	continuous: "Contínua",
-	motion: "Movimento",
-	alarm: "Alarme",
+	continuous: t("Contínua"),
+	motion: t("Movimento"),
+	alarm: t("Alarme"),
 };
 const button =
 	"rounded-full border border-zinc-700 px-3 py-1.5 text-xs text-zinc-100 transition-colors hover:border-zinc-400 disabled:opacity-35";
@@ -44,11 +45,11 @@ function Timeline({ segments, at, onSeek }: { segments: RecordingSegment[]; at: 
 			<div
 				role="slider"
 				tabIndex={0}
-				aria-label="Horário"
+				aria-label={t("Horário")}
 				aria-valuemin={0}
 				aria-valuemax={DAY}
 				aria-valuenow={Math.round(at ?? 0)}
-				aria-valuetext={at === null ? "Nenhum horário" : clock(at)}
+				aria-valuetext={at === null ? t("Nenhum horário") : clock(at)}
 				className="relative h-9 cursor-pointer overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
 				onClick={(event) => {
 					const { left, width } = event.currentTarget.getBoundingClientRect();
@@ -115,7 +116,7 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 			setResult("loading");
 			const answer = await window.myLocalCam.recordings
 				.list(id, wanted)
-				.catch((): RecordingDay => ({ ok: false, reason: "unknown", message: "Não foi possível consultar o DVR." }));
+				.catch((): RecordingDay => ({ ok: false, reason: "unknown", message: t("Não foi possível consultar o DVR.") }));
 			if (request !== latest.current) return;
 			if (!answer.ok && answer.reason === "authentication") guard.refused();
 			setResult(answer);
@@ -150,7 +151,7 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 
 	async function play(from: number) {
 		const at = nearest(segments, from);
-		setError(at === null ? "Não há gravação depois desse horário neste dia." : "");
+		setError(at === null ? t("Não há gravação depois desse horário neste dia.") : "");
 		if (at === null) return;
 		const request = ++latest.current;
 		setPlayback({ status: "opening", at });
@@ -161,7 +162,7 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 			setStream(name);
 		} catch {
 			if (request !== latest.current) return;
-			setError("Não foi possível abrir a gravação. Tente de novo.");
+			setError(t("Não foi possível abrir a gravação. Tente de novo."));
 			setPlayback(null);
 		}
 	}
@@ -191,49 +192,49 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 	const toggle = () => (running && !lost ? void pause() : at !== null && void play(status === "ended" ? 0 : at));
 
 	let notice = "";
-	if (result === "loading") notice = "Consultando o DVR…";
-	else if (result === "held") notice = "O DVR recusou a senha há pouco. Corrija a senha da câmera antes de tentar de novo.";
+	if (result === "loading") notice = t("Consultando o DVR…");
+	else if (result === "held") notice = t("O DVR recusou a senha há pouco. Corrija a senha da câmera antes de tentar de novo.");
 	else if (!result.ok) notice = result.message;
-	else if (!segments.length) notice = "Nenhuma gravação neste dia.";
+	else if (!segments.length) notice = t("Nenhuma gravação neste dia.");
 	else if (error) notice = error;
-	else if (status === "failed") notice = playback?.message ?? "A gravação parou.";
-	else if (status === "ended") notice = "Fim das gravações deste dia.";
-	else if (lost) notice = "O vídeo da gravação não abriu.";
-	else if (status === "opening" || (running && player !== "online")) notice = still ? "" : "Abrindo a gravação…";
-	else if (!playback) notice = "Clique em um horário da linha do tempo.";
+	else if (status === "failed") notice = playback?.message ?? t("A gravação parou.");
+	else if (status === "ended") notice = t("Fim das gravações deste dia.");
+	else if (lost) notice = t("O vídeo da gravação não abriu.");
+	else if (status === "opening" || (running && player !== "online")) notice = still ? "" : t("Abrindo a gravação…");
+	else if (!playback) notice = t("Clique em um horário da linha do tempo.");
 	const failed = typeof result === "object" && !result.ok;
 
 	return (
 		<section
 			ref={root}
 			tabIndex={-1}
-			aria-label={`Gravações de ${camera.name}`}
+			aria-label={t("Gravações de {0}", camera.name)}
 			className="fixed inset-0 z-[55] flex flex-col bg-zinc-950 text-zinc-100 focus:outline-none"
 		>
 			<header className="flex items-center justify-between gap-4 px-5 py-3">
 				<div className="min-w-0">
-					<p className="eyebrow">Gravações do DVR</p>
+					<p className="eyebrow">{t("Gravações do DVR")}</p>
 					<h2 className="truncate text-sm font-semibold">{camera.name}</h2>
 				</div>
 				<div className="flex items-center gap-1.5">
-					<button type="button" title="Dia anterior" className={button} onClick={() => setDay(moveDay(day, -1))}>
+					<button type="button" title={t("Dia anterior")} className={button} onClick={() => setDay(moveDay(day, -1))}>
 						<ChevronLeft size={14} />
 					</button>
 					<input
 						type="date"
 						id="recording-day"
-						aria-label="Dia"
+						aria-label={t("Dia")}
 						className={field}
 						value={day}
 						max={today}
 						onChange={({ target }) => /^20\d\d-\d\d-\d\d$/.test(target.value) && setDay(target.value)}
 					/>
-					<button type="button" title="Próximo dia" className={button} disabled={day >= today} onClick={() => setDay(moveDay(day, 1))}>
+					<button type="button" title={t("Próximo dia")} className={button} disabled={day >= today} onClick={() => setDay(moveDay(day, 1))}>
 						<ChevronRight size={14} />
 					</button>
-					<button type="button" title="Voltar ao vivo" className={`${button} ml-3 flex items-center gap-1.5`} onClick={onClose}>
+					<button type="button" title={t("Voltar ao vivo")} className={`${button} ml-3 flex items-center gap-1.5`} onClick={onClose}>
 						<X size={14} />
-						Ao vivo
+						{t("Ao vivo")}
 					</button>
 				</div>
 			</header>
@@ -268,12 +269,12 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 									void load(day);
 								}}
 							>
-								Tentar de novo
+								{t("Tentar de novo")}
 							</button>
 						)}
 						{(status === "failed" || lost) && at !== null && (
 							<button type="button" className={button} onClick={() => void play(at)}>
-								Tentar de novo
+								{t("Tentar de novo")}
 							</button>
 						)}
 					</div>
@@ -284,7 +285,7 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 				<div className="flex flex-wrap items-center gap-2">
 					<button
 						type="button"
-						title={running ? "Pausar" : "Continuar"}
+						title={running ? t("Pausar") : t("Continuar")}
 						disabled={at === null}
 						onClick={toggle}
 						className="rounded-full bg-white p-2 text-zinc-950 transition-colors hover:bg-zinc-200 disabled:opacity-35"
@@ -308,14 +309,14 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 							if (wanted !== null) void play(wanted);
 						}}
 					>
-						<input type="time" name="hora" id="recording-time" step={1} aria-label="Ir para o horário" className={field} />
+						<input type="time" name="hora" id="recording-time" step={1} aria-label={t("Ir para o horário")} className={field} />
 						<button type="submit" className={button} disabled={!segments.length}>
-							Ir
+							{t("Ir")}
 						</button>
 					</form>
 					<button
 						type="button"
-						title={muted ? "Ativar áudio" : "Silenciar"}
+						title={muted ? t("Ativar áudio") : t("Silenciar")}
 						className={button}
 						disabled={!video || !audio}
 						onClick={() => video && toggleAudio(video)}

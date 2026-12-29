@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { AppPreferences, CameraQuality } from "@shared/settings.types";
 import type { FailureReason } from "@shared/streamFailure";
 import { createOutage, type Outage } from "./outage";
@@ -99,8 +100,8 @@ export function startPlayer(
 			reason && reason !== "unknown"
 				? describeFailure(state, "high").title
 				: frozen
-					? "Vídeo parado"
-					: "Sem conexão ou sem quadros";
+					? t("Vídeo parado")
+					: t("Sem conexão ou sem quadros");
 		const format = reason === "unsupported-codec";
 		const waking = performance.now() < wakingUntil;
 		publish(

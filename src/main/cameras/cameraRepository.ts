@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { randomBytes } from "node:crypto";
 import type {
 	Camera,
@@ -235,7 +236,7 @@ function withoutCredentials(source: string | null): string {
 export function getEditableFields(id: string): CameraEditableFields {
 	const camera = applicationStore.getCameras().find((item) => item.id === id);
 	if (!camera) {
-		throw new Error(`Câmera "${id}" não encontrada.`);
+		throw new Error(t("Câmera \"{0}\" não encontrada.", id));
 	}
 	// XMEye/DVR-IP, Tapo and USB sources are re-derived from `xaddrs` alone on every resolve.
 	const generated = camera.sourceType !== "rtsp" && camera.sourceType !== "http";
@@ -252,19 +253,19 @@ export function getEditableFields(id: string): CameraEditableFields {
 /** Where to ask for the recordings of an XMEye camera. Never leaves the main process. */
 export function recordingSource(id: string) {
 	const camera = findCamera(id);
-	if (camera.sourceType !== "dvrip") throw new CameraError("Esta câmera não oferece gravações pelo app.");
+	if (camera.sourceType !== "dvrip") throw new CameraError(t("Esta câmera não oferece gravações pelo app."));
 	const { host, port, channel } = parseXmAddress(camera.xaddrs);
 	return { channel, target: { host, port, username: camera.username, password: camera.password } };
 }
 
 function checkEpoch(start: number) {
 	assertUnlocked();
-	if (start !== cameraGeneration()) throw new CameraError("Operação cancelada. Atualize a lista.");
+	if (start !== cameraGeneration()) throw new CameraError(t("Operação cancelada. Atualize a lista."));
 }
 
 function findCamera(id: string) {
 	const current = listCameras().find((camera) => camera.id === id);
-	if (!current) throw new CameraError("Câmera não encontrada. Atualize a lista.");
+	if (!current) throw new CameraError(t("Câmera não encontrada. Atualize a lista."));
 	return current;
 }
 
@@ -281,7 +282,7 @@ function snapshot(id?: string) {
 				revision !== applicationStore.getCameraRevision() &&
 				JSON.stringify(current) !== JSON.stringify(findCamera(current.id))
 			) {
-				throw new CameraError("Câmera alterada durante a operação. Atualize a lista.");
+				throw new CameraError(t("Câmera alterada durante a operação. Atualize a lista."));
 			}
 		},
 	};
@@ -401,7 +402,7 @@ export async function listDvrChannels({ xaddrs, username, password, count }: Dvr
 export async function updateCamera(id: string, input: CameraInput, reconnect = false): Promise<Camera> {
 	const operation = snapshot(id);
 	const current = operation.current;
-	if (!current) throw new CameraError("Câmera não encontrada.");
+	if (!current) throw new CameraError(t("Câmera não encontrada."));
 	const effective = editInput(input, current);
 	const fields = getEditableFields(id);
 	const unchanged =
@@ -484,7 +485,7 @@ export async function findAgain(id: string): Promise<CameraSearch> {
 export function confirmMove(id: string, to: string): number {
 	const agreed = suggestion;
 	if (!agreed || agreed.id !== id || agreed.to !== to || hostOf(findCamera(id)) !== agreed.from)
-		throw new CameraError("A busca não vale mais. Procure de novo.");
+		throw new CameraError(t("A busca não vale mais. Procure de novo."));
 	suggestion = null;
 	const moving = new Set(sameDevice(agreed.from).map((camera) => camera.id));
 	applicationStore.setCameras(listCameras().map((camera) => (moving.has(camera.id) ? moveCamera(camera, to) : camera)));
@@ -503,7 +504,7 @@ export function reorderCameras(ids: string[]): void {
 	const cameras = new Map(listCameras().map((camera) => [camera.id, camera]));
 	const ordered = [...new Set(ids)].flatMap((id) => cameras.get(id) ?? []);
 	if (ids.length !== cameras.size || ordered.length !== cameras.size)
-		throw new CameraError("A lista de câmeras mudou. Tente de novo.");
+		throw new CameraError(t("A lista de câmeras mudou. Tente de novo."));
 	applicationStore.setCameras(ordered);
 }
 
@@ -525,7 +526,7 @@ export function removeCamera(id: string) {
 }
 
 export function restoreCamera(id: string) {
-	if (!removals.restoreCamera(id)) throw new CameraError("Não dá mais para desfazer.");
+	if (!removals.restoreCamera(id)) throw new CameraError(t("Não dá mais para desfazer."));
 }
 
 export function reconnectCamera(id: string) {
@@ -554,10 +555,10 @@ export async function checkCamera(id: string): Promise<{ ok: boolean; message: s
 	const { lowQualitySource } = findCamera(id);
 	if (lowQualitySource && isUsbAddress(lowQualitySource)) {
 		const status = await go2rtcService.getUsbCaptureStatus();
-		if (status.mode === "missing") return { ok: false, message: FFMPEG_INSTALL_HINT };
+		if (status.mode === "missing") return { ok: false, message: t(FFMPEG_INSTALL_HINT) };
 	}
 	const assertBridge = () => {
-		if (go2rtcService.getStatus().state !== "ready") throw new Error("Serviço de vídeo indisponível.");
+		if (go2rtcService.getStatus().state !== "ready") throw new Error(t("Serviço de vídeo indisponível."));
 	};
 	assertBridge();
 	const result = lowQualitySource ? (await probe(lowQualitySource)).state : "unavailable";
@@ -577,7 +578,7 @@ export async function testCameraInput(input: CameraInput, id?: string, quick = f
 		if (isUsbAddress(resolved.lowSource)) {
 			const status = await go2rtcService.getUsbCaptureStatus();
 			if (status.mode === "missing") {
-				return { ok: false, status: "invalid-source", message: FFMPEG_INSTALL_HINT };
+				return { ok: false, status: "invalid-source", message: t(FFMPEG_INSTALL_HINT) };
 			}
 		}
 		const same = resolved.lowSource === resolved.highSource;
@@ -596,6 +597,6 @@ export async function testCameraInput(input: CameraInput, id?: string, quick = f
 		};
 	} catch (error) {
 		const message = cameraErrorMessage(error);
-		return { ok: false, status: message === AUTHENTICATION_REFUSED ? "authentication-error" : "invalid-source", message };
+		return { ok: false, status: message === t(AUTHENTICATION_REFUSED) ? "authentication-error" : "invalid-source", message };
 	}
 }

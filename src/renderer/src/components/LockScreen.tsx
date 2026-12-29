@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import logo from "../assets/logo.png";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
@@ -45,7 +46,7 @@ export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 				return;
 			}
 			// With a wait, the password may not even have been checked.
-			if (!waitMs) setError("Senha incorreta.");
+			if (!waitMs) setError(t("Senha incorreta."));
 			setWaitEnd(performance.now() + waitMs);
 			setLeft(waitMs);
 			setPassword("");
@@ -67,7 +68,7 @@ export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 				<div className="text-center">
 					<div className="eyebrow flex items-center justify-center gap-1.5">
 						<Lock className="h-3 w-3" />
-						Sessão bloqueada
+						{t("Sessão bloqueada")}
 					</div>
 					<h1 className="mt-1 text-xl font-semibold tracking-tight text-zinc-100">MyLocalCam</h1>
 				</div>
@@ -79,7 +80,7 @@ export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 						type="password"
 						value={password}
 						onChange={(event) => setPassword(event.target.value)}
-						placeholder="Senha"
+						placeholder={t("Senha")}
 						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-center text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 					/>
 					<button
@@ -87,7 +88,7 @@ export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 						disabled={checking || waiting || !password}
 						className="settings-primary w-full py-2.5"
 					>
-						{checking ? "Verificando…" : "Desbloquear"}
+						{checking ? t("Verificando…") : t("Desbloquear")}
 					</button>
 					{error && (
 						<p role="alert" className="text-center text-xs text-red-400">
@@ -96,7 +97,7 @@ export function LockScreen({ initialWaitMs, onUnlock }: LockScreenProps) {
 					)}
 					{waiting && (
 						<p className="text-center text-xs text-zinc-400">
-							Muitas senhas erradas. Tente de novo em {formatWait(left)}.
+							{t("Muitas senhas erradas. Tente de novo em")} {formatWait(left)}.
 						</p>
 					)}
 				</form>

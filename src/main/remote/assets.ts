@@ -6,6 +6,7 @@ import icon512 from "./page/icon-512.png?inline";
 import page from "./page/index.html?raw";
 import manifest from "./page/manifest.webmanifest?raw";
 import style from "./page/style.css?raw";
+import texts from "./page/text.js?raw";
 import viewer from "./page/view.js?raw";
 
 const text = (type: string, body: string) => ({ type: `${type}; charset=utf-8`, body });
@@ -18,6 +19,7 @@ const png = (dataUrl: string) => ({
 export const pageAssets: Record<string, { type: string; body: string | Buffer }> = {
 	"/": text("text/html", page),
 	"/app.js": text("text/javascript", app),
+	"/text.js": text("text/javascript", texts),
 	"/view.js": text("text/javascript", viewer),
 	"/video-rtc.js": text("text/javascript", videoClient),
 	"/style.css": text("text/css", style),

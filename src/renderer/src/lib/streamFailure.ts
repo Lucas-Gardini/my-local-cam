@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraQuality } from "@shared/settings.types";
 import { classifyFailure, type FailureReason } from "@shared/streamFailure";
 import type { PlayerState } from "./player";
@@ -58,32 +59,32 @@ export function describeFailure(
 	switch (reason) {
 		case "authentication":
 			return {
-				title: "Senha recusada",
-				hint: "Confira o usuário e a senha. O app só tenta de novo a cada 30 minutos, para a câmera não bloquear o acesso.",
+				title: t("Senha recusada"),
+				hint: t("Confira o usuário e a senha. O app só tenta de novo a cada 30 minutos, para a câmera não bloquear o acesso."),
 				action: "edit",
 			};
 		case "unsupported-codec":
 			return quality === "high"
 				? {
-						title: "Formato não aceito",
-						hint: "Este computador não abre o vídeo em HD desta câmera.",
+						title: t("Formato não aceito"),
+						hint: t("Este computador não abre o vídeo em HD desta câmera."),
 						action: "sd",
 					}
 				: {
-						title: "Formato não aceito",
-						hint: "Nas configurações de vídeo da câmera, troque H.265 por H.264.",
+						title: t("Formato não aceito"),
+						hint: t("Nas configurações de vídeo da câmera, troque H.265 por H.264."),
 						action: null,
 					};
 		case "timeout":
 		case "unavailable":
 			return {
-				title: "Câmera não responde",
-				hint: "Confira se ela está ligada e conectada à rede.",
+				title: t("Câmera não responde"),
+				hint: t("Confira se ela está ligada e conectada à rede."),
 				action: null,
 			};
 		default:
 			return {
-				title: status === "stalled" ? "Vídeo parado" : "Sinal interrompido",
+				title: status === "stalled" ? t("Vídeo parado") : t("Sinal interrompido"),
 				hint: null,
 				action: null,
 			};

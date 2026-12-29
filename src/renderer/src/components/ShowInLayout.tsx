@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 export function ShowInLayout({
 	checked,
 	layoutName,
@@ -16,7 +17,7 @@ export function ShowInLayout({
 				className="accent-white"
 			/>
 			<span>
-				Mostrar no layout atual <span className="text-zinc-400">({layoutName})</span>
+				{t("Mostrar no layout atual")} <span className="text-zinc-400">({layoutName})</span>
 			</span>
 		</label>
 	);

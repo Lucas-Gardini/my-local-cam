@@ -1,10 +1,11 @@
+import { t } from "@shared/i18n";
 import type { AppPreferences, HideFromCapture, UpdatePreferencesInput } from "@shared/settings.types";
 import { useState } from "react";
 import { Toggle } from "./Toggle";
 
 const windows: { key: keyof HideFromCapture; label: string; hint: string }[] = [
-	{ key: "main", label: "Ocultar a janela principal", hint: "Vale também para as janelas nos outros monitores." },
-	{ key: "floating", label: "Ocultar a câmera flutuante", hint: "Só você a vê por cima do jogo ou da chamada." },
+	{ key: "main", label: t("Ocultar a janela principal"), hint: t("Vale também para as janelas nos outros monitores.") },
+	{ key: "floating", label: t("Ocultar a câmera flutuante"), hint: t("Só você a vê por cima do jogo ou da chamada.") },
 ];
 
 export function CaptureSettings({
@@ -20,9 +21,9 @@ export function CaptureSettings({
 	return (
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
-				<h2 className="text-sm font-semibold text-zinc-100">Compartilhamento de tela</h2>
+				<h2 className="text-sm font-semibold text-zinc-100">{t("Compartilhamento de tela")}</h2>
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-					Deixa as câmeras fora de chamadas, transmissões e capturas de tela.
+					{t("Deixa as câmeras fora de chamadas, transmissões e capturas de tela.")}
 				</p>
 			</div>
 			<div className="flex flex-col gap-5">
@@ -43,12 +44,11 @@ export function CaptureSettings({
 					</div>
 				))}
 				<p className="text-xs leading-relaxed text-zinc-400">
-					O app pede isso ao sistema, mas não é uma garantia: algum programa pode ignorar, e uma foto do monitor
-					continua possível. Em programas de acesso remoto, o app também pode sumir da tela.
+					{t("O app pede isso ao sistema, mas não é uma garantia: algum programa pode ignorar, e uma foto do monitor continua possível. Em programas de acesso remoto, o app também pode sumir da tela.")}
 				</p>
 				{failed && (
 					<p role="alert" className="text-xs text-red-400">
-						Não foi possível salvar. Tente novamente.
+						{t("Não foi possível salvar. Tente novamente.")}
 					</p>
 				)}
 			</div>

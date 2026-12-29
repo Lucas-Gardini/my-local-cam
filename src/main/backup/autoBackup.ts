@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { AUTO_BACKUP_KEEP } from "@shared/autoBackup";
@@ -76,9 +77,9 @@ export function createAutoBackup(deps: Dependencies) {
 	async function copy(forced: boolean) {
 		const stored = read();
 		if (!stored || isLocked()) return;
-		if (!(await files.exists(stored.folder))) return setProblem(NO_FOLDER);
+		if (!(await files.exists(stored.folder))) return setProblem(t(NO_FOLDER));
 		const secret = secretOf(stored);
-		if (!secret) return setProblem(NO_PASSWORD);
+		if (!secret) return setProblem(t(NO_PASSWORD));
 		const date = now();
 		const text = contents();
 		const digest = digestOf(text);
@@ -86,13 +87,13 @@ export function createAutoBackup(deps: Dependencies) {
 		const elapsed = stored.lastAt === undefined ? DAY : Math.abs(date.getTime() - stored.lastAt);
 		const due = problem === NOT_WRITTEN || (digest !== secret.digest && elapsed >= DAY);
 		if (!forced && !due) {
-			if (problem === NO_FOLDER) setProblem(null);
+			if (problem === t(NO_FOLDER)) setProblem(null);
 			return;
 		}
 		try {
 			await files.write(path.join(stored.folder, fileName(stored.id, date)), await seal(text, secret.password));
 		} catch {
-			return setProblem(NOT_WRITTEN);
+			return setProblem(t(NOT_WRITTEN));
 		}
 		// It may have been turned off or changed in the meantime.
 		if (read()?.secret !== stored.secret || read()?.folder !== stored.folder) return;
@@ -122,7 +123,7 @@ export function createAutoBackup(deps: Dependencies) {
 		tick: () => run(false),
 		runNow: () => run(true),
 		async enable(folder: string, password: string) {
-			if (password.length < 10) throw new Error("Use pelo menos 10 caracteres.");
+			if (password.length < 10) throw new Error(t("Use pelo menos 10 caracteres."));
 			problem = null;
 			write({ folder, id: randomBytes(3).toString("hex"), secret: vault.encrypt(JSON.stringify({ password })) });
 			changed();
@@ -132,7 +133,7 @@ export function createAutoBackup(deps: Dependencies) {
 			const stored = read();
 			if (!stored) return;
 			const secret = secretOf(stored);
-			if (!secret) return setProblem(NO_PASSWORD);
+			if (!secret) return setProblem(t(NO_PASSWORD));
 			problem = null;
 			// The new folder still has no copy.
 			write({ folder, id: stored.id, secret: vault.encrypt(JSON.stringify({ password: secret.password })) });

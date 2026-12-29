@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { type FormEvent, useState } from "react";
 import type { PtzPositions as Positions } from "@shared/camera.types";
 
@@ -34,7 +35,7 @@ export function PtzPositions({
 	}
 	function goTo(token: string | null) {
 		beforeMove();
-		void run(() => window.myLocalCam.cameras.ptzGoTo(id, token), "A câmera não foi até a posição.");
+		void run(() => window.myLocalCam.cameras.ptzGoTo(id, token), t("A câmera não foi até a posição."));
 	}
 	function save(replace: boolean) {
 		void run(async () => {
@@ -42,7 +43,7 @@ export function PtzPositions({
 			onSaved(current);
 			setReplacing(state === "exists");
 			if (state === "saved") setName("");
-		}, "A câmera não salvou. Se estiver sem espaço, substitua uma posição.");
+		}, t("A câmera não salvou. Se estiver sem espaço, substitua uma posição."));
 	}
 
 	return (
@@ -50,7 +51,7 @@ export function PtzPositions({
 			<div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
 				{saved.home && (
 					<button type="button" disabled={busy} className={button} onClick={() => goTo(null)}>
-						Posição inicial
+						{t("Posição inicial")}
 					</button>
 				)}
 				{saved.positions.map((position) => (
@@ -65,16 +66,16 @@ export function PtzPositions({
 						{position.name}
 					</button>
 				))}
-				{!saved.positions.length && <span className="px-1 py-1 text-zinc-300">Nenhuma posição salva.</span>}
+				{!saved.positions.length && <span className="px-1 py-1 text-zinc-300">{t("Nenhuma posição salva.")}</span>}
 			</div>
 			{replacing ? (
 				<div role="alert" className="flex flex-wrap items-center gap-1">
-					<span className="min-w-0 break-words px-1">Já existe “{name.trim()}”. Trocar pela posição atual?</span>
+					<span className="min-w-0 break-words px-1">{t("Já existe “")}{name.trim()}{t("”. Trocar pela posição atual?")}</span>
 					<button type="button" disabled={busy} className={button} onClick={() => save(true)}>
-						Substituir
+						{t("Substituir")}
 					</button>
 					<button type="button" disabled={busy} className={button} onClick={() => setReplacing(false)}>
-						Cancelar
+						{t("Cancelar")}
 					</button>
 				</div>
 			) : (
@@ -86,15 +87,15 @@ export function PtzPositions({
 					}}
 				>
 					<input
-						aria-label="Nome da posição"
-						placeholder="Nome da posição atual"
+						aria-label={t("Nome da posição")}
+						placeholder={t("Nome da posição atual")}
 						maxLength={64}
 						value={name}
 						onChange={(event) => setName(event.target.value)}
 						className="min-w-0 flex-1 rounded border border-zinc-600 bg-black/60 px-2 py-1 text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-300 focus:outline-none"
 					/>
 					<button type="submit" disabled={busy || !name.trim()} className={button}>
-						Salvar
+						{t("Salvar")}
 					</button>
 				</form>
 			)}

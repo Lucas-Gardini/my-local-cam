@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import logo from "../assets/logo.png";
 import type { SignalCount } from "../lib/cameraSignal";
 import { Cctv, Eye, LayoutGrid, SlidersHorizontal } from "lucide-react";
@@ -46,25 +47,25 @@ export function Sidebar({
 			<button
 				type="button"
 				onClick={() => onNavigate("viewer")}
-				title="MyLocalCam — Ao vivo"
-				aria-label={viewerActive ? "MyLocalCam" : "Voltar para as câmeras"}
+				title={t("MyLocalCam — Ao vivo")}
+				aria-label={viewerActive ? "MyLocalCam" : t("Voltar para as câmeras")}
 				className="no-drag mb-5 h-12 w-12 rounded-xl transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 active:scale-[0.98]"
 			>
 				<img src={logo} alt="" draggable={false} className="h-full w-full" />
 			</button>
 
-			<nav aria-label="Navegação principal" className="flex w-full flex-col items-center gap-3 px-2">
+			<nav aria-label={t("Navegação principal")} className="flex w-full flex-col items-center gap-3 px-2">
 				<button
 					type="button"
 					onClick={() => onNavigate("viewer")}
-					title="Ao vivo"
+					title={t("Ao vivo")}
 					aria-current={viewerActive ? "page" : undefined}
 					className={itemClasses()}
 				>
 					<span className={iconBoxClasses(viewerActive)}>
 						<LayoutGrid className="h-[18px] w-[18px]" strokeWidth={viewerActive ? 2.2 : 1.7} />
 					</span>
-					<span className={labelClasses(viewerActive)}>Ao vivo</span>
+					<span className={labelClasses(viewerActive)}>{t("Ao vivo")}</span>
 				</button>
 
 				{!auxiliary && (
@@ -72,7 +73,7 @@ export function Sidebar({
 						<button
 							type="button"
 							onClick={() => onNavigate("cameras")}
-							title="Câmeras"
+							title={t("Câmeras")}
 							aria-current={activePage === "cameras" ? "page" : undefined}
 							className={itemClasses()}
 						>
@@ -82,13 +83,13 @@ export function Sidebar({
 									strokeWidth={activePage === "cameras" ? 2.2 : 1.7}
 								/>
 							</span>
-							<span className={labelClasses(activePage === "cameras")}>Câmeras</span>
+							<span className={labelClasses(activePage === "cameras")}>{t("Câmeras")}</span>
 						</button>
 
 						<button
 							type="button"
 							onClick={() => onNavigate("settings")}
-							title="Configurações"
+							title={t("Configurações")}
 							aria-current={activePage === "settings" ? "page" : undefined}
 							className={itemClasses()}
 						>
@@ -98,7 +99,7 @@ export function Sidebar({
 									strokeWidth={activePage === "settings" ? 2.2 : 1.7}
 								/>
 							</span>
-							<span className={labelClasses(activePage === "settings")}>Ajustes</span>
+							<span className={labelClasses(activePage === "settings")}>{t("Ajustes")}</span>
 						</button>
 					</>
 				)}
@@ -107,17 +108,17 @@ export function Sidebar({
 			{remoteWatchers > 0 && (
 				<div
 					role="status"
-					title="Outros aparelhos assistindo agora"
+					title={t("Outros aparelhos assistindo agora")}
 					className="mt-auto flex w-full flex-col items-center gap-1 px-1 text-center text-xs leading-tight text-zinc-100"
 				>
 					<Eye className="h-4 w-4" aria-hidden />
-					{remoteWatchers === 1 ? "1 aparelho assistindo" : `${remoteWatchers} aparelhos assistindo`}
+					{remoteWatchers === 1 ? t("1 aparelho assistindo") : t("{0} aparelhos assistindo", remoteWatchers)}
 				</div>
 			)}
 
 			<div
 				className={`${remoteWatchers > 0 ? "" : "mt-auto"} flex flex-col items-center gap-1.5 pt-4`}
-				title={`${onlineCount} de ${totalCount} câmera(s) ao vivo${unverified ? ` · ${unverified} não verificada(s)` : ""}`}
+				title={t("{0} de {1} câmera(s) ao vivo{2}", onlineCount, totalCount, unverified ? t(" · {0} não verificada(s)", unverified) : "")}
 			>
 				{barCount > 0 && (
 					<div className="flex items-end gap-[3px]">

@@ -1,3 +1,4 @@
+import type { Language } from "@shared/i18n";
 import { FLOATING_DEFAULTS, type StoredFloating } from "@shared/floating.types";
 import type { StoredAutoBackup } from "../backup/autoBackup";
 import type { FailedAttempts } from "../settings/unlockAttempts";
@@ -29,6 +30,8 @@ export interface WindowBounds {
 }
 
 export interface StoredSettings extends VisualPreferences {
+	/** Absent or null follows the system. */
+	language?: Language | null;
 	panel?: PanelPreferences;
 	reopenMonitors?: boolean;
 	monitors?: SavedMonitor[];

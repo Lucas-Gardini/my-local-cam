@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { RemoteState } from "@shared/remote.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { changeDeviceInputSchema, updateRemoteInputSchema } from "@shared/schemas";
@@ -153,7 +154,7 @@ export function registerRemoteAccess() {
 		return state();
 	});
 	guarded.handle(IPC_CHANNELS.remotePair, () => {
-		if (!server) throw new Error("Acesso desligado.");
+		if (!server) throw new Error(t("Acesso desligado."));
 		access.pair();
 		changed();
 	});
@@ -166,7 +167,7 @@ export function registerRemoteAccess() {
 		const id = z.string().max(64).parse(rawId);
 		const { name, cameraIds } = changeDeviceInputSchema.parse(raw);
 		const current = access.list().find((device) => device.id === id);
-		if (!current) throw new Error("Aparelho não encontrado.");
+		if (!current) throw new Error(t("Aparelho não encontrado."));
 		access.change(id, {
 			...(name !== undefined && { name }),
 			...(cameraIds !== undefined && {

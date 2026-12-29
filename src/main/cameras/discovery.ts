@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { randomUUID } from "node:crypto";
 import { createSocket, type Socket } from "node:dgram";
 import { networkInterfaces } from "node:os";
@@ -144,7 +145,7 @@ function askAll(questions: Question[], time: number) {
 		const checkFailure = () => {
 			if (starting || sockets.size) return;
 			close();
-			reject(new Error("Não foi possível iniciar a busca na rede."));
+			reject(new Error(t("Não foi possível iniciar a busca na rede.")));
 		};
 		for (const { bind, shared = false, ask, answer } of questions) {
 			const socket = createSocket({ type: "udp4", reuseAddr: shared });
@@ -185,7 +186,7 @@ export function cancelDiscovery() {
 export async function search(): Promise<Discovered[]> {
 	cancelDiscovery();
 	const local = networks();
-	if (!local.length) throw new Error("O computador não está em nenhuma rede local.");
+	if (!local.length) throw new Error(t("O computador não está em nenhuma rede local."));
 	const found = new Map<string, Discovered>();
 	const collect = (device: Discovered | null) => {
 		if (!device) return;

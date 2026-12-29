@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import {
 	FLOATING_MIN_SIZE,
@@ -144,7 +145,7 @@ export function createFloatingCamera(deps: Dependencies) {
 		update(input: Partial<FloatingPreferences>) {
 			const updated = { ...deps.read(), ...input };
 			if (updated.toggleShortcut === updated.nextShortcut)
-				throw new Error("Os dois atalhos precisam ser diferentes.");
+				throw new Error(t("Os dois atalhos precisam ser diferentes."));
 			deps.write(updated);
 			if (!updated.enabled) hide();
 			register();

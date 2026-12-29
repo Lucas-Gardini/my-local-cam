@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 /** What a shortcut or another program asked to see. It only opens screens. */
 export interface Target {
 	/** Name or id. */
@@ -42,10 +43,10 @@ export function resolveTarget(
 ): { layoutId?: string; cameraId?: string; problems: string[] } {
 	const problems: string[] = [];
 	const foundLayout = layout && find(layouts, layout);
-	if (layout && !foundLayout) problems.push(`Não há um layout chamado “${layout}”.`);
+	if (layout && !foundLayout) problems.push(t("Não há um layout chamado “{0}”.", layout));
 	const foundCamera = camera && find(cameras, camera);
-	if (camera && !foundCamera) problems.push(`Não há uma câmera chamada “${camera}”.`);
-	else if (foundCamera && !foundCamera.enabled) problems.push(`A câmera “${foundCamera.name}” está pausada.`);
+	if (camera && !foundCamera) problems.push(t("Não há uma câmera chamada “{0}”.", camera));
+	else if (foundCamera && !foundCamera.enabled) problems.push(t("A câmera “{0}” está pausada.", foundCamera.name));
 	return {
 		...(foundLayout && { layoutId: foundLayout.id }),
 		...(foundCamera && foundCamera.enabled && { cameraId: foundCamera.id }),
@@ -59,7 +60,7 @@ export function layoutTasks(layouts: Named[], program: string, before: string[])
 	return layouts.filter(({ id }) => /^[\w-]+$/.test(id)).map(({ id, name }) => ({
 		type: "task" as const,
 		title: name,
-		description: `Abrir o layout ${name}`.slice(0, 255),
+		description: t("Abrir o layout {0}", name).slice(0, 255),
 		program,
 		args: [...before.map((part) => `"${part}"`), `--layout=${id}`].join(" "),
 		iconPath: program,

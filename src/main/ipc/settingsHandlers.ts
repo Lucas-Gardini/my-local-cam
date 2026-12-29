@@ -1,5 +1,6 @@
+import { getLanguage, t } from "@shared/i18n";
 import { readFile, writeFile, stat } from "node:fs/promises";
-import { dialog } from "electron";
+import { BrowserWindow, dialog, ipcMain as open } from "electron";
 import { z } from "zod";
 import { guarded as ipcMain, assertUnlocked, isLocked, unlock } from "./guard";
 import { invalidateCameraSources } from "../cameras/cameraRepository";
@@ -30,7 +31,7 @@ import { syncBridge } from "./bridgeHandlers";
 
 const backupFiles: BackupFiles = {
 	read: async (path) => {
-		if ((await stat(path)).size > 32 * 1024 * 1024) throw new Error("O arquivo de backup excede 32 MB.");
+		if ((await stat(path)).size > 32 * 1024 * 1024) throw new Error(t("O arquivo de backup excede 32 MB."));
 		return readFile(path, "utf-8");
 	},
 	write: (path, contents) => {
@@ -44,8 +45,8 @@ const backupDialogs: BackupDialogs = {
 		assertUnlocked();
 		const { response } = await dialog.showMessageBox({
 			type: "warning",
-			message: `Substituir os dados atuais por ${cameras} câmeras e ${layouts} layouts?`,
-			buttons: ["Restaurar", "Cancelar"],
+			message: t("Substituir os dados atuais por {0} câmeras e {1} layouts?", cameras, layouts),
+			buttons: [t("Restaurar"), t("Cancelar")],
 			defaultId: 1,
 			cancelId: 1,
 		});
@@ -55,11 +56,11 @@ const backupDialogs: BackupDialogs = {
 	async confirmPlaintextExport(): Promise<boolean> {
 		const { response } = await dialog.showMessageBox({
 			type: "warning",
-			title: "Backup contém credenciais legíveis",
-			message: "O arquivo exportado conterá usuários, senhas e endereços das câmeras em texto legível.",
+			title: t("Backup contém credenciais legíveis"),
+			message: t("O arquivo exportado conterá usuários, senhas e endereços das câmeras em texto legível."),
 			detail:
-				"Guarde-o em um local seguro. Qualquer pessoa com acesso ao arquivo poderá ler e usar essas credenciais.",
-			buttons: ["Continuar e exportar", "Cancelar"],
+				t("Guarde-o em um local seguro. Qualquer pessoa com acesso ao arquivo poderá ler e usar essas credenciais."),
+			buttons: [t("Continuar e exportar"), t("Cancelar")],
 			defaultId: 1,
 			cancelId: 1,
 			noLink: true,
@@ -68,7 +69,7 @@ const backupDialogs: BackupDialogs = {
 	},
 	async chooseExportPath(defaultFilename: string): Promise<string | null> {
 		const { canceled, filePath } = await dialog.showSaveDialog({
-			title: "Exportar configurações do MyLocalCam",
+			title: t("Exportar configurações do MyLocalCam"),
 			defaultPath: defaultFilename,
 			filters: [{ name: "JSON", extensions: ["json"] }],
 		});
@@ -76,7 +77,7 @@ const backupDialogs: BackupDialogs = {
 	},
 	async chooseImportPath(): Promise<string | null> {
 		const { canceled, filePaths } = await dialog.showOpenDialog({
-			title: "Importar configurações do MyLocalCam",
+			title: t("Importar configurações do MyLocalCam"),
 			properties: ["openFile"],
 			filters: [{ name: "JSON", extensions: ["json"] }],
 		});
@@ -85,6 +86,11 @@ const backupDialogs: BackupDialogs = {
 };
 
 export function registerSettingsHandlers(): void {
+	// Also while locked: the lock screen needs it.
+	open.on(IPC_CHANNELS.language, (event) => {
+		event.returnValue = getLanguage();
+	});
+
 	ipcMain.handle(
 		IPC_CHANNELS.settingsExport,
 		(_event, password): Promise<SettingsExportResult> =>
@@ -111,7 +117,7 @@ export function registerSettingsHandlers(): void {
 				notify("restore");
 				await syncBridge();
 			} catch {
-				result.message = "Dados restaurados. Sincronização de vídeo pendente.";
+				result.message = t("Dados restaurados. Sincronização de vídeo pendente.");
 			}
 		}
 		return result;
@@ -121,8 +127,11 @@ export function registerSettingsHandlers(): void {
 
 	ipcMain.handle(IPC_CHANNELS.settingsUpdatePreferences, (_event, rawInput: unknown) => {
 		const input = updatePreferencesInputSchema.parse(rawInput);
+		const before = getLanguage();
 		const updated = updatePreferences(input);
 		notify("preferences");
+		// The pages read the language only once, as they load.
+		if (getLanguage() !== before) for (const window of BrowserWindow.getAllWindows()) window.webContents.reload();
 		if (input.updateCheck) checkForUpdates();
 		return updated;
 	});
@@ -136,8 +145,8 @@ export function registerSettingsHandlers(): void {
 				if (!ok)
 					throw new Error(
 						waitMs
-							? `Muitas senhas erradas. Tente de novo em ${formatWait(waitMs)}.`
-							: "Senha atual incorreta.",
+							? t("Muitas senhas erradas. Tente de novo em {0}.", formatWait(waitMs))
+							: t("Senha atual incorreta."),
 					);
 			}
 			await setUnlockPassword(password);

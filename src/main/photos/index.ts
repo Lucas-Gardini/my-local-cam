@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { BrowserWindow, dialog, shell } from "electron";
 import { z } from "zod";
@@ -26,14 +27,14 @@ export function registerPhotos(): void {
 			await savePhoto(photoFolder, camera?.name ?? "", pictureSchema.parse(png));
 			return { state: "saved" };
 		} catch (error) {
-			return { state: "failed", message: error instanceof z.ZodError ? "Imagem inválida." : (error as Error).message };
+			return { state: "failed", message: error instanceof z.ZodError ? t("Imagem inválida.") : (error as Error).message };
 		}
 	});
 	guarded.handle(IPC_CHANNELS.photosChooseFolder, async (event) => {
 		const window = BrowserWindow.fromWebContents(event.sender);
 		if (!window) return false;
 		const { filePaths } = await dialog.showOpenDialog(window, {
-			title: "Pasta das fotos e dos trechos",
+			title: t("Pasta das fotos e dos trechos"),
 			defaultPath: applicationStore.getSettings().photoFolder,
 			properties: ["openDirectory", "createDirectory"],
 		});
@@ -45,6 +46,6 @@ export function registerPhotos(): void {
 	guarded.handle(IPC_CHANNELS.photosForgetFolder, () => setFolder(undefined));
 	guarded.handle(IPC_CHANNELS.photosOpenFolder, async () => {
 		const { photoFolder } = applicationStore.getSettings();
-		if (photoFolder && (await shell.openPath(photoFolder))) throw new Error("Pasta indisponível.");
+		if (photoFolder && (await shell.openPath(photoFolder))) throw new Error(t("Pasta indisponível."));
 	});
 }

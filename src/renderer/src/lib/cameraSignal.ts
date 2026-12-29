@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { PlayerState } from "./player";
 
 /** What the camera list, the sidebar and the editor show. */
@@ -8,11 +9,11 @@ export interface CheckResult {
 }
 
 export const signalLabels: Record<CameraSignal, string> = {
-	online: "Ao vivo",
-	offline: "Sem sinal",
-	connecting: "Conectando",
-	unverified: "Não verificada",
-	paused: "Pausada",
+	online: t("Ao vivo"),
+	offline: t("Sem sinal"),
+	connecting: t("Conectando"),
+	unverified: t("Não verificada"),
+	paused: t("Pausada"),
 };
 
 /** An open video knows better than a check. Without either, nothing can be said about the camera. */

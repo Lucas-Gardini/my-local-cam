@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { CameraQuality } from "@shared/settings.types";
 import { VideoOff } from "lucide-react";
@@ -159,14 +160,14 @@ export default function FloatingCamera() {
 				</div>
 			) : (
 				<p className="flex h-full items-center justify-center p-4 text-center text-sm text-zinc-300">
-					Nenhuma câmera para mostrar
+					{t("Nenhuma câmera para mostrar")}
 				</p>
 			)}
 
 			{adjusting && (
 				<div className="drag-region absolute inset-0 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-white/70 bg-black/60 p-3 text-center">
 					<p className="text-xs leading-snug">
-						Arraste para mover e puxe as bordas, ou use as setas e Shift + setas.
+						{t("Arraste para mover e puxe as bordas, ou use as setas e Shift + setas.")}
 					</p>
 					<button
 						type="button"
@@ -174,7 +175,7 @@ export default function FloatingCamera() {
 						onClick={finish}
 						className="no-drag rounded-full bg-white px-4 py-1.5 text-xs font-medium text-zinc-950 hover:bg-zinc-200"
 					>
-						Concluir
+						{t("Concluir")}
 					</button>
 				</div>
 			)}

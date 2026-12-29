@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { trust } from "./ipc/guard";
 import { logError } from "./log";
 import { dirname, join } from "node:path";
@@ -24,9 +25,9 @@ function askToReload(retry: () => void, window: BrowserWindow) {
 		.showMessageBox({
 			type: "error",
 			title: "MyLocalCam",
-			message: "A janela parou de funcionar várias vezes seguidas.",
-			detail: "Suas câmeras e layouts continuam salvos.",
-			buttons: ["Tentar de novo", "Fechar"],
+			message: t("A janela parou de funcionar várias vezes seguidas."),
+			detail: t("Suas câmeras e layouts continuam salvos."),
+			buttons: [t("Tentar de novo"), t("Fechar")],
 			defaultId: 0,
 			cancelId: 1,
 			noLink: true,

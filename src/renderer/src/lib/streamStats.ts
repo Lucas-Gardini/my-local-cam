@@ -1,3 +1,4 @@
+import { locale, t } from "@shared/i18n";
 import type { StreamStats } from "@shared/streamStats";
 import type { CleanVideoStream } from "./cleanVideoStream";
 
@@ -40,14 +41,14 @@ export function compare(before: Sample | undefined, now: Sample): StreamStats {
 }
 
 export function describeStats({ mode, codec, fps, mbps, dropped, hardware }: StreamStats): string {
-	const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+	const number = (value: number) => value.toLocaleString(locale(), { maximumFractionDigits: 2 });
 	return [
 		fps !== null && `${number(Math.round(fps))} fps`,
 		mbps !== null && `${number(mbps)} Mbps`,
 		codec,
 		mode,
-		dropped !== null && `${number(dropped)} ${dropped === 1 ? "quadro perdido" : "quadros perdidos"}`,
-		hardware !== null && (hardware ? "placa de vídeo" : "processador"),
+		dropped !== null && `${number(dropped)} ${dropped === 1 ? t("quadro perdido") : t("quadros perdidos")}`,
+		hardware !== null && (hardware ? t("placa de vídeo") : t("processador")),
 	]
 		.filter(Boolean)
 		.join(" · ");

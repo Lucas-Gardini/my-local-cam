@@ -1,3 +1,4 @@
+import { t, type Text } from "@shared/i18n";
 import { createHash } from "node:crypto";
 import net from "node:net";
 import type { RecordingEvent } from "@shared/recordings";
@@ -39,7 +40,7 @@ const NO_PERMISSION = 107;
 const PAGE = 64;
 const MAX_PAGES = 60;
 
-const messages: Partial<Record<FailureReason, string>> = {
+const messages: Partial<Record<FailureReason, Text>> = {
 	authentication: "O DVR recusou o usuário ou a senha.",
 	timeout: "O DVR demorou demais para responder.",
 	unavailable: "O DVR não respondeu.",
@@ -47,7 +48,7 @@ const messages: Partial<Record<FailureReason, string>> = {
 export class DvrError extends Error {
 	constructor(
 		readonly reason: FailureReason,
-		message = messages[reason] ?? "O DVR enviou uma resposta que o app não entende.",
+		message = t(messages[reason] ?? "O DVR enviou uma resposta que o app não entende."),
 	) {
 		super(message);
 	}
@@ -59,8 +60,8 @@ function refusal(reply: Reply): DvrError {
 	return new DvrError(
 		"unknown",
 		reply.Ret === NO_PERMISSION
-			? "Este usuário não tem permissão para isso no DVR."
-			: `O DVR não aceitou o pedido (código ${Number(reply.Ret)}).`,
+			? t("Este usuário não tem permissão para isso no DVR.")
+			: t("O DVR não aceitou o pedido (código {0}).", Number(reply.Ret)),
 	);
 }
 

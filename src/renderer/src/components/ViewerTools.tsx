@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
 import type { CameraViewModel } from "@shared/camera.types";
@@ -8,17 +9,17 @@ import { createStatsReader, describeStats } from "../lib/streamStats";
 import { getPlayerDiagnostics, type PlayerState, retryOffline } from "../lib/player";
 
 const labels: Record<PlayerState["status"], string> = {
-	online: "Ao vivo",
-	offline: "Sem sinal",
-	connecting: "Conectando",
-	reconnecting: "Reconectando",
-	stalled: "Vídeo parado",
-	idle: "Suspenso",
+	online: t("Ao vivo"),
+	offline: t("Sem sinal"),
+	connecting: t("Conectando"),
+	reconnecting: t("Reconectando"),
+	stalled: t("Vídeo parado"),
+	idle: t("Suspenso"),
 };
 
 function usage(cpu: number | null, bytes: number | null) {
 	return cpu === null || bytes === null
-		? "Indisponível"
+		? t("Indisponível")
 		: `${cpu.toFixed(1)}% CPU · ${megabytes(bytes)}`;
 }
 
@@ -89,7 +90,7 @@ export function ViewerTools({
 					setDetail(status.message ?? "");
 				}
 			} catch {
-				if (active) setMessage("Métricas indisponíveis.");
+				if (active) setMessage(t("Métricas indisponíveis."));
 			}
 		}
 		void refresh();
@@ -104,7 +105,7 @@ export function ViewerTools({
 		try {
 			setMessage(String((await fn()) ?? ""));
 		} catch {
-			setMessage("Operação indisponível.");
+			setMessage(t("Operação indisponível."));
 		}
 	}
 
@@ -117,7 +118,7 @@ export function ViewerTools({
 			<button
 				type="button"
 				className="flex items-center gap-1 rounded-lg p-1.5 font-mono text-xs text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
-				title="Diagnóstico e rotação"
+				title={t("Diagnóstico e rotação")}
 				onClick={() => {
 					dialog.current?.showModal();
 					show(true);
@@ -134,15 +135,15 @@ export function ViewerTools({
 			>
 				<div className="flex items-start justify-between">
 					<div>
-						<div className="eyebrow">Sistema</div>
+						<div className="eyebrow">{t("Sistema")}</div>
 						<h2 className="mt-0.5 text-lg font-semibold tracking-tight text-zinc-100">
-							Diagnóstico local
+							{t("Diagnóstico local")}
 						</h2>
 					</div>
 					<button
 						type="button"
 						onClick={() => dialog.current?.close()}
-						title="Fechar"
+						title={t("Fechar")}
 						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 					>
 						<X className="h-4 w-4" />
@@ -151,7 +152,7 @@ export function ViewerTools({
 
 				<div className="my-5 grid gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4 font-mono text-xs">
 					<div className="flex justify-between gap-2 text-zinc-300">
-						<span className="text-zinc-400">Aplicativo</span>
+						<span className="text-zinc-400">{t("Aplicativo")}</span>
 						<span>
 							{metrics ? usage(metrics.appCpu, metrics.appMemory.total) : "…"} ·{" "}
 							{metrics ? Math.floor(metrics.uptime / 60) : 0} min
@@ -161,10 +162,10 @@ export function ViewerTools({
 						<div className="grid grid-cols-4 gap-2 pb-1 text-zinc-400">
 							{(
 								[
-									["Vídeo/GPU", metrics.appMemory.video],
-									["Interface", metrics.appMemory.interface],
-									["Principal", metrics.appMemory.main],
-									["Outros", metrics.appMemory.other],
+									[t("Vídeo/GPU"), metrics.appMemory.video],
+									[t("Interface"), metrics.appMemory.interface],
+									[t("Principal"), metrics.appMemory.main],
+									[t("Outros"), metrics.appMemory.other],
 								] as const
 							).map(([label, bytes]) => (
 								<span key={label}>
@@ -210,12 +211,12 @@ export function ViewerTools({
 								))}
 							</div>
 						) : players.length === 0 ? (
-							<div className="text-zinc-400">Abra o visualizador para acompanhar os vídeos.</div>
+							<div className="text-zinc-400">{t("Abra o visualizador para acompanhar os vídeos.")}</div>
 						) : (
 							players.map((p, i) => (
 								<div key={i} className="text-zinc-300">
-									Vídeo {i + 1} · {labels[p.status]} · {p.resolution ?? "—"}
-									{p.lastFailure && ` · Última falha — ${p.lastFailure}`}
+									{t("Vídeo")} {i + 1} · {labels[p.status]} · {p.resolution ?? "—"}
+									{p.lastFailure && t(" · Última falha — {0}", p.lastFailure)}
 								</div>
 							))
 						)}
@@ -226,9 +227,9 @@ export function ViewerTools({
 					<button
 						type="button"
 						className="settings-secondary"
-						onClick={() => setMessage(`Tentativas iniciadas — ${retryOffline()}`)}
+						onClick={() => setMessage(t("Tentativas iniciadas — {0}", retryOffline()))}
 					>
-						Reconectar offline
+						{t("Reconectar offline")}
 					</button>
 					<button
 						type="button"
@@ -242,7 +243,7 @@ export function ViewerTools({
 							)
 						}
 					>
-						Salvar relatório
+						{t("Salvar relatório")}
 					</button>
 					{bridge === "error" && (
 						<button
@@ -250,7 +251,7 @@ export function ViewerTools({
 							className="settings-primary"
 							onClick={() => void run(() => window.myLocalCam.bridge.restart())}
 						>
-							Reiniciar go2rtc
+							{t("Reiniciar go2rtc")}
 						</button>
 					)}
 					{!auxiliary && (
@@ -260,18 +261,18 @@ export function ViewerTools({
 							onClick={() =>
 								void run(
 									async () =>
-										`Janelas adicionais — ${await window.myLocalCam.session.monitors()}`,
+										t("Janelas adicionais — {0}", await window.myLocalCam.session.monitors()),
 								)
 							}
 						>
-							Abrir nos outros monitores
+							{t("Abrir nos outros monitores")}
 						</button>
 					)}
 				</div>
 
 				<label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
 					<input type="checkbox" checked={withLog} onChange={(event) => setWithLog(event.target.checked)} />
-					Incluir o registro de erros no relatório
+					{t("Incluir o registro de erros no relatório")}
 				</label>
 
 				{message && (
@@ -282,7 +283,7 @@ export function ViewerTools({
 
 				<div className="mt-5 border-t border-zinc-800 pt-4">
 					<label className="flex items-center justify-between text-sm text-zinc-200">
-						Rotação nesta janela
+						{t("Rotação nesta janela")}
 						<select
 							value={seconds}
 							className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
@@ -290,7 +291,7 @@ export function ViewerTools({
 						>
 							{INTERVALS.map((n) => (
 								<option key={n} value={n}>
-									{n ? `${n} s` : "Desligada"}
+									{n ? `${n} s` : t("Desligada")}
 								</option>
 							))}
 						</select>
@@ -312,8 +313,7 @@ export function ViewerTools({
 						))}
 					</div>
 					<p className="mt-3 text-xs text-zinc-400">
-						Selecione pelo menos dois layouts. A rotação pausa ao ampliar, editar ou abrir este
-						painel.
+						{t("Selecione pelo menos dois layouts. A rotação pausa ao ampliar, editar ou abrir este painel.")}
 					</p>
 				</div>
 			</dialog>

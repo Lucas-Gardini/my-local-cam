@@ -1,7 +1,11 @@
+import { t } from "@shared/i18n";
 import { type FileHandle, open, unlink } from "node:fs/promises";
 import path from "node:path";
 import { photoName } from "@shared/photoName";
 import { Mp4Index } from "./mp4";
+
+/** The disk failed, not the camera. */
+class WriteError extends Error {}
 
 export type ClipEnd = "stopped" | "limit" | "lost";
 export interface ClipOptions {
@@ -34,11 +38,11 @@ async function createFile(folder: string, camera: string, date: Date): Promise<[
 			const { code } = error as NodeJS.ErrnoException;
 			if (code === "EEXIST") continue;
 			if (code === "ENOENT" || code === "ENOTDIR")
-				throw new Error("A pasta de fotos e vídeos não existe mais. Escolha outra em Ajustes.");
-			throw new Error("Não foi possível gravar na pasta de fotos e vídeos.");
+				throw new Error(t("A pasta de fotos e vídeos não existe mais. Escolha outra em Ajustes."));
+			throw new Error(t("Não foi possível gravar na pasta de fotos e vídeos."));
 		}
 	}
-	throw new Error("Há vídeos demais com o mesmo nome.");
+	throw new Error(t("Há vídeos demais com o mesmo nome."));
 }
 
 /** Copies the video of go2rtc to a file, as the camera sent it. */
@@ -67,14 +71,14 @@ export function recordClip({ url, folder, camera, date = new Date(), limit, sile
 		try {
 			try {
 				const response = await fetch(url, { signal: connection.signal, redirect: "error" });
-				if (!response.ok || !response.body) throw new Error("A câmera não enviou vídeo.");
+				if (!response.ok || !response.body) throw new Error(t("A câmera não enviou vídeo."));
 				for await (const part of response.body) {
 					const chunk = Buffer.from(part);
 					index.feed(chunk);
 					try {
 						await file.write(chunk, 0, chunk.length, length);
 					} catch {
-						throw new Error("Não foi possível gravar: confira o espaço em disco.");
+						throw new WriteError(t("Não foi possível gravar: confira o espaço em disco."));
 					}
 					length += chunk.length;
 					clearTimeout(quiet);
@@ -87,8 +91,8 @@ export function recordClip({ url, folder, camera, date = new Date(), limit, sile
 				}
 			} catch (error) {
 				// A camera that fell still leaves what it had sent.
-				if (!index.samples) throw connection.signal.aborted ? new Error("A câmera não enviou vídeo.") : error;
-				if (error instanceof Error && error.message.startsWith("Não foi possível gravar")) throw error;
+				if (!index.samples) throw connection.signal.aborted ? new Error(t("A câmera não enviou vídeo.")) : error;
+				if (error instanceof WriteError) throw error;
 			}
 			const { length: complete, index: moov, hide, seconds } = index.finish();
 			await file.truncate(complete);

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { Camera, CameraFitMode, CameraSourceType } from "@shared/camera.types";
 import type { Orientation } from "@shared/orientation";
 
@@ -61,7 +62,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function requireString(record: Record<string, unknown>, key: string): string {
 	const value = record[key];
 	if (typeof value !== "string") {
-		throw new Error(`Campo protegido inválido: ${key}.`);
+		throw new Error(t("Campo protegido inválido: {0}.", key));
 	}
 	return value;
 }
@@ -69,7 +70,7 @@ function requireString(record: Record<string, unknown>, key: string): string {
 function requireNullableString(record: Record<string, unknown>, key: string): string | null {
 	const value = record[key];
 	if (typeof value !== "string" && value !== null) {
-		throw new Error(`Campo protegido inválido: ${key}.`);
+		throw new Error(t("Campo protegido inválido: {0}.", key));
 	}
 	return value;
 }
@@ -77,7 +78,7 @@ function requireNullableString(record: Record<string, unknown>, key: string): st
 function parseJsonRecord(json: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(json);
 	if (!isRecord(parsed)) {
-		throw new Error("Conteúdo protegido inválido.");
+		throw new Error(t("Conteúdo protegido inválido."));
 	}
 	return parsed;
 }

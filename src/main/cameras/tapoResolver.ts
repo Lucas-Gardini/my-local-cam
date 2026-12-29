@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { ImportedCamera } from "@shared/camera.types";
 import { buildTapoUrl, parseTapoAddress } from "@shared/tapo";
 import { CameraError } from "./destinations";
@@ -7,7 +8,7 @@ import type { ResolvedPair } from "./xmResolver";
 export function resolveTapoCamera(camera: ImportedCamera): ResolvedPair {
 	const address = parseTapoAddress(camera.xaddrs);
 	if (!camera.password) {
-		throw new CameraError("Informe a senha da conta Tapo.");
+		throw new CameraError(t("Informe a senha da conta Tapo."));
 	}
 	return {
 		lowSource: buildTapoUrl({

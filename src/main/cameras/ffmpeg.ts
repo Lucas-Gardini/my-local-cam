@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { execFile } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -106,7 +107,7 @@ export async function getUsbCaptureStatus(options: {
 
 	return found
 		? { available: true, mode: "ffmpeg" }
-		: { available: false, mode: "missing", message: FFMPEG_MISSING_MESSAGE };
+		: { available: false, mode: "missing", message: t(FFMPEG_MISSING_MESSAGE) };
 }
 
 /** Translates a validated `usb://<index>` source into a go2rtc runtime source in memory. */

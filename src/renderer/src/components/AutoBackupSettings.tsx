@@ -1,3 +1,4 @@
+import { locale, t } from "@shared/i18n";
 import { AUTO_BACKUP_KEEP, type AutoBackupState } from "@shared/autoBackup";
 import { type FormEvent, useState } from "react";
 import { useUnsaved } from "../lib/unsaved";
@@ -23,7 +24,7 @@ export function AutoBackupSettings() {
 			setMessage(next.problem ? "" : done(next));
 			return next;
 		} catch {
-			setMessage("Não foi possível concluir a operação.");
+			setMessage(t("Não foi possível concluir a operação."));
 			return null;
 		} finally {
 			setBusy(false);
@@ -33,7 +34,7 @@ export function AutoBackupSettings() {
 		event.preventDefault();
 		const next = await run(
 			() => autoBackup.enable(password),
-			({ on }) => (on ? "Backup automático ativado." : "Nenhuma pasta escolhida."),
+			({ on }) => (on ? t("Backup automático ativado.") : t("Nenhuma pasta escolhida.")),
 		);
 		if (!next?.on) return;
 		setPassword("");
@@ -43,22 +44,22 @@ export function AutoBackupSettings() {
 	return (
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
-				<h2 className="text-sm font-semibold text-zinc-100">Backup automático</h2>
+				<h2 className="text-sm font-semibold text-zinc-100">{t("Backup automático")}</h2>
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-					Uma cópia protegida por senha, no máximo uma vez por dia e só quando algo mudou. Ficam as{" "}
-					{AUTO_BACKUP_KEEP} mais novas.
+					{t("Uma cópia protegida por senha, no máximo uma vez por dia e só quando algo mudou. Ficam as")}{" "}
+					{AUTO_BACKUP_KEEP} {t("mais novas.")}
 				</p>
 			</div>
 			{state?.on ? (
 				<div className="flex flex-col gap-3">
 					<div className="flex items-center justify-between gap-4">
 						<div className="min-w-0">
-							<div className="text-sm font-medium text-zinc-100">Pasta das cópias</div>
+							<div className="text-sm font-medium text-zinc-100">{t("Pasta das cópias")}</div>
 							<p className="mt-0.5 break-all text-xs text-zinc-400">{state.folder}</p>
 							<p className="mt-0.5 text-xs text-zinc-400">
 								{state.lastAt
-									? `Última cópia: ${new Date(state.lastAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
-									: "Nenhuma cópia nesta pasta ainda."}
+									? t("Última cópia: {0}", new Date(state.lastAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }))
+									: t("Nenhuma cópia nesta pasta ainda.")}
 							</p>
 						</div>
 						<button
@@ -67,7 +68,7 @@ export function AutoBackupSettings() {
 							disabled={busy}
 							onClick={() => void run(autoBackup.chooseFolder, () => "")}
 						>
-							Trocar pasta
+							{t("Trocar pasta")}
 						</button>
 					</div>
 					{state.problem && (
@@ -80,22 +81,21 @@ export function AutoBackupSettings() {
 							type="button"
 							className="settings-primary"
 							disabled={busy}
-							onClick={() => void run(autoBackup.run, () => "Cópia salva.")}
+							onClick={() => void run(autoBackup.run, () => t("Cópia salva."))}
 						>
-							Fazer cópia agora
+							{t("Fazer cópia agora")}
 						</button>
 						<button
 							type="button"
 							className="settings-secondary"
 							disabled={busy}
-							onClick={() => void run(autoBackup.disable, () => "Desligado. As cópias já feitas continuam na pasta.")}
+							onClick={() => void run(autoBackup.disable, () => t("Desligado. As cópias já feitas continuam na pasta."))}
 						>
-							Desligar
+							{t("Desligar")}
 						</button>
 					</div>
 					<p className="text-xs text-zinc-400">
-						Para restaurar, use <strong className="font-medium text-zinc-300">Restaurar arquivo</strong> acima com a
-						senha das cópias. Para trocar a senha, desligue e ative de novo.
+						{t("Para restaurar, use")} <strong className="font-medium text-zinc-300">{t("Restaurar arquivo")}</strong> {t("acima com a senha das cópias. Para trocar a senha, desligue e ative de novo.")}
 					</p>
 				</div>
 			) : (
@@ -103,8 +103,8 @@ export function AutoBackupSettings() {
 					<input
 						type="password"
 						autoComplete="off"
-						aria-label="Senha das cópias"
-						placeholder="Senha das cópias (mínimo de 10 caracteres)"
+						aria-label={t("Senha das cópias")}
+						placeholder={t("Senha das cópias (mínimo de 10 caracteres)")}
 						value={password}
 						onChange={(event) => setPassword(event.target.value)}
 						className={field}
@@ -112,15 +112,15 @@ export function AutoBackupSettings() {
 					<input
 						type="password"
 						autoComplete="off"
-						aria-label="Confirmar senha das cópias"
-						placeholder="Confirmar senha das cópias"
+						aria-label={t("Confirmar senha das cópias")}
+						placeholder={t("Confirmar senha das cópias")}
 						value={again}
 						onChange={(event) => setAgain(event.target.value)}
 						className={field}
 					/>
-					{again && password !== again && <p className="text-xs text-red-400">As senhas não coincidem.</p>}
+					{again && password !== again && <p className="text-xs text-red-400">{t("As senhas não coincidem.")}</p>}
 					<p className="text-xs text-zinc-400">
-						Guarde esta senha fora do computador. Sem ela, não há como abrir as cópias.
+						{t("Guarde esta senha fora do computador. Sem ela, não há como abrir as cópias.")}
 					</p>
 					<div>
 						<button
@@ -128,7 +128,7 @@ export function AutoBackupSettings() {
 							className="settings-primary"
 							disabled={busy || password.length < 10 || password !== again}
 						>
-							Escolher pasta e ativar
+							{t("Escolher pasta e ativar")}
 						</button>
 					</div>
 				</form>

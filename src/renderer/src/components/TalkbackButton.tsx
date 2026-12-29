@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { Mic } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CameraQuality } from "@shared/settings.types";
@@ -65,7 +66,7 @@ export function TalkbackButton({ id, baseUrl, quality, video, className, onError
 		onError("");
 		try {
 			const sender = await openTalkback(baseUrl, id, quality, signal, () => {
-				onError("A conexão de áudio com a câmera foi interrompida.");
+				onError(t("A conexão de áudio com a câmera foi interrompida."));
 				end.current();
 			});
 			signal.throwIfAborted();
@@ -82,7 +83,7 @@ export function TalkbackButton({ id, baseUrl, quality, video, className, onError
 			if (signal.aborted || !track) {
 				stream.getTracks().forEach((item) => item.stop());
 				signal.throwIfAborted();
-				throw new Error("Microfone indisponível.");
+				throw new Error(t("Microfone indisponível."));
 			}
 			current.track = track;
 			track.addEventListener("ended", () => {
@@ -97,13 +98,13 @@ export function TalkbackButton({ id, baseUrl, quality, video, className, onError
 			setState("speaking");
 		} catch {
 			if (signal.aborted) return;
-			onError("Não foi possível abrir o microfone ou conectar o áudio à câmera.");
+			onError(t("Não foi possível abrir o microfone ou conectar o áudio à câmera."));
 			end.current();
 		}
 	}
 
 	if (!supported) return null;
-	const label = state === "speaking" ? "Microfone ligado" : state === "opening" ? "Abrindo microfone…" : "Segure para falar";
+	const label = state === "speaking" ? t("Microfone ligado") : state === "opening" ? t("Abrindo microfone…") : t("Segure para falar");
 	return (
 		<button
 			type="button"

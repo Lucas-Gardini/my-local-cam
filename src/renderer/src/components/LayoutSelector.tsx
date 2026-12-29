@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, LayoutGrid, Plus } from "lucide-react";
 import type { CameraLayout } from "@shared/layout.types";
@@ -133,7 +134,7 @@ export function LayoutSelector({
 										type="text"
 										value={newName}
 										onChange={(event) => setNewName(event.target.value)}
-										placeholder="Nome do layout"
+										placeholder={t("Nome do layout")}
 										className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 									/>
 									<button
@@ -141,7 +142,7 @@ export function LayoutSelector({
 										disabled={!newName.trim()}
 										className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-950 disabled:opacity-40"
 									>
-										Criar
+										{t("Criar")}
 									</button>
 								</form>
 							) : (
@@ -151,7 +152,7 @@ export function LayoutSelector({
 									className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-zinc-400 transition-colors hover:bg-zinc-900/70 hover:text-zinc-100"
 								>
 									<Plus className="h-3.5 w-3.5" />
-									Novo layout
+									{t("Novo layout")}
 								</button>
 							)}
 						</>

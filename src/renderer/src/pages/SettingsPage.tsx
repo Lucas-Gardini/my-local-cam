@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { type FormEvent, useRef, useState } from "react";
 import { AlertSettings } from "../components/AlertSettings";
 import { AutoBackupSettings } from "../components/AutoBackupSettings";
@@ -49,7 +50,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 		try {
 			await updatePreferences({ idleMinutes: value });
 		} catch {
-			setPasswordMessage("Não foi possível alterar o tempo de bloqueio.");
+			setPasswordMessage(t("Não foi possível alterar o tempo de bloqueio."));
 		}
 	}
 
@@ -57,7 +58,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 		event.preventDefault();
 		if (!preferences) return;
 		if (passwordsMismatch) {
-			setPasswordMessage("As senhas não coincidem.");
+			setPasswordMessage(t("As senhas não coincidem."));
 			return;
 		}
 		setPasswordBusy(true);
@@ -72,7 +73,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 					await updatePreferences({ idleMinutes: minutes });
 				} catch {
 					await silentRefresh();
-					setPasswordMessage("Senha salva. Selecione o tempo novamente para ativar o bloqueio.");
+					setPasswordMessage(t("Senha salva. Selecione o tempo novamente para ativar o bloqueio."));
 					return;
 				}
 			} else await silentRefresh();
@@ -82,10 +83,10 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			setConfirmPassword("");
 			setPasswordMessage(
 				needsPassword
-					? `Senha salva. Bloqueio ativo após ${minutes} min.`
+					? t("Senha salva. Bloqueio ativo após {0} min.", minutes)
 					: newPassword.trim()
-						? "Senha definida."
-						: "Senha removida e bloqueio desligado.",
+						? t("Senha definida.")
+						: t("Senha removida e bloqueio desligado."),
 			);
 		} catch (error) {
 			setPasswordMessage(error instanceof Error ? error.message : String(error));
@@ -100,44 +101,43 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 	return (
 		<div className="mx-auto flex w-full max-w-4xl flex-col px-6 py-8 pb-12 text-zinc-100">
 			<header className="pb-7">
-				<div className="eyebrow">Preferências</div>
-				<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">Configurações</h1>
+				<div className="eyebrow">{t("Preferências")}</div>
+				<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">{t("Configurações")}</h1>
 				<p className="mt-1.5 text-sm text-zinc-400">
-					Comportamento do app, qualidade das transmissões, backup e desbloqueio. Tudo fica salvo
-					nesta máquina.
+					{t("Comportamento do app, qualidade das transmissões, backup e desbloqueio. Tudo fica salvo nesta máquina.")}
 				</p>
 			</header>
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
-					<h2 className="text-sm font-semibold text-zinc-100">Geral</h2>
+					<h2 className="text-sm font-semibold text-zinc-100">{t("Geral")}</h2>
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-						Como o MyLocalCam se comporta quando o computador liga.
+						{t("Como o MyLocalCam se comporta quando o computador liga.")}
 					</p>
 				</div>
 				<div className="flex flex-col gap-5">
 					<div className="flex items-center justify-between gap-4">
 						<div>
-							<div className="text-sm font-medium text-zinc-100">Iniciar com o sistema</div>
+							<div className="text-sm font-medium text-zinc-100">{t("Iniciar com o sistema")}</div>
 							<p className="mt-0.5 text-xs text-zinc-400">
-								Abre junto com o sistema, direto no layout padrão.
+								{t("Abre junto com o sistema, direto no layout padrão.")}
 							</p>
 						</div>
 						<Toggle
 							checked={preferences.autostart}
-							label="Iniciar com o sistema"
+							label={t("Iniciar com o sistema")}
 							onChange={(checked) => void updatePreferences({ autostart: checked })}
 						/>
 					</div>
 					<div className="flex items-center justify-between gap-4">
 						<div>
-							<div className="text-sm font-medium text-zinc-100">Atalhos do teclado</div>
+							<div className="text-sm font-medium text-zinc-100">{t("Atalhos do teclado")}</div>
 							<p className="mt-0.5 text-xs text-zinc-400">
-								Em qualquer tela, pressione ? para ver a lista.
+								{t("Em qualquer tela, pressione ? para ver a lista.")}
 							</p>
 						</div>
 						<button type="button" className="settings-secondary shrink-0" onClick={onShowShortcuts}>
-							Ver atalhos
+							{t("Ver atalhos")}
 						</button>
 					</div>
 				</div>
@@ -165,9 +165,9 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
-					<h2 className="text-sm font-semibold text-zinc-100">Segurança</h2>
+					<h2 className="text-sm font-semibold text-zinc-100">{t("Segurança")}</h2>
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-						O app oculta as câmeras e pede a senha quando você volta a usar o computador.
+						{t("O app oculta as câmeras e pede a senha quando você volta a usar o computador.")}
 					</p>
 				</div>
 
@@ -175,10 +175,10 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 					<div className="flex items-center justify-between gap-4">
 						<div>
 							<label htmlFor="idle-minutes" className="text-sm font-medium text-zinc-100">
-								Bloqueio por inatividade
+								{t("Bloqueio por inatividade")}
 							</label>
 							<p className="mt-0.5 text-xs text-zinc-400">
-								Tempo ocioso antes de exigir a senha novamente.
+								{t("Tempo ocioso antes de exigir a senha novamente.")}
 							</p>
 						</div>
 						<select
@@ -190,7 +190,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 						>
 							{[0, 1, 5, 10, 15, 30, 60].map((n) => (
 								<option key={n} value={n}>
-									{n ? `Após ${n} min` : "Desligado"}
+									{n ? t("Após {0} min", n) : t("Desligado")}
 								</option>
 							))}
 						</select>
@@ -198,38 +198,38 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 
 					<div className="flex items-center justify-between gap-4">
 						<div>
-							<div className="text-sm font-medium text-zinc-100">Bloquear junto com o sistema</div>
+							<div className="text-sm font-medium text-zinc-100">{t("Bloquear junto com o sistema")}</div>
 							<p className="mt-0.5 text-xs text-zinc-400">
 								{!preferences.systemLockReadable
-									? "Indisponível: instale o dbus-monitor e abra o app de novo."
+									? t("Indisponível: instale o dbus-monitor e abra o app de novo.")
 									: preferences.hasUnlockPassword
-										? "Ao bloquear o computador, o app também bloqueia, mesmo com alguém assistindo pela câmera flutuante ou por outro aparelho."
-										: "Crie uma senha abaixo para usar esta opção."}
+										? t("Ao bloquear o computador, o app também bloqueia, mesmo com alguém assistindo pela câmera flutuante ou por outro aparelho.")
+										: t("Crie uma senha abaixo para usar esta opção.")}
 							</p>
 						</div>
 						<Toggle
 							checked={preferences.lockWithSystem}
 							disabled={!preferences.hasUnlockPassword || !preferences.systemLockReadable}
-							label="Bloquear junto com o sistema"
+							label={t("Bloquear junto com o sistema")}
 							onChange={(lockWithSystem) => void updatePreferences({ lockWithSystem })}
 						/>
 					</div>
 
 					<div className="border-t border-zinc-800/70 pt-5">
-						<h3 className="text-sm font-medium text-zinc-100">Senha de desbloqueio</h3>
+						<h3 className="text-sm font-medium text-zinc-100">{t("Senha de desbloqueio")}</h3>
 						<p id="password-help" aria-live="polite" className="mb-3 mt-1 text-xs text-zinc-400">
 							{needsPassword
-								? `Para ativar o bloqueio após ${minutes} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.`
+								? t("Para ativar o bloqueio após {0} min, crie e confirme uma senha. Ela também será pedida ao abrir o app.", minutes)
 								: preferences.hasUnlockPassword
-									? "O app pede a senha ao abrir. Para bloquear na hora, use o cadeado no topo ou Ctrl+Shift+L. Remover a senha desliga todos os bloqueios."
-									: "Você pode criar uma senha para abrir o app ou escolher um tempo de bloqueio acima."}
+									? t("O app pede a senha ao abrir. Para bloquear na hora, use o cadeado no topo ou Ctrl+Shift+L. Remover a senha desliga todos os bloqueios.")
+									: t("Você pode criar uma senha para abrir o app ou escolher um tempo de bloqueio acima.")}
 						</p>
 						<form onSubmit={handlePasswordSubmit} className="flex flex-col gap-2.5">
 							{preferences.hasUnlockPassword && (
 								<input
 									type="password"
 									required
-									placeholder="Senha atual"
+									placeholder={t("Senha atual")}
 									value={currentPassword}
 									onChange={(event) => setCurrentPassword(event.target.value)}
 									className={inputClasses}
@@ -242,8 +242,8 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 								required={!preferences.hasUnlockPassword}
 								placeholder={
 									preferences.hasUnlockPassword
-										? "Nova senha (deixe em branco para remover)"
-										: "Crie uma senha"
+										? t("Nova senha (deixe em branco para remover)")
+										: t("Crie uma senha")
 								}
 								value={newPassword}
 								onChange={(event) => setNewPassword(event.target.value)}
@@ -251,13 +251,13 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 							/>
 							<input
 								type="password"
-								placeholder="Confirmar nova senha"
+								placeholder={t("Confirmar nova senha")}
 								value={confirmPassword}
 								onChange={(event) => setConfirmPassword(event.target.value)}
 								className={inputClasses}
 							/>
 							{passwordsMismatch && (
-								<p className="text-xs text-red-400">As senhas não coincidem.</p>
+								<p className="text-xs text-red-400">{t("As senhas não coincidem.")}</p>
 							)}
 							<div className="pt-1">
 								<button
@@ -270,14 +270,14 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 									className="settings-primary"
 								>
 									{passwordBusy
-										? "Salvando…"
+										? t("Salvando…")
 										: needsPassword
-											? "Salvar senha e ativar bloqueio"
+											? t("Salvar senha e ativar bloqueio")
 											: preferences.hasUnlockPassword
 												? newPassword
-													? "Atualizar senha"
-													: "Remover senha"
-												: "Definir senha"}
+													? t("Atualizar senha")
+													: t("Remover senha")
+												: t("Definir senha")}
 								</button>
 							</div>
 							{passwordMessage && (

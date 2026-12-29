@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useState } from "react";
 import { brandUrls, rtspBrands } from "@shared/rtspBrands";
 
@@ -27,18 +28,18 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 			className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 px-3.5 py-2.5 text-xs text-zinc-400"
 		>
 			<summary className="cursor-pointer select-none font-medium text-zinc-300">
-				Montar as URLs pela marca da câmera
+				{t("Montar as URLs pela marca da câmera")}
 			</summary>
 			<div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_80px]">
 				<label className="flex flex-col gap-1.5 font-medium text-zinc-300">
-					Marca
+					{t("Marca")}
 					<select
 						id="brand"
 						value={brandId}
 						onChange={(event) => setBrandId(event.target.value)}
 						className={fieldClasses}
 					>
-						<option value="">Escolha…</option>
+						<option value="">{t("Escolha…")}</option>
 						{rtspBrands.map(({ id, name }) => (
 							<option key={id} value={id}>
 								{name}
@@ -47,7 +48,7 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 					</select>
 				</label>
 				<label className="flex flex-col gap-1.5 font-medium text-zinc-300">
-					IP da câmera ou do DVR
+					{t("IP da câmera ou do DVR")}
 					<input
 						id="brand-host"
 						value={host}
@@ -58,7 +59,7 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 				</label>
 				{brand?.channels !== false && (
 					<label className="flex flex-col gap-1.5 font-medium text-zinc-300">
-						Canal
+						{t("Canal")}
 						<input
 							type="number"
 							min={1}
@@ -69,7 +70,7 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 					</label>
 				)}
 			</div>
-			{brand && <p className="mt-2.5 text-xs leading-relaxed">{brand.hint}</p>}
+			{brand && <p className="mt-2.5 text-xs leading-relaxed">{t(brand.hint)}</p>}
 			<div className="mt-3 flex flex-wrap items-center gap-3">
 				<button
 					type="button"
@@ -81,12 +82,12 @@ export function BrandAddress({ suggestedHost, fieldClasses, onFill }: BrandAddre
 					}}
 					className="settings-secondary"
 				>
-					Preencher URLs
+					{t("Preencher URLs")}
 				</button>
 				<span role="status" className="text-xs">
 					{filled
-						? "URLs preenchidas abaixo. Teste a conexão: o caminho pode mudar com o modelo."
-						: "Usuário e senha continuam nos campos acima."}
+						? t("URLs preenchidas abaixo. Teste a conexão: o caminho pode mudar com o modelo.")
+						: t("Usuário e senha continuam nos campos acima.")}
 				</span>
 			</div>
 		</details>

@@ -1,5 +1,7 @@
 # MyLocalCam
 
+**Português** · [English](README.en.md)
+
 <div align="center">
 
 <img src="src/renderer/src/assets/logo.png" alt="Logo do MyLocalCam" width="112">
@@ -303,7 +305,7 @@ Em **Configurações → Backup automático**, escolha uma senha e uma pasta, de
 
 **Avisos:** escolha as câmeras e, depois de 1 a 30 minutos sem resposta, o sistema mostra um aviso, mesmo com o app minimizado. O app só vê se a câmera responde na rede: não abre vídeo nem usa a senha. Por isso, uma câmera que responde mas está sem imagem não gera aviso. Com o app fechado, não há avisos.
 
-Escolha tema, qualidade, início com o sistema e senha de abertura. Não há recuperação automática da senha.
+Escolha tema, idioma, qualidade, início com o sistema e senha de abertura. O app segue o idioma do sistema: português, ou inglês nos demais. Trocar em **Aparência → Idioma** recarrega as janelas. A página dos outros aparelhos segue o idioma de cada um. Não há recuperação automática da senha.
 
 Com uma senha definida, o app pode bloquear de três formas. Todas encerram a reprodução em todas as janelas até o desbloqueio:
 
@@ -397,8 +399,9 @@ Testou uma câmera? [Conte se funciona](https://github.com/Lucas-Gardini/my-loca
 Issues e PRs são bem-vindos. Antes de abrir um PR:
 
 1. Rode `npm run lint`, `npm run typecheck`, `npm test` e `npm run build`. O CI verifica os quatro.
-2. Se mudar código, aumente a `version` no `package.json` seguindo semver (ver `CLAUDE.md`), na mesma alteração.
-3. Descreva o que muda no contrato de IPC/persistência, se aplicável.
+2. Texto novo na interface vai em português dentro de `t("…")`, com a versão em inglês em `src/shared/en.ts`. Sem ela, o código não compila.
+3. Se mudar código, aumente a `version` no `package.json` seguindo semver (ver `CLAUDE.md`), na mesma alteração.
+4. Descreva o que muda no contrato de IPC/persistência, se aplicável.
 
 ## Licença
 

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { BrowserWindow, globalShortcut, screen } from "electron";
 import { FLOATING_MIN_SIZE, type FloatingBounds } from "@shared/floating.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
@@ -24,7 +25,7 @@ function openWindow(saved: FloatingBounds | undefined, closed: () => void): Floa
 		minWidth: FLOATING_MIN_SIZE.width,
 		minHeight: FLOATING_MIN_SIZE.height,
 		backgroundColor: "#000000",
-		title: "Câmera flutuante",
+		title: t("Câmera flutuante"),
 		show: false,
 		frame: false,
 		focusable: false,

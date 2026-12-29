@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { BrowserWindow, type Session, type WebContents } from "electron";
 import { z } from "zod";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
@@ -36,7 +37,7 @@ export function registerTalkback(session: Session) {
 
 	guarded.handle(C.talkbackMicrophone, ({ sender }, active: unknown) => {
 		if (z.boolean().parse(active)) {
-			if (!BrowserWindow.fromWebContents(sender)?.isFocused()) throw new Error("Janela sem foco.");
+			if (!BrowserWindow.fromWebContents(sender)?.isFocused()) throw new Error(t("Janela sem foco."));
 			microphoneUntil.set(sender, Date.now() + 5_000);
 		} else microphoneUntil.delete(sender);
 	});

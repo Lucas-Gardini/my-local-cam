@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cameraMove, type Orientation } from "@shared/orientation";
 import type { PtzCapabilities, PtzMove, PtzPositions as Positions } from "@shared/camera.types";
@@ -14,12 +15,12 @@ const actions: Record<Direction, string> = {
 	out: "−",
 };
 const names: Record<Direction, string> = {
-	left: "Esquerda",
-	up: "Cima",
-	down: "Baixo",
-	right: "Direita",
-	in: "Aproximar",
-	out: "Afastar",
+	left: t("Esquerda"),
+	up: t("Cima"),
+	down: t("Baixo"),
+	right: t("Direita"),
+	in: t("Aproximar"),
+	out: t("Afastar"),
 };
 
 const SPEED_KEY = "ptzSpeed";
@@ -50,7 +51,7 @@ export function CameraPtz({
 		const control = bindPtz(
 			window,
 			(move) => window.myLocalCam.cameras.ptz(id, move && cameraMove(move, { rotation, mirrored })),
-			() => setError("Falha no comando PTZ."),
+			() => setError(t("Falha no comando PTZ.")),
 		);
 		ptz.current = control;
 		return () => control.dispose();
@@ -144,9 +145,9 @@ export function CameraPtz({
 				setCaps(result);
 				// The arrows do not wait for it, and a camera without positions simply has no button.
 				window.myLocalCam.cameras.ptzPositions(id).then(setSaved, () => {});
-			} else setError("PTZ indisponível.");
+			} else setError(t("PTZ indisponível."));
 		} catch {
-			setError("Falha ao consultar PTZ.");
+			setError(t("Falha ao consultar PTZ."));
 		} finally {
 			setBusy(false);
 		}
@@ -217,8 +218,8 @@ export function CameraPtz({
 					{caps && (
 						<button
 							type="button"
-							title="Velocidade do movimento"
-							aria-label={`Velocidade: ${SPEEDS[speed].label}. Trocar`}
+							title={t("Velocidade do movimento")}
+							aria-label={t("Velocidade: {0}. Trocar", SPEEDS[speed].label)}
 							className="h-7 rounded bg-zinc-700 px-2 hover:bg-zinc-600"
 							onClick={changeSpeed}
 						>
@@ -232,11 +233,11 @@ export function CameraPtz({
 							className="h-7 rounded bg-zinc-700 px-2 hover:bg-zinc-600"
 							onClick={() => setChoosing(!choosing)}
 						>
-							Posições
+							{t("Posições")}
 						</button>
 					)}
 					{caps?.unconfirmed && !error && (
-						<span className="self-center px-1 text-zinc-300">Nem toda câmera XMEye gira.</span>
+						<span className="self-center px-1 text-zinc-300">{t("Nem toda câmera XMEye gira.")}</span>
 					)}
 					{error && (
 						<span role="alert" className="self-center px-1">

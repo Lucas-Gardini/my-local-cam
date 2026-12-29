@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { IPC_CHANNELS, type MyLocalCamApi } from "@shared/ipc.types";
 
 const api: MyLocalCamApi = {
+	language: ipcRenderer.sendSync(IPC_CHANNELS.language),
 	talkback: {
 		open: (id, quality) => ipcRenderer.invoke(IPC_CHANNELS.talkbackOpen, id, quality),
 		close: (stream) => ipcRenderer.invoke(IPC_CHANNELS.talkbackClose, stream),

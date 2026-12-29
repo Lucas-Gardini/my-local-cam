@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { LayoutGrid, Plus, Radar } from "lucide-react";
 import { useState } from "react";
 
@@ -18,12 +19,12 @@ export function EmptyLayout({ cameraCount, onSearch, onAddManually, onAddAll }: 
 		<div className="flex h-full flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-zinc-800 px-6 text-center">
 			<div>
 				<p className="text-sm font-medium text-zinc-100">
-					{some ? "Nenhuma câmera neste layout ainda." : "Nenhuma câmera cadastrada ainda."}
+					{some ? t("Nenhuma câmera neste layout ainda.") : t("Nenhuma câmera cadastrada ainda.")}
 				</p>
 				<p className="mt-1 text-xs text-zinc-400">
 					{some
-						? "Coloque todas de uma vez ou escolha em Editar layout."
-						: "Procure as câmeras da sua rede ou digite o endereço."}
+						? t("Coloque todas de uma vez ou escolha em Editar layout.")
+						: t("Procure as câmeras da sua rede ou digite o endereço.")}
 				</p>
 			</div>
 			<div className="flex flex-wrap justify-center gap-2">
@@ -41,13 +42,13 @@ export function EmptyLayout({ cameraCount, onSearch, onAddManually, onAddAll }: 
 						className="settings-primary flex items-center gap-1.5"
 					>
 						<LayoutGrid className="h-3.5 w-3.5" />
-						Adicionar todas
+						{t("Adicionar todas")}
 					</button>
 				) : (
 					<>
 						<button type="button" onClick={onSearch} className="settings-primary flex items-center gap-1.5">
 							<Radar className="h-3.5 w-3.5" />
-							Buscar câmeras
+							{t("Buscar câmeras")}
 						</button>
 						<button
 							type="button"
@@ -55,14 +56,14 @@ export function EmptyLayout({ cameraCount, onSearch, onAddManually, onAddAll }: 
 							className="settings-secondary flex items-center gap-1.5"
 						>
 							<Plus className="h-3.5 w-3.5" />
-							Adicionar manualmente
+							{t("Adicionar manualmente")}
 						</button>
 					</>
 				)}
 			</div>
 			{failed && (
 				<p role="alert" className="text-xs text-red-400">
-					Não foi possível salvar o layout. Tente novamente.
+					{t("Não foi possível salvar o layout. Tente novamente.")}
 				</p>
 			)}
 		</div>

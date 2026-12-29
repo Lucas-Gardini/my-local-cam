@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useState } from "react";
 
 const KEY = "weak-storage-seen";
@@ -12,8 +13,7 @@ export function StorageNotice() {
 			className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900 px-4 py-2 text-xs text-zinc-200"
 		>
 			<span>
-				Este sistema não tem um cofre de senhas ativo. As senhas das câmeras ficam salvas com proteção
-				fraca neste computador.
+				{t("Este sistema não tem um cofre de senhas ativo. As senhas das câmeras ficam salvas com proteção fraca neste computador.")}
 			</span>
 			<button
 				type="button"
@@ -23,7 +23,7 @@ export function StorageNotice() {
 					setSeen(true);
 				}}
 			>
-				Entendi
+				{t("Entendi")}
 			</button>
 		</div>
 	);

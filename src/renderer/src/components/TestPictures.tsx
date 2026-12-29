@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraTestResult, TestPicture } from "@shared/camera.types";
 import { useEffect, useState } from "react";
 
@@ -22,7 +23,7 @@ function Picture({ label, picture }: { label: string; picture: TestPicture }) {
 				{url && !failed ? jpeg ? (
 					<img
 						src={url}
-						alt={`Imagem de teste em ${label}`}
+						alt={t("Imagem de teste em {0}", label)}
 						className="h-full w-full object-contain"
 						onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
 							setSize(`${naturalWidth}×${naturalHeight}`)
@@ -34,7 +35,7 @@ function Picture({ label, picture }: { label: string; picture: TestPicture }) {
 						src={url}
 						muted
 						playsInline
-						aria-label={`Imagem de teste em ${label}`}
+						aria-label={t("Imagem de teste em {0}", label)}
 						className="h-full w-full object-contain"
 						onLoadedMetadata={({ currentTarget: { videoWidth, videoHeight } }) => {
 							if (videoWidth) setSize(`${videoWidth}×${videoHeight}`);
@@ -45,8 +46,8 @@ function Picture({ label, picture }: { label: string; picture: TestPicture }) {
 				) : (
 					<p className="px-3 text-center text-xs leading-relaxed text-zinc-400">
 						{failed
-							? "Este computador não abre o formato desta imagem."
-							: "Conectada, mas não enviou uma imagem a tempo."}
+							? t("Este computador não abre o formato desta imagem.")
+							: t("Conectada, mas não enviou uma imagem a tempo.")}
 					</p>
 				)}
 			</div>
@@ -64,7 +65,7 @@ export function TestPictures({ result: { low, high, same } }: { result: Pick<Cam
 		<div className="w-full">
 			<div className="flex gap-2.5">
 				{same && low ? (
-					<Picture label="SD e HD" picture={low} />
+					<Picture label={t("SD e HD")} picture={low} />
 				) : (
 					<>
 						{low && <Picture label="SD" picture={low} />}
@@ -74,7 +75,7 @@ export function TestPictures({ result: { low, high, same } }: { result: Pick<Cam
 			</div>
 			{same && (
 				<p className="mt-2 text-xs text-amber-300">
-					SD e HD são a mesma transmissão. Trocar a qualidade desta câmera não alivia o computador nem a rede.
+					{t("SD e HD são a mesma transmissão. Trocar a qualidade desta câmera não alivia o computador nem a rede.")}
 				</p>
 			)}
 		</div>

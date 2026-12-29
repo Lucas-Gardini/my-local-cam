@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { Camera, CameraInput, CameraSourceType } from "@shared/camera.types";
 import { isTapoAddress, parseTapoAddress, TAPO_DEFAULT_PORT } from "@shared/tapo";
 import { isUsbAddress, parseUsbAddress } from "@shared/usb";
@@ -11,11 +12,11 @@ export function cameraErrorMessage(error: unknown) {
 	if (error instanceof CameraError) return error.message;
 	const message = error instanceof Error ? error.message : "";
 	if (/401|403|authori|authentic|forbidden/i.test(message))
-		return AUTHENTICATION_REFUSED;
-	if (/timeout|timedout/i.test(message)) return "Tempo de conexão esgotado.";
+		return t(AUTHENTICATION_REFUSED);
+	if (/timeout|timedout/i.test(message)) return t("Tempo de conexão esgotado.");
 	if (/ECONN|EHOST|ENET|ENOTFOUND/i.test(message))
-		return "Câmera indisponível.";
-	return "Não foi possível concluir a operação. Verifique a fonte e as credenciais.";
+		return t("Câmera indisponível.");
+	return t("Não foi possível concluir a operação. Verifique a fonte e as credenciais.");
 }
 
 export function parseRtsp(raw: string): URL {
@@ -26,7 +27,7 @@ export function parseRtsp(raw: string): URL {
 		url.hash ||
 		/[%\\]/.test(url.hostname)
 	) {
-		throw new CameraError("URL RTSP inválida.");
+		throw new CameraError(t("URL RTSP inválida."));
 	}
 	return url;
 }
@@ -39,7 +40,7 @@ export function parseHttpStream(raw: string): URL {
 		url.hash ||
 		/[%\\]/.test(url.hostname)
 	) {
-		throw new CameraError("URL HTTP inválida.");
+		throw new CameraError(t("URL HTTP inválida."));
 	}
 	return url;
 }
@@ -48,7 +49,7 @@ export function destination(raw: string, allowStreamUserinfo = false) {
 	if (isXmAddress(raw)) {
 		const { host, port } = parseXmAddress(raw);
 		if (!/^[a-z0-9.-]+$/i.test(host))
-			throw new CameraError("Endereço XMEye inválido.");
+			throw new CameraError(t("Endereço XMEye inválido."));
 		return "xm://" + host.toLowerCase() + ":" + port;
 	}
 	if (isTapoAddress(raw)) {
@@ -66,11 +67,11 @@ export function destination(raw: string, allowStreamUserinfo = false) {
 	if (isHttpStreamUrl(raw)) {
 		const url = parseHttpStream(raw);
 		if (!allowStreamUserinfo && (url.username || url.password)) {
-			throw new CameraError("Informe um endereço ONVIF sem credenciais.");
+			throw new CameraError(t("Informe um endereço ONVIF sem credenciais."));
 		}
 		return url.origin;
 	}
-	throw new CameraError("Fonte não permitida.");
+	throw new CameraError(t("Fonte não permitida."));
 }
 
 export function isAllowedBackupSource(
@@ -117,7 +118,7 @@ export function retainRtspCredentials(raw: string, source: string) {
 		(target.username && target.username !== previous.username)
 	) {
 		throw new CameraError(
-			"Destino ou usuário alterado. Informe a senha novamente.",
+			t("Destino ou usuário alterado. Informe a senha novamente."),
 		);
 	}
 	target.username = previous.username;
@@ -139,7 +140,7 @@ export function prepareInput(
 
 	if ((tapo || usb) && explicit.length) {
 		throw new CameraError(
-			"Não informe URLs de qualidade para este tipo de câmera.",
+			t("Não informe URLs de qualidade para este tipo de câmera."),
 		);
 	}
 	if (!derived && explicit.length) {
@@ -147,7 +148,7 @@ export function prepareInput(
 		const allHttp = explicit.every(isHttpStreamUrl);
 		if (!allRtsp && !allHttp) {
 			throw new CameraError(
-				"Informe URLs RTSP ou HTTP válidas (sem misturar os dois tipos).",
+				t("Informe URLs RTSP ou HTTP válidas (sem misturar os dois tipos)."),
 			);
 		}
 	}
@@ -170,7 +171,7 @@ export function prepareInput(
 			targets.some((target) => !allowed.includes(target))
 		) {
 			throw new CameraError(
-				"Destino ou usuário alterado. Informe a senha novamente.",
+				t("Destino ou usuário alterado. Informe a senha novamente."),
 			);
 		}
 		return { ...input, password: current.password };

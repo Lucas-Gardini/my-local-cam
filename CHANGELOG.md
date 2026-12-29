@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.39.0 — 2026-12-28
+
+- **Interface em inglês:** o app segue o idioma do sistema: português, ou inglês nos demais. Dá para escolher em **Configurações → Aparência → Idioma**. A página dos outros aparelhos usa o idioma de cada um, e há um [README em inglês](README.en.md).
+
 ## 0.38.0 — 2026-12-28
 
 - **Qualidade adaptativa automática no Linux:** em computadores com placa AMD ou Intel, as câmeras passam para SD enquanto um jogo ou outro programa usa muito a placa de vídeo.

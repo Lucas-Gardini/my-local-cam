@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { OfflineAlerts } from "@shared/settings.types";
 import { type Address, addressOf } from "./reach";
 
@@ -20,10 +21,10 @@ interface Dependencies {
 	now?(): number;
 }
 
-const minutes = (value: number) => `${value} ${value === 1 ? "minuto" : "minutos"}`;
+const minutes = (value: number) => `${value} ${value === 1 ? t("minuto") : t("minutos")}`;
 function list(names: string[]) {
 	const rest = names.length - 3;
-	return rest > 0 ? `${names.slice(0, 3).join(", ")} e mais ${rest}.` : `${names.join(", ")}.`;
+	return rest > 0 ? t("{0} e mais {1}.", names.slice(0, 3).join(", "), rest) : `${names.join(", ")}.`;
 }
 
 export function createOfflineAlerts({ cameras, settings, isLocked, reach, show, now = Date.now }: Dependencies) {
@@ -59,23 +60,23 @@ export function createOfflineAlerts({ cameras, settings, isLocked, reach, show, 
 		for (const { fall } of due) fall.told = true;
 		const names = due.map(({ camera }) => camera.name);
 		if (watched.length > 1 && watched.every(({ id }) => falls.get(id)?.told))
-			show("Nenhuma câmera responde", "Verifique a rede ou o gravador.");
+			show(t("Nenhuma câmera responde"), t("Verifique a rede ou o gravador."));
 		else if (isLocked())
 			show(
-				names.length === 1 ? "Uma câmera fora do ar" : `${names.length} câmeras fora do ar`,
-				"Desbloqueie o MyLocalCam para ver os detalhes.",
+				names.length === 1 ? t("Uma câmera fora do ar") : t("{0} câmeras fora do ar", names.length),
+				t("Desbloqueie o MyLocalCam para ver os detalhes."),
 			);
-		else if (names.length === 1) show(`${names[0]} fora do ar`, `Sem resposta há ${minutes(tolerance)}.`);
-		else show(`${names.length} câmeras fora do ar`, list(names));
+		else if (names.length === 1) show(t("{0} fora do ar", names[0]), t("Sem resposta há {0}.", minutes(tolerance)));
+		else show(t("{0} câmeras fora do ar", names.length), list(names));
 	}
 
 	function tellBack(back: { camera: Watched; downFor: number }[]) {
 		if (!back.length || !settings().back) return;
 		const names = back.map(({ camera }) => camera.name);
-		const time = `Ficou fora do ar por ${minutes(Math.max(1, Math.round(back[0].downFor / 60_000)))}.`;
-		if (isLocked()) show(names.length === 1 ? "Uma câmera voltou" : `${names.length} câmeras voltaram`, "");
-		else if (names.length === 1) show(`${names[0]} voltou`, time);
-		else show(`${names.length} câmeras voltaram`, list(names));
+		const time = t("Ficou fora do ar por {0}.", minutes(Math.max(1, Math.round(back[0].downFor / 60_000))));
+		if (isLocked()) show(names.length === 1 ? t("Uma câmera voltou") : t("{0} câmeras voltaram", names.length), "");
+		else if (names.length === 1) show(t("{0} voltou", names[0]), time);
+		else show(t("{0} câmeras voltaram", names.length), list(names));
 	}
 
 	async function run() {

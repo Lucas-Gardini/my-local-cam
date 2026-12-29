@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { isAllowedBackupSource } from "../cameras/destinations";
 import { seal, open } from "./portable";
 import { validateReferences } from "../storage/references";
@@ -66,7 +67,7 @@ export function parseSettingsBackup(
 	if (isRecord(value) && ("format" in value || "version" in value)) {
 		const parsed = settingsBackupSchema.safeParse(value);
 		if (!parsed.success) {
-			throw new Error("Arquivo inválido: versão de backup não suportada ou conteúdo incompatível.");
+			throw new Error(t("Arquivo inválido: versão de backup não suportada ou conteúdo incompatível."));
 		}
 		return parsed.data;
 	}
@@ -83,7 +84,7 @@ export function parseSettingsBackup(
 			cameras = decryptLegacy(legacy.data.cameras);
 		} catch {
 			throw new Error(
-				"Não foi possível descriptografar este backup legado. Importe-o na mesma conta do Windows em que foi exportado.",
+				t("Não foi possível descriptografar este backup legado. Importe-o na mesma conta do Windows em que foi exportado."),
 			);
 		}
 		return {
@@ -94,7 +95,7 @@ export function parseSettingsBackup(
 		};
 	}
 
-	throw new Error("Arquivo inválido: não é um backup compatível do MyLocalCam.");
+	throw new Error(t("Arquivo inválido: não é um backup compatível do MyLocalCam."));
 }
 
 export async function exportSettingsBackup(
@@ -106,12 +107,12 @@ export async function exportSettingsBackup(
 ): Promise<SettingsExportResult> {
 	try {
 		if (!password && !(await dialogs.confirmPlaintextExport())) {
-			return { ok: false, message: "Exportação cancelada." };
+			return { ok: false, message: t("Exportação cancelada.") };
 		}
 
 		const path = await dialogs.chooseExportPath(defaultExportFilename(now));
 		if (!path) {
-			return { ok: false, message: "Exportação cancelada." };
+			return { ok: false, message: t("Exportação cancelada.") };
 		}
 
 		const backup = createVersionedBackup(store.exportPlaintext());
@@ -132,7 +133,7 @@ export async function importSettingsBackup(
 	try {
 		const path = await dialogs.chooseImportPath();
 		if (!path) {
-			return { ok: false, message: "Importação cancelada." };
+			return { ok: false, message: t("Importação cancelada.") };
 		}
 
 		const raw = await files.read(path);
@@ -140,7 +141,7 @@ export async function importSettingsBackup(
 		try {
 			value = JSON.parse(raw);
 		} catch {
-			return { ok: false, message: "Arquivo inválido: o conteúdo não é um JSON válido." };
+			return { ok: false, message: t("Arquivo inválido: o conteúdo não é um JSON válido.") };
 		}
 
 		if (isRecord(value) && value.format === "mylocalcam-protected")
@@ -150,12 +151,12 @@ export async function importSettingsBackup(
 			for (const source of [camera.lowQualitySource, camera.highQualitySource]) {
 				if (source === null) continue;
 				if (!isAllowedBackupSource(camera.sourceType, source))
-					throw new Error("Fonte de vídeo incompatível no backup.");
+					throw new Error(t("Fonte de vídeo incompatível no backup."));
 			}
 		}
 		validateReferences(parsed.cameras, parsed.layouts, parsed.selectedLayoutId);
 		if (!(await dialogs.confirmRestore(parsed.cameras.length, parsed.layouts.length)))
-			return { ok: false, message: "Importação cancelada." };
+			return { ok: false, message: t("Importação cancelada.") };
 		store.importPlaintext(parsed);
 		return {
 			ok: true,

@@ -1,3 +1,4 @@
+import type { Language } from "./i18n";
 import type {
 	CameraEditableFields,
 	CameraFitMode,
@@ -74,6 +75,8 @@ export interface OpenTarget {
 }
 
 export interface MyLocalCamApi {
+	/** Of the interface, known before the page draws anything. */
+	language: Language;
 	talkback: {
 		open(id: string, quality: CameraQuality): Promise<string | null>;
 		close(stream: string): Promise<void>;
@@ -361,6 +364,7 @@ export const IPC_CHANNELS = {
 	recordingsList: "recordings:list",
 	recordingsPlay: "recordings:play",
 	recordingsPause: "recordings:pause",
+	language: "language",
 	recordingsState: "recordings:state",
 	recordingsClose: "recordings:close",
 

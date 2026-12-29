@@ -60,6 +60,7 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 		fs.readFileSync(dest, "utf8").replaceAll("1984", API_PORT).replaceAll("8555", RTC_PORT),
 	);
 }
+app.commandLine.appendSwitch("lang", "pt-BR");
 if (part === "fala") app.commandLine.appendSwitch("use-fake-device-for-media-stream");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 // The search never leaves this process: these devices answer instead of the real network.
@@ -1320,6 +1321,26 @@ const AUDIT = `(() => {
 	if (document.documentElement.scrollWidth > innerWidth + 1) problems.add("a página passou da largura")
 	return [...problems]
 })()`;
+/** Changing the language reloads the page, and nothing is left in Portuguese. */
+async function checkEnglish(run, win, audit, found) {
+	win.setSize(960, 516);
+	await run("window.before = true; void myLocalCam.settings.updatePreferences({ language: 'en' }).catch(() => {}); 0");
+	await until(run, `!window.before && document.documentElement.lang === "en-US" && Boolean(document.querySelector('[title="Cameras"]'))`, "O app não passou para inglês", 20_000);
+	const leftovers = `(() => {
+		const texts = [...document.querySelectorAll("body *")].flatMap(n => [
+			...[...n.childNodes].filter(c => c.nodeType === 3).map(c => c.data), n.title, n.ariaLabel, n.placeholder,
+		]);
+		return [...new Set(texts.filter(x => x && /[À-ÖØ-öø-ú]|\\b(de|para|com|uma?|não|câmeras?)\\b/i.test(x.replace(/Portão|Layout padrão|Português/g, ""))))];
+	})()`;
+	for (const screen of ["Live", "Cameras", "Settings", "Edit layout"]) {
+		if (screen === "Edit layout") await click(run, "Live");
+		await click(run, screen);
+		await audit(`inglês ${screen}`);
+		assert.deepEqual(await run(leftovers), [], `Ficou texto em português em ${screen}`);
+	}
+	assert.deepEqual(found, [], "Problemas de leitura em inglês");
+	assert.match(await run("myLocalCam.cameras.create({ name: 'x', xaddrs: 'tapo://', username: '', password: '', lowQualityUrl: '', highQualityUrl: '' }).then(JSON.stringify, String)"), /Could not complete the operation/);
+}
 async function checkReading(run, win) {
 	await run(`(async () => {
 		for (const name of ["Portão", "Garagem"]) await myLocalCam.cameras.create({ name, xaddrs: "", username: "", password: "", lowQualityUrl: "rtsp://127.0.0.1:9/" + name.length, highQualityUrl: "" })
@@ -1370,6 +1391,7 @@ async function checkReading(run, win) {
 	assert.equal(await run(`document.activeElement === ${tile}`), true, "O foco se perdeu");
 	assert.match(await run("[...document.querySelectorAll('.sr-only')].map(n => n.textContent).join()"), /Portão: coluna 2, linha 1, largura 4, altura 5/);
 	await click(run, "Ao vivo");
+	await checkEnglish(run, win, audit, found);
 }
 app.once("before-quit", () => camera?.stop());
 // Electron ignores `process.exitCode`, and a failure would end as a success.

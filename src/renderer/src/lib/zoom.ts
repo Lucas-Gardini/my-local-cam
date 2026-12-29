@@ -1,3 +1,4 @@
+import { locale } from "@shared/i18n";
 import type { CameraFitMode } from "@shared/camera.types";
 
 /** Offsets are fractions of the visible area, so the view survives a resize. */
@@ -79,5 +80,5 @@ export function visibleRect(view: View, frame: Frame) {
 }
 
 export function formatZoom(scale: number) {
-	return `${scale.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}×`;
+	return `${scale.toLocaleString(locale(), { maximumFractionDigits: 1 })}×`;
 }

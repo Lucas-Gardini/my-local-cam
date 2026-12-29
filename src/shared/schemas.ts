@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { z } from "zod";
 import { FLOATING_ROTATIONS, MAX_TOGETHER, MIN_OPACITY } from "./floating.types";
 import { isShortcut } from "./shortcut";
@@ -31,6 +32,8 @@ const visualPreferences = z.object({
 });
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 export const updatePreferencesInputSchema = visualPreferences.extend({
+	/** Absent follows the system. */
+	language: z.enum(["pt", "en"]).nullable().optional(),
 	idleMinutes: z.number().int().min(0).max(1440).optional(),
 	offlineAlerts: z
 		.object({
@@ -56,7 +59,7 @@ export const updatePreferencesInputSchema = visualPreferences.extend({
 	defaultQuality: cameraQualitySchema.optional(),
 });
 
-const shortcutSchema = z.string().max(64).refine(isShortcut, "Atalho inválido.");
+const shortcutSchema = z.string().max(64).refine(isShortcut, { error: () => t("Atalho inválido.") });
 export const updateFloatingInputSchema = z
 	.object({
 		enabled: z.boolean(),
@@ -94,7 +97,7 @@ export const updateRemoteInputSchema = z
 const speedSchema = z.number().min(-1).max(1);
 export const ptzMoveSchema = z
 	.object({ x: speedSchema, y: speedSchema, zoom: speedSchema })
-	.refine(({ x, y, zoom }) => x || y || zoom, "Movimento vazio.");
+	.refine(({ x, y, zoom }) => x || y || zoom, { error: () => t("Movimento vazio.") });
 
 export const ptzPositionNameSchema = z
 	.string()
@@ -116,7 +119,7 @@ export const cameraInputSchema = z
 	})
 	.refine(
 		(input) => Boolean(input.xaddrs.trim() || input.lowQualityUrl.trim() || input.highQualityUrl.trim()),
-		"Informe o endereço da câmera ou uma URL de vídeo.",
+		{ error: () => t("Informe o endereço da câmera ou uma URL de vídeo.") },
 	);
 
 export const dvrInputSchema = z.object({

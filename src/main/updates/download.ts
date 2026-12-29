@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, rm } from "node:fs/promises";
@@ -56,15 +57,15 @@ export async function downloadInstaller(options: Options): Promise<Downloaded> {
 	try {
 		const statement = await get(`MyLocalCam-${version}.sigstore.json`);
 		// The app never opens an installer whose origin it cannot check, so it does not download it either.
-		if (statement.status === 404) throw new Error(NO_ORIGIN);
-		if (!fromGithub(statement) || Number(statement.headers.get("content-length")) > MAX_ATTESTATION) throw new Error(NO_DOWNLOAD);
+		if (statement.status === 404) throw new Error(t(NO_ORIGIN));
+		if (!fromGithub(statement) || Number(statement.headers.get("content-length")) > MAX_ATTESTATION) throw new Error(t(NO_DOWNLOAD));
 		const attestation: unknown = await statement.json();
 
 		alive();
 		const name = `MyLocalCam-Setup-${version}.exe`;
 		const response = await get(name);
 		const size = Number(response.headers.get("content-length"));
-		if (!fromGithub(response) || !response.body || size > MAX_INSTALLER) throw new Error(NO_DOWNLOAD);
+		if (!fromGithub(response) || !response.body || size > MAX_INSTALLER) throw new Error(t(NO_DOWNLOAD));
 		await clean();
 		await mkdir(folder, { recursive: true });
 		const file = path.join(folder, name);
@@ -75,7 +76,7 @@ export async function downloadInstaller(options: Options): Promise<Downloaded> {
 			for await (const chunk of response.body) {
 				alive();
 				length += chunk.length;
-				if (length > MAX_INSTALLER) throw new Error(NO_DOWNLOAD);
+				if (length > MAX_INSTALLER) throw new Error(t(NO_DOWNLOAD));
 				hash.update(chunk);
 				await output.write(chunk);
 				if (size) progress(Math.min(1, length / size));
@@ -83,19 +84,19 @@ export async function downloadInstaller(options: Options): Promise<Downloaded> {
 		} finally {
 			await output.close();
 		}
-		if (size && length !== size) throw new Error(NO_DOWNLOAD);
+		if (size && length !== size) throw new Error(t(NO_DOWNLOAD));
 		const sha256 = hash.digest("hex");
 		try {
 			verify(attestation, { name, sha256 });
 		} catch {
-			throw new Error(NO_ORIGIN);
+			throw new Error(t(NO_ORIGIN));
 		}
 		return { file, sha256 };
 	} catch (error) {
 		await clean().catch(() => {});
 		const { message, code } = error as NodeJS.ErrnoException;
-		if (message === NO_ORIGIN) throw error;
-		throw new Error(code === "ENOSPC" ? "Não há espaço em disco para baixar a versão nova." : NO_DOWNLOAD);
+		if (message === t(NO_ORIGIN)) throw error;
+		throw new Error(code === "ENOSPC" ? t("Não há espaço em disco para baixar a versão nova.") : t(NO_DOWNLOAD));
 	} finally {
 		clearTimeout(timer);
 	}

@@ -1,3 +1,4 @@
+import { t, type Text } from "@shared/i18n";
 import { CLIP_LIMIT_SECONDS, type ClipState } from "@shared/clips";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { cameraQualitySchema } from "@shared/schemas";
@@ -15,11 +16,13 @@ let last: ClipState["last"] = null;
 let count = 0;
 
 const length = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-const endings: Record<ClipEnd, string> = {
+const endings: Record<ClipEnd, Text | ""> = {
 	stopped: "",
 	limit: " O trecho chegou ao limite de 5 minutos.",
 	lost: " A câmera parou de enviar vídeo, e o trecho terminou antes.",
 };
+
+const ending = (reason: ClipEnd) => (endings[reason] ? t(endings[reason]) : "");
 
 /** Settles after the file is complete. */
 export async function stopClip(): Promise<void> {
@@ -40,9 +43,9 @@ export function registerClips(): void {
 	guarded.handle(IPC_CHANNELS.clipsStart, async (event, id: unknown, quality: unknown) => {
 		const { photoFolder: folder } = applicationStore.getSettings();
 		if (!folder) return { state: "no-folder" };
-		if (current) return { state: "failed", message: "Já há um trecho sendo gravado." };
+		if (current) return { state: "failed", message: t("Já há um trecho sendo gravado.") };
 		const camera = listCameras().find((candidate) => candidate.id === id && candidate.enabled);
-		if (!camera || go2rtcService.getStatus().state !== "ready") return { state: "failed", message: "Câmera indisponível." };
+		if (!camera || go2rtcService.getStatus().state !== "ready") return { state: "failed", message: t("Câmera indisponível.") };
 		const { lowStreamName, highStreamName, orientation } = toViewModel(camera);
 		const query = new URLSearchParams({
 			src: cameraQualitySchema.parse(quality) === "high" ? highStreamName : lowStreamName,
@@ -65,7 +68,7 @@ export function registerClips(): void {
 		event.sender.once("did-start-loading", leave);
 		void clip.done
 			.then(
-				({ reason, seconds }) => ({ saved: true, message: `Trecho de ${length(seconds)} salvo.${endings[reason]}` }),
+				({ reason, seconds }) => ({ saved: true, message: t("Trecho de {0} salvo.{1}", length(seconds), ending(reason)) }),
 				(error: Error) => ({ saved: false, message: error.message }),
 			)
 			.then((result) => {

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { randomBytes, scrypt, createCipheriv, createDecipheriv } from "node:crypto";
 import { z } from "zod";
 const binary = (length: number) =>
@@ -22,7 +23,7 @@ function derive(password: string, salt: Buffer) {
 	);
 }
 export async function seal(text: string, password: string) {
-	if (password.length < 10) throw new Error("Use pelo menos 10 caracteres para proteger o backup.");
+	if (password.length < 10) throw new Error(t("Use pelo menos 10 caracteres para proteger o backup."));
 	const salt = randomBytes(16),
 		iv = randomBytes(12);
 	const cipher = createCipheriv("aes-256-gcm", await derive(password, salt), iv);
@@ -43,6 +44,6 @@ export async function open(input: unknown, password: string) {
 		cipher.setAuthTag(tag);
 		return Buffer.concat([cipher.update(data, "base64"), cipher.final()]).toString("utf8");
 	} catch {
-		throw new Error("Senha incorreta ou backup protegido inválido.");
+		throw new Error(t("Senha incorreta ou backup protegido inválido."));
 	}
 }

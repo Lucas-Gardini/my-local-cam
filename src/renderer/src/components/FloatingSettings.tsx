@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import {
 	FLOATING_ROTATIONS,
@@ -12,8 +13,8 @@ import { useFloating } from "../stores/floatingStore";
 import { Toggle } from "./Toggle";
 
 const actions: { name: FloatingShortcut; label: string }[] = [
-	{ name: "toggleShortcut", label: "Mostrar ou esconder" },
-	{ name: "nextShortcut", label: "Próxima câmera ou grupo" },
+	{ name: "toggleShortcut", label: t("Mostrar ou esconder") },
+	{ name: "nextShortcut", label: t("Próxima câmera ou grupo") },
 ];
 
 const selectStyle =
@@ -41,7 +42,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 		try {
 			await window.myLocalCam.floating.update(input);
 		} catch {
-			setError("Não foi possível salvar. Tente novamente.");
+			setError(t("Não foi possível salvar. Tente novamente."));
 		}
 	}
 
@@ -56,11 +57,11 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 		if (event.repeat || /^(Control|Alt|AltGraph|Shift|Meta)$/.test(event.key)) return;
 		const shortcut = shortcutFromKey(event.nativeEvent);
 		if (!shortcut) {
-			setHint("Use Ctrl ou Alt com uma tecla F, ou dois modificadores com outra tecla.");
+			setHint(t("Use Ctrl ou Alt com uma tecla F, ou dois modificadores com outra tecla."));
 			return;
 		}
 		if (actions.some((other) => other.name !== name && floating?.[other.name] === shortcut)) {
-			setHint("Esse atalho já é usado na outra ação.");
+			setHint(t("Esse atalho já é usado na outra ação."));
 			return;
 		}
 		setRecording(null);
@@ -70,23 +71,22 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 	return (
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
-				<h2 className="text-sm font-semibold text-zinc-100">Câmera flutuante</h2>
+				<h2 className="text-sm font-semibold text-zinc-100">{t("Câmera flutuante")}</h2>
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-					Câmeras no canto da tela, por cima do jogo ou programa em uso. Funciona com jogos em
-					janela sem bordas.
+					{t("Câmeras no canto da tela, por cima do jogo ou programa em uso. Funciona com jogos em janela sem bordas.")}
 				</p>
 			</div>
 			<div className="flex flex-col gap-5">
 				<div className="flex items-center justify-between gap-4">
 					<div>
-						<div className="text-sm font-medium text-zinc-100">Ativar câmera flutuante</div>
+						<div className="text-sm font-medium text-zinc-100">{t("Ativar câmera flutuante")}</div>
 						<p className="mt-0.5 text-xs text-zinc-400">
-							Os atalhos funcionam em qualquer programa enquanto o MyLocalCam estiver aberto.
+							{t("Os atalhos funcionam em qualquer programa enquanto o MyLocalCam estiver aberto.")}
 						</p>
 					</div>
 					<Toggle
 						checked={floating.enabled}
-						label="Ativar câmera flutuante"
+						label={t("Ativar câmera flutuante")}
 						onChange={(enabled) => void update({ enabled })}
 					/>
 				</div>
@@ -99,19 +99,19 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 									<div className="text-sm font-medium text-zinc-100">{label}</div>
 									<p aria-live="polite" className="mt-0.5 text-xs text-zinc-400">
 										{recording === name ? (
-											hint || "Pressione o novo atalho. Esc cancela."
+											hint || t("Pressione o novo atalho. Esc cancela.")
 										) : floating.unavailable.includes(name) ? (
 											<span className="text-red-400">
-												Em uso por outro programa. Escolha outro atalho.
+												{t("Em uso por outro programa. Escolha outro atalho.")}
 											</span>
 										) : (
-											"Clique no atalho para trocar."
+											t("Clique no atalho para trocar.")
 										)}
 									</p>
 								</div>
 								<button
 									type="button"
-									aria-label={`${label}: ${formatShortcut(floating[name])}. Trocar atalho`}
+									aria-label={t("{0}: {1}. Trocar atalho", label, formatShortcut(floating[name]))}
 									className="settings-secondary shrink-0 font-mono"
 									onClick={() => {
 										setHint("");
@@ -122,15 +122,15 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 										if (recording === name) record(name, event);
 									}}
 								>
-									{recording === name ? "Aguardando…" : formatShortcut(floating[name])}
+									{recording === name ? t("Aguardando…") : formatShortcut(floating[name])}
 								</button>
 							</div>
 						))}
 
 						{cameras.length > 1 && (
 							<fieldset>
-								<legend className="text-sm font-medium text-zinc-100">Câmeras que aparecem</legend>
-								<p className="mt-0.5 text-xs text-zinc-400">Uma câmera nova entra sozinha.</p>
+								<legend className="text-sm font-medium text-zinc-100">{t("Câmeras que aparecem")}</legend>
+								<p className="mt-0.5 text-xs text-zinc-400">{t("Uma câmera nova entra sozinha.")}</p>
 								<div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
 									{cameras.map((camera) => (
 										<label key={camera.id} className="inline-flex cursor-pointer items-center gap-2">
@@ -141,7 +141,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 												onChange={(event) => void update({ skip: change(camera.id, event.target.checked) })}
 											/>
 											{camera.name}
-											{!camera.enabled && <span className="text-zinc-400">(pausada)</span>}
+											{!camera.enabled && <span className="text-zinc-400">{t("(pausada)")}</span>}
 										</label>
 									))}
 								</div>
@@ -151,10 +151,10 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 						<div className="flex items-center justify-between gap-4">
 							<div>
 								<label htmlFor="floating-together" className="text-sm font-medium text-zinc-100">
-									Câmeras juntas
+									{t("Câmeras juntas")}
 								</label>
 								<p className="mt-0.5 text-xs text-zinc-400">
-									Cada uma é um vídeo a mais aberto durante o jogo.
+									{t("Cada uma é um vídeo a mais aberto durante o jogo.")}
 								</p>
 							</div>
 							<select
@@ -173,7 +173,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 
 						<div className="flex items-center justify-between gap-4">
 							<label htmlFor="floating-rotation" className="text-sm font-medium text-zinc-100">
-								Trocar sozinha
+								{t("Trocar sozinha")}
 							</label>
 							<select
 								id="floating-rotation"
@@ -183,7 +183,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 							>
 								{FLOATING_ROTATIONS.map((seconds) => (
 									<option key={seconds} value={seconds}>
-										{!seconds ? "Não" : seconds < 60 ? `A cada ${seconds} s` : `A cada ${seconds / 60} min`}
+										{!seconds ? t("Não") : seconds < 60 ? t("A cada {0} s", seconds) : t("A cada {0} min", seconds / 60)}
 									</option>
 								))}
 							</select>
@@ -192,7 +192,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 						{floating.fadeable && (
 							<div className="flex items-center justify-between gap-4">
 								<label htmlFor="floating-opacity" className="text-sm font-medium text-zinc-100">
-									Transparência
+									{t("Transparência")}
 								</label>
 								<select
 									id="floating-opacity"
@@ -202,7 +202,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 								>
 									{OPACITIES.map((opacity) => (
 										<option key={opacity} value={opacity}>
-											{opacity === 100 ? "Nenhuma" : `${100 - opacity}%`}
+											{opacity === 100 ? t("Nenhuma") : `${100 - opacity}%`}
 										</option>
 									))}
 								</select>
@@ -212,9 +212,9 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 						<div className="flex items-center justify-between gap-4">
 							<div>
 								<label htmlFor="floating-quality" className="text-sm font-medium text-zinc-100">
-									Qualidade
+									{t("Qualidade")}
 								</label>
-								<p className="mt-0.5 text-xs text-zinc-400">SD pesa menos durante o jogo.</p>
+								<p className="mt-0.5 text-xs text-zinc-400">{t("SD pesa menos durante o jogo.")}</p>
 							</div>
 							<select
 								id="floating-quality"
@@ -231,23 +231,23 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 
 						<div className="flex items-center justify-between gap-4">
 							<div>
-								<div className="text-sm font-medium text-zinc-100">Som da câmera</div>
+								<div className="text-sm font-medium text-zinc-100">{t("Som da câmera")}</div>
 								{together > 1 && (
-									<p className="mt-0.5 text-xs text-zinc-400">Só toca com uma câmera por vez na tela.</p>
+									<p className="mt-0.5 text-xs text-zinc-400">{t("Só toca com uma câmera por vez na tela.")}</p>
 								)}
 							</div>
 							<Toggle
 								checked={floating.audio}
-								label="Som da câmera"
+								label={t("Som da câmera")}
 								onChange={(audio) => void update({ audio })}
 							/>
 						</div>
 
 						<div className="flex items-center justify-between gap-4">
 							<div>
-								<div className="text-sm font-medium text-zinc-100">Posição e tamanho</div>
+								<div className="text-sm font-medium text-zinc-100">{t("Posição e tamanho")}</div>
 								<p className="mt-0.5 text-xs text-zinc-400">
-									Fora do ajuste, os cliques passam direto para o programa de trás.
+									{t("Fora do ajuste, os cliques passam direto para o programa de trás.")}
 								</p>
 							</div>
 							<button
@@ -256,16 +256,16 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 								onClick={() =>
 									void window.myLocalCam.floating
 										.adjust(!floating.adjusting)
-										.catch(() => setError("Não foi possível abrir a câmera flutuante."))
+										.catch(() => setError(t("Não foi possível abrir a câmera flutuante.")))
 								}
 							>
-								{floating.adjusting ? "Concluir ajuste" : "Ajustar"}
+								{floating.adjusting ? t("Concluir ajuste") : t("Ajustar")}
 							</button>
 						</div>
 
 						{idleLock && (
 							<p className="text-xs text-zinc-400">
-								Com a câmera flutuante na tela, o app não bloqueia por inatividade.
+								{t("Com a câmera flutuante na tela, o app não bloqueia por inatividade.")}
 							</p>
 						)}
 					</>

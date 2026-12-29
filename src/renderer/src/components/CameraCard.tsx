@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import { type Orientation, pictureMatrix } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
@@ -159,7 +160,7 @@ export function CameraCard({
 	}, [video]);
 
 	async function takePicture(): Promise<Blob> {
-		if (!live) throw new Error("Falha ao capturar imagem.");
+		if (!live) throw new Error(t("Falha ao capturar imagem."));
 		const canvas = document.createElement("canvas");
 		const part = visibleRect(zoom.view, zoom.frame());
 		canvas.width = part.width;
@@ -172,7 +173,7 @@ export function CameraCard({
 			const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
 			if (blob) return blob;
 		}
-		throw new Error("Falha ao capturar imagem.");
+		throw new Error(t("Falha ao capturar imagem."));
 	}
 	const take = useRef(takePicture);
 	take.current = takePicture;
@@ -187,7 +188,7 @@ export function CameraCard({
 		try {
 			blob = await takePicture();
 		} catch {
-			setError("Falha ao capturar imagem.");
+			setError(t("Falha ao capturar imagem."));
 			return;
 		}
 		if (!video.isConnected) return;
@@ -199,7 +200,7 @@ export function CameraCard({
 				window.clearTimeout(copyTimer.current);
 				copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
 			} catch {
-				if (video.isConnected) setError("Não foi possível copiar a imagem. Tente salvar o PNG.");
+				if (video.isConnected) setError(t("Não foi possível copiar a imagem. Tente salvar o PNG."));
 			}
 			return;
 		}
@@ -227,7 +228,7 @@ export function CameraCard({
 		setFitBusy(true);
 		setError("");
 		void onOrientationChange?.(camera.id, orientation)
-			.catch(() => setError("Não foi possível salvar a posição da imagem."))
+			.catch(() => setError(t("Não foi possível salvar a posição da imagem.")))
 			.finally(() => setFitBusy(false));
 	}
 
@@ -307,15 +308,15 @@ export function CameraCard({
 						<VideoOff className="h-5 w-5" strokeWidth={1.6} />
 					</div>
 					<div className="space-y-1">
-						<p className="text-sm font-medium text-zinc-100">ffmpeg não instalado</p>
+						<p className="text-sm font-medium text-zinc-100">{t("ffmpeg não instalado")}</p>
 						<p className="mx-auto hidden max-w-xs text-xs leading-snug text-zinc-400 [@container(min-height:240px)]:block">
-							Instale o FFmpeg para usar esta webcam USB.
+							{t("Instale o FFmpeg para usar esta webcam USB.")}
 						</p>
 					</div>
 					{onEdit && (
 						<button type="button" onClick={() => onEdit(camera.id)} className={mainAction}>
 							<Pencil className="h-3.5 w-3.5" />
-							Editar câmera
+							{t("Editar câmera")}
 						</button>
 					)}
 				</div>
@@ -345,18 +346,18 @@ export function CameraCard({
 						{failure.action === "edit" && onEdit && (
 							<button type="button" onClick={() => onEdit(camera.id)} className={mainAction}>
 								<Pencil className="h-3.5 w-3.5" />
-								Editar câmera
+								{t("Editar câmera")}
 							</button>
 						)}
 						{failure.action === "sd" && (
 							<button type="button" onClick={() => onQualityChange("low")} className={mainAction}>
-								Usar SD
+								{t("Usar SD")}
 							</button>
 						)}
 						{onFind && camera.findable && (state.reason === "timeout" || state.reason === "unavailable") && (
 							<button type="button" onClick={() => onFind(camera.id)} className={otherAction}>
 								<Radar className="h-3.5 w-3.5" />
-								Procurar na rede
+								{t("Procurar na rede")}
 							</button>
 						)}
 						<button
@@ -369,7 +370,7 @@ export function CameraCard({
 							}
 						>
 							<RefreshCw className="h-3.5 w-3.5" />
-							Tentar novamente
+							{t("Tentar novamente")}
 						</button>
 					</div>
 				</div>
@@ -415,13 +416,13 @@ export function CameraCard({
 			{clip.seconds !== null && (
 				<button
 					type="button"
-					title="Terminar o trecho (G)"
+					title={t("Terminar o trecho (G)")}
 					disabled={clip.busy}
 					onClick={() => void clip.toggle()}
 					className="absolute left-3.5 top-3 z-30 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 font-mono text-xs tabular-nums text-white transition-colors hover:bg-black"
 				>
 					<span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />
-					Gravando {formatClip(clip.seconds)} / {formatClip(CLIP_LIMIT_SECONDS)}
+					{t("Gravando")} {formatClip(clip.seconds)} / {formatClip(CLIP_LIMIT_SECONDS)}
 				</button>
 			)}
 
@@ -444,7 +445,7 @@ export function CameraCard({
 						role="status"
 						className="absolute bottom-full right-3 mb-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-zinc-950 shadow-lg"
 					>
-						Imagem copiada
+						{t("Imagem copiada")}
 					</span>
 				)}
 				{error && (
@@ -465,13 +466,13 @@ export function CameraCard({
 					<div className="camera-label mt-0.5 flex items-center gap-1.5 text-sm font-semibold leading-tight text-white">
 						<span className="truncate">{camera.name}</span>
 						{live && audio && !muted && (
-							<Volume2 size={13} role="img" aria-label="Áudio ligado" className="shrink-0" />
+							<Volume2 size={13} role="img" aria-label={t("Áudio ligado")} className="shrink-0" />
 						)}
 						{zoom.zoomed && (
 							<button
 								type="button"
-								title="Zoom digital: voltar ao normal (0)"
-								aria-label={`Zoom digital ${formatZoom(zoom.view.scale)}, voltar ao normal`}
+								title={t("Zoom digital: voltar ao normal (0)")}
+								aria-label={t("Zoom digital {0}, voltar ao normal", formatZoom(zoom.view.scale))}
 								onClick={zoom.reset}
 								className="pointer-events-auto shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-xs tabular-nums text-zinc-100 transition-colors hover:bg-black/85"
 							>
@@ -492,7 +493,7 @@ export function CameraCard({
 				>
 					<button
 						type="button"
-						title={quality === "high" ? "Trocar para SD" : "Trocar para HD"}
+						title={quality === "high" ? t("Trocar para SD") : t("Trocar para HD")}
 						onClick={() => onQualityChange(quality === "high" ? "low" : "high")}
 						className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 font-mono text-xs font-semibold text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 					>
@@ -501,22 +502,22 @@ export function CameraCard({
 					{onQualityReset && (
 						<button
 							type="button"
-							title="Voltar à qualidade padrão"
+							title={t("Voltar à qualidade padrão")}
 							onClick={onQualityReset}
 							className="rounded-md border border-white/20 bg-black/50 px-1.5 py-0.5 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-black/75"
 						>
-							Padrão
+							{t("Padrão")}
 						</button>
 					)}
 					{onRecordings && camera.recordings && (
 						<button
 							type="button"
-							title="Ver o que o DVR gravou"
+							title={t("Ver o que o DVR gravou")}
 							onClick={onRecordings}
 							className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:bg-black/75"
 						>
 							<History size={14} />
-							Gravações
+							{t("Gravações")}
 						</button>
 					)}
 					{camera.ptz && state.status === "online" && !covered && (
@@ -526,7 +527,7 @@ export function CameraCard({
 						<button
 							type="button"
 							className={iconButton}
-							title={muted ? "Ativar áudio (M)" : "Silenciar (M)"}
+							title={muted ? t("Ativar áudio (M)") : t("Silenciar (M)")}
 							disabled={!live || !audio}
 							onClick={() => video && toggleAudio(video)}
 						>
@@ -538,7 +539,7 @@ export function CameraCard({
 						)}
 						<button
 							type="button"
-							title="Salvar quadro PNG (S)"
+							title={t("Salvar quadro PNG (S)")}
 							className={iconButton}
 							disabled={!live}
 							onClick={() => void capture()}
@@ -547,8 +548,8 @@ export function CameraCard({
 						</button>
 						<button
 							type="button"
-							title="Copiar imagem para a área de transferência"
-							aria-label="Copiar imagem para a área de transferência"
+							title={t("Copiar imagem para a área de transferência")}
+							aria-label={t("Copiar imagem para a área de transferência")}
 							className={iconButton}
 							disabled={!live}
 							onClick={() => void capture("clipboard")}
@@ -560,15 +561,15 @@ export function CameraCard({
 							className={iconButton}
 							title={
 								camera.fitMode === "cover"
-									? "Exibir imagem inteira"
-									: "Preencher área (pode cortar as bordas)"
+									? t("Exibir imagem inteira")
+									: t("Preencher área (pode cortar as bordas)")
 							}
 							disabled={fitBusy}
 							onClick={() => {
 								setFitBusy(true);
 								setError("");
 								void onFitModeChange(camera.id, camera.fitMode === "cover" ? "contain" : "cover")
-									.catch(() => setError("Não foi possível salvar o enquadramento."))
+									.catch(() => setError(t("Não foi possível salvar o enquadramento.")))
 									.finally(() => setFitBusy(false));
 							}}
 						>
@@ -578,7 +579,7 @@ export function CameraCard({
 							<button
 								type="button"
 								className={iconButton}
-								title={clip.seconds === null ? "Gravar trecho (G)" : "Terminar o trecho (G)"}
+								title={clip.seconds === null ? t("Gravar trecho (G)") : t("Terminar o trecho (G)")}
 								disabled={!canRecord}
 								onClick={() => void clip.toggle()}
 							>
@@ -590,7 +591,7 @@ export function CameraCard({
 								<button
 									type="button"
 									className={iconButton}
-									title="Girar 90°"
+									title={t("Girar 90°")}
 									disabled={fitBusy}
 									onClick={() => turn({ rotation: ((rotation + 90) % 360) as Orientation["rotation"], mirrored })}
 								>
@@ -599,7 +600,7 @@ export function CameraCard({
 								<button
 									type="button"
 									className={iconButton}
-									title="Espelhar"
+									title={t("Espelhar")}
 									aria-pressed={mirrored}
 									disabled={fitBusy}
 									onClick={() => turn({ rotation, mirrored: !mirrored })}
@@ -611,7 +612,7 @@ export function CameraCard({
 						<button
 							type="button"
 							className={iconButton}
-							title="Recarregar"
+							title={t("Recarregar")}
 							onClick={reconnect}
 						>
 							<RefreshCw size={14} />

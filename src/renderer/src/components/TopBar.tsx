@@ -1,3 +1,4 @@
+import { locale, t } from "@shared/i18n";
 import { useEffect, useState } from "react";
 import {
 	Camera,
@@ -46,15 +47,14 @@ function LiveClock() {
 		return () => window.clearInterval(timer);
 	}, []);
 
-	const day = String(now.getDate()).padStart(2, "0");
-	const month = String(now.getMonth() + 1).padStart(2, "0");
+	const date = now.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" });
 	const hours = String(now.getHours()).padStart(2, "0");
 	const minutes = String(now.getMinutes()).padStart(2, "0");
 	const seconds = String(now.getSeconds()).padStart(2, "0");
 
 	return (
 		<span className="hidden select-none font-mono text-xs tabular-nums tracking-wider text-zinc-400 sm:inline">
-			{day}/{month} · {hours}:{minutes}:{seconds}
+			{date} · {hours}:{minutes}:{seconds}
 		</span>
 	);
 }
@@ -72,7 +72,7 @@ export function WindowControls() {
 			<button
 				type="button"
 				onClick={() => void window.myLocalCam.window.minimize()}
-				title="Minimizar"
+				title={t("Minimizar")}
 				className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 			>
 				<Minus className="h-3.5 w-3.5" />
@@ -80,7 +80,7 @@ export function WindowControls() {
 			<button
 				type="button"
 				onClick={() => void window.myLocalCam.window.toggleMaximize()}
-				title={maximized ? "Restaurar" : "Maximizar"}
+				title={maximized ? t("Restaurar") : t("Maximizar")}
 				className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 			>
 				{maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
@@ -88,7 +88,7 @@ export function WindowControls() {
 			<button
 				type="button"
 				onClick={() => void window.myLocalCam.window.close()}
-				title="Fechar"
+				title={t("Fechar")}
 				className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
 			>
 				<X className="h-3.5 w-3.5" />
@@ -98,9 +98,9 @@ export function WindowControls() {
 }
 
 const presets: Array<{ id: LayoutPreset; label: string; Icon: typeof PanelLeft }> = [
-	{ id: "focus", label: "Foco", Icon: PanelLeft },
-	{ id: "grid", label: "Grade", Icon: LayoutGrid },
-	{ id: "strip", label: "Tira", Icon: Columns3 },
+	{ id: "focus", label: t("Foco"), Icon: PanelLeft },
+	{ id: "grid", label: t("Grade"), Icon: LayoutGrid },
+	{ id: "strip", label: t("Tira"), Icon: Columns3 },
 ];
 
 export function TopBar({
@@ -141,7 +141,7 @@ export function TopBar({
 						{!auxiliary && onSelectPreset && (
 							<div
 								role="group"
-								aria-label="Composição rápida"
+								aria-label={t("Composição rápida")}
 								className="flex items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-0.5"
 							>
 								{presets.map(({ id, label, Icon }) => {
@@ -178,10 +178,10 @@ export function TopBar({
 				{lightened && (
 					<span
 						role="status"
-						title="Outro programa está usando muito a placa de vídeo. A qualidade volta sozinha depois."
+						title={t("Outro programa está usando muito a placa de vídeo. A qualidade volta sozinha depois.")}
 						className="whitespace-nowrap rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400"
 					>
-						SD automático
+						{t("SD automático")}
 					</span>
 				)}
 				<LiveClock />
@@ -189,7 +189,7 @@ export function TopBar({
 					<button
 						type="button"
 						onClick={onPhotographAll}
-						title="Fotografar todas"
+						title={t("Fotografar todas")}
 						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 					>
 						<Camera className="h-3.5 w-3.5" />
@@ -199,7 +199,7 @@ export function TopBar({
 				<button
 					type="button"
 					onClick={onToggleFullscreen}
-					title="Tela cheia (F11)"
+					title={t("Tela cheia (F11)")}
 					className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 				>
 					<Maximize className="h-3.5 w-3.5" />
@@ -208,7 +208,7 @@ export function TopBar({
 					<button
 						type="button"
 						onClick={onLock}
-						title="Bloquear agora (Ctrl+Shift+L)"
+						title={t("Bloquear agora (Ctrl+Shift+L)")}
 						className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 					>
 						<Lock className="h-3.5 w-3.5" />
@@ -219,7 +219,7 @@ export function TopBar({
 					<button
 						type="button"
 						onClick={onToggleEditing}
-						title="Editar layout"
+						title={t("Editar layout")}
 						aria-current={editing ? "page" : undefined}
 						className={
 							editing
@@ -228,7 +228,7 @@ export function TopBar({
 						}
 					>
 						{editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
-						{editing ? "Concluir" : "Editar layout"}
+						{editing ? t("Concluir") : t("Editar layout")}
 					</button>
 				)}
 

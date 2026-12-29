@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { Cam } from "onvif";
 import { onvifChannelOf } from "@shared/dvr";
 import type { Camera, PtzCapabilities, PtzMove, PtzPositions } from "@shared/camera.types";
@@ -42,7 +43,7 @@ function onvifMotion({ cam, profileToken }: OnvifTarget, caps: PtzCapabilities) 
 		await new Promise<void>((resolve, reject) => {
 			cam.stop({ profileToken, panTilt: caps.panTilt, zoom: caps.zoom }, (err) =>
 				// A camera without this command ends the movement by its own time limit.
-				err && !hungUp(err) ? reject(new Error("Falha ao parar PTZ.")) : resolve(),
+				err && !hungUp(err) ? reject(new Error(t("Falha ao parar PTZ."))) : resolve(),
 			);
 		});
 	}
@@ -56,7 +57,7 @@ function onvifMotion({ cam, profileToken }: OnvifTarget, caps: PtzCapabilities) 
 			await new Promise<void>((resolve, reject) => {
 				cam.continuousMove(
 					{ profileToken, x, y, zoom, onlySendPanTilt: !zoom, onlySendZoom: !!zoom, timeout: MOVE_LIMIT },
-					(err) => (err ? reject(new Error("Falha no movimento PTZ.")) : resolve()),
+					(err) => (err ? reject(new Error(t("Falha no movimento PTZ."))) : resolve()),
 				);
 			});
 		},
@@ -87,7 +88,7 @@ async function xmController(camera: Camera): Promise<Controller> {
 async function onvifController(camera: Camera): Promise<Controller | null> {
 	const start = generation;
 	const cam = await connectCam(camera);
-	if (start !== generation) throw new Error("Operação cancelada.");
+	if (start !== generation) throw new Error(t("Operação cancelada."));
 	// Moving the camera of another channel would be worse than not moving any.
 	if (camera.sourceType === "rtsp" && channelUnknown(camera, cam.profiles ?? [])) return null;
 	const profile = channelProfiles(cam.profiles ?? [], onvifChannelOf(camera.xaddrs)).find(
@@ -108,14 +109,14 @@ async function onvifController(camera: Camera): Promise<Controller | null> {
 }
 
 export async function ptzCapabilities(camera: Camera): Promise<PtzCapabilities> {
-	if (!hasPtz(camera) || !camera.enabled) throw new Error("PTZ indisponível.");
+	if (!hasPtz(camera) || !camera.enabled) throw new Error(t("PTZ indisponível."));
 	const start = generation;
 	const xm = camera.sourceType === "dvrip";
 	const controller = await (xm ? xmController(camera) : onvifController(camera));
 	const previous = controllers.get(camera.id);
 	if (start !== generation || previous?.motion.moving()) {
 		void controller?.close?.();
-		throw new Error(start !== generation ? "Operação cancelada." : "PTZ ocupado.");
+		throw new Error(start !== generation ? t("Operação cancelada.") : t("PTZ ocupado."));
 	}
 	void previous?.close?.();
 	if (!controller) {
@@ -137,7 +138,7 @@ export async function ptz(camera: Camera, move: PtzMove | null) {
 		!camera.enabled ||
 		!(move.zoom ? controller.zoom : controller.panTilt)
 	)
-		throw new Error("Comando PTZ indisponível.");
+		throw new Error(t("Comando PTZ indisponível."));
 	await controller.motion.move(move);
 }
 
@@ -149,13 +150,13 @@ const xml = (text: string) =>
 function readyTarget(camera: Camera): OnvifTarget | undefined {
 	const controller = controllers.get(camera.id);
 	if (!controller || camera.updatedAt !== controller.updatedAt || !camera.enabled)
-		throw new Error("Comando PTZ indisponível.");
-	if (controller.motion.moving()) throw new Error("PTZ ocupado.");
+		throw new Error(t("Comando PTZ indisponível."));
+	if (controller.motion.moving()) throw new Error(t("PTZ ocupado."));
 	return controller.onvif;
 }
 function targetWithPositions(camera: Camera): OnvifTarget {
 	const target = readyTarget(camera);
-	if (!target) throw new Error("Comando PTZ indisponível.");
+	if (!target) throw new Error(t("Comando PTZ indisponível."));
 	return target;
 }
 
@@ -163,8 +164,8 @@ function request<T = void>(send: (done: (error?: Error | null, result?: T) => vo
 	const start = generation;
 	return new Promise((resolve, reject) =>
 		send((error, result) => {
-			if (error) reject(new Error("A câmera recusou o comando."));
-			else if (start !== generation) reject(new Error("Operação cancelada."));
+			if (error) reject(new Error(t("A câmera recusou o comando.")));
+			else if (start !== generation) reject(new Error(t("Operação cancelada.")));
 			else resolve(result as T);
 		}),
 	);
@@ -176,7 +177,7 @@ async function readPositions({ cam, profileToken }: OnvifTarget) {
 	);
 	return Object.entries(byToken).map(([token, { name }]) => ({
 		token,
-		name: (typeof name === "string" || typeof name === "number" ? String(name).trim() : "") || `Posição ${token}`,
+		name: (typeof name === "string" || typeof name === "number" ? String(name).trim() : "") || t("Posição {0}", token),
 	}));
 }
 
@@ -197,7 +198,7 @@ export async function ptzPositions(camera: Camera): Promise<PtzPositions | null>
 export async function ptzGoTo(camera: Camera, token: string | null): Promise<void> {
 	const { cam, profileToken, saved } = targetWithPositions(camera);
 	if (token === null ? !saved?.home : !saved?.positions.some((position) => position.token === token))
-		throw new Error("Posição desconhecida.");
+		throw new Error(t("Posição desconhecida."));
 	await request((done) =>
 		token === null
 			? cam.gotoHomePosition({ profileToken }, done)
@@ -214,7 +215,7 @@ export async function ptzSavePosition(camera: Camera, name: string, replace: boo
 	target.saved = { positions, home };
 	const key = name.toLocaleLowerCase();
 	const same = positions.filter((position) => position.name.toLocaleLowerCase() === key);
-	if (same.length > 1) throw new Error("Nome repetido na câmera.");
+	if (same.length > 1) throw new Error(t("Nome repetido na câmera."));
 	if (same.length && !replace) return { state: "exists" as const, current: target.saved };
 	const presetToken = same.length ? xml(same[0].token) : undefined;
 	await request((done) => cam.setPreset({ profileToken, presetName: xml(name), presetToken }, done));

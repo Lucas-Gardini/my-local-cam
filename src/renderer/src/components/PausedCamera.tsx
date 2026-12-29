@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { Pause, Play } from "lucide-react";
 import { useState } from "react";
 
@@ -7,13 +8,13 @@ export function PausedCamera({ name, onActivate }: { name: string; onActivate: (
 	const [failed, setFailed] = useState(false);
 	return (
 		<section
-			aria-label={`${name}, pausada`}
+			aria-label={t("{0}, pausada", name)}
 			className="flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-md border border-dashed border-zinc-800 p-3 text-center"
 		>
 			<Pause className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
 			<p className="max-w-full truncate text-sm font-medium text-zinc-300">{name}</p>
 			<p role={failed ? "alert" : undefined} className="text-xs text-zinc-400">
-				{failed ? "Não foi possível ativar. Tente de novo." : "Pausada"}
+				{failed ? t("Não foi possível ativar. Tente de novo.") : t("Pausada")}
 			</p>
 			<button
 				type="button"
@@ -28,7 +29,7 @@ export function PausedCamera({ name, onActivate }: { name: string; onActivate: (
 				className="settings-secondary flex shrink-0 items-center gap-1.5"
 			>
 				<Play className="h-3.5 w-3.5" />
-				Ativar
+				{t("Ativar")}
 			</button>
 		</section>
 	);

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 /** For screen readers. The attempts in between a fall and the return say nothing. */
 export function createStatusAnnouncer() {
 	const down = new Set<string>();
@@ -13,7 +14,7 @@ export function createStatusAnnouncer() {
 				fell.push(name);
 			} else if (status === "online" && down.delete(id)) back.push(name);
 		}
-		return [fell.length && `${fell.join(", ")}: sem sinal.`, back.length && `${back.join(", ")}: ao vivo de novo.`]
+		return [fell.length && t("{0}: sem sinal.", fell.join(", ")), back.length && t("{0}: ao vivo de novo.", back.join(", "))]
 			.filter(Boolean)
 			.join(" ");
 	};

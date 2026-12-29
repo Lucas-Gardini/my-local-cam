@@ -1,4 +1,5 @@
 import { VideoRTC } from "/video-rtc.js";
+import { t } from "/text.js";
 import { arrange, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
 
 const view = document.getElementById("view");
@@ -58,13 +59,13 @@ class RemoteCamera extends VideoRTC {
 		// Runs along with the reconnection of VideoRTC. Repeated failures are the video, not the network.
 		this.video.addEventListener("error", () => {
 			this.failures++;
-			this.report("Reconectando…");
+			this.report(t("Reconectando…"));
 		});
 	}
 	report(text) {
 		const refused = text && this.failures > 2;
 		if (this.status)
-			this.status.textContent = refused ? "Este aparelho não conseguiu abrir o vídeo desta câmera." : text;
+			this.status.textContent = refused ? t("Este aparelho não conseguiu abrir o vídeo desta câmera.") : text;
 	}
 	onopen() {
 		const modes = super.onopen();
@@ -74,15 +75,15 @@ class RemoteCamera extends VideoRTC {
 			if (message.type === "error")
 				this.report(
 					/codec/i.test(message.value)
-						? "Este navegador não abre o formato desta câmera."
-						: "Câmera sem sinal.",
+						? t("Este navegador não abre o formato desta câmera.")
+						: t("Câmera sem sinal."),
 				);
 			if (start) start(message);
 		};
 		return modes;
 	}
 	onclose() {
-		this.report("Reconectando…");
+		this.report(t("Reconectando…"));
 		return super.onclose();
 	}
 	onmjpeg() {
@@ -116,7 +117,7 @@ function place(node, { rotation, mirrored }) {
 }
 
 function player(camera, high) {
-	const status = element("span", { className: "status", textContent: "Conectando…" });
+	const status = element("span", { className: "status", textContent: t("Conectando…") });
 	const video = document.createElement("remote-camera");
 	video.status = status;
 	place(video, camera);
@@ -143,16 +144,16 @@ function message(title, text) {
 function pairing() {
 	watching = false;
 	show(`pair${notice}`, () => {
-		const input = element("input", { maxLength: 12, autocomplete: "off", ariaLabel: "Código de acesso" });
+		const input = element("input", { maxLength: 12, autocomplete: "off", ariaLabel: t("Código de acesso") });
 		const form = element(
 			"form",
 			{ className: "message" },
-			element("h1", { textContent: "Conectar este aparelho" }),
+			element("h1", { textContent: t("Conectar este aparelho") }),
 			element("p", {
-				textContent: "No computador, abra MyLocalCam → Ajustes → Acesso por outros aparelhos e gere um código.",
+				textContent: t("No computador, abra MyLocalCam → Ajustes → Acesso por outros aparelhos e gere um código."),
 			}),
 			input,
-			element("button", { className: "primary", textContent: "Conectar" }),
+			element("button", { className: "primary", textContent: t("Conectar") }),
 			element("p", { className: "error", textContent: notice }),
 		);
 		form.addEventListener("submit", (event) => {
@@ -170,8 +171,8 @@ function button(textContent, ariaLabel, run, className = "") {
 }
 /** The text changes in place: building the screen again would restart the videos. */
 function paceButton(what) {
-	const text = () => (pace ? `Rodar: ${pace} s` : "Rodar: não");
-	return button(text(), `Trocar de ${what} sozinho`, (node) => {
+	const text = () => (pace ? t("Rodar: {0} s", pace) : t("Rodar: não"));
+	return button(text(), t(what === "layout" ? "Trocar de layout sozinho" : "Trocar de câmera sozinho"), (node) => {
 		pace = PACES[(PACES.indexOf(pace) + 1) % PACES.length];
 		saved.write("pace", pace);
 		node.textContent = text();
@@ -194,7 +195,7 @@ function grid() {
 				const { video, status } = player(camera, false);
 				const tile = element(
 					"button",
-					{ className: "camera", type: "button", ariaLabel: `Ampliar ${camera.name}` },
+					{ className: "camera", type: "button", ariaLabel: t("Ampliar {0}", camera.name) },
 					video,
 					status,
 					element("span", { className: "name", textContent: camera.name }),
@@ -221,7 +222,7 @@ function grid() {
 		const bar = element(
 			"div",
 			{ className: "bar" },
-			button(chosen?.name ?? "Todas as câmeras", "Trocar de layout", () => {
+			button(chosen?.name ?? t("Todas as câmeras"), t("Trocar de layout"), () => {
 				const ids = ["", ...layouts.map((entry) => entry.id)];
 				openLayout(neighbor(ids, chosen ? layoutId : "", 1));
 			}),
@@ -316,15 +317,15 @@ function single(camera) {
 		const controls = element(
 			"div",
 			{ className: "controls" },
-			button("Som", "Ligar ou desligar o som", (node) => {
+			button(t("Som"), t("Ligar ou desligar o som"), (node) => {
 				video.video.muted = !video.video.muted;
-				node.textContent = video.video.muted ? "Som" : "Mudo";
+				node.textContent = video.video.muted ? t("Som") : t("Mudo");
 			}),
-			button(selected.high ? "HD" : "SD", "Trocar a qualidade", () => {
+			button(selected.high ? "HD" : "SD", t("Trocar a qualidade"), () => {
 				selected = { id: camera.id, high: !selected.high };
 				render();
 			}),
-			button("Tela cheia", "Tela cheia", () => {
+			button(t("Tela cheia"), t("Tela cheia"), () => {
 				if (document.fullscreenElement) document.exitFullscreen();
 				else if (view.requestFullscreen) view.requestFullscreen().catch(() => {});
 				else if (video.video.webkitEnterFullscreen) video.video.webkitEnterFullscreen();
@@ -332,9 +333,9 @@ function single(camera) {
 		);
 		if (many)
 			controls.prepend(
-				button("‹", "Câmera anterior", () => goTo(-1), "step"),
-				button("›", "Próxima câmera", () => goTo(1), "step"),
-				paceButton("câmera"),
+				button("‹", t("Câmera anterior"), () => goTo(-1), "step"),
+				button("›", t("Próxima câmera"), () => goTo(1), "step"),
+				paceButton("camera"),
 			);
 		const frame = element(
 			"div",
@@ -342,7 +343,7 @@ function single(camera) {
 			picture,
 			status,
 			element("span", { className: "name", textContent: camera.name }),
-			button("← Voltar", "Voltar para todas as câmeras", () => history.back(), "back"),
+			button(t("← Voltar"), t("Voltar para todas as câmeras"), () => history.back(), "back"),
 			controls,
 		);
 		gestures(frame, picture);
@@ -360,7 +361,7 @@ function draw() {
 	const camera = selected && cameras.find((entry) => entry.id === selected.id);
 	if (camera) single(camera);
 	else if (cameras.length) grid();
-	else message("Nenhuma câmera liberada", "Escolha as câmeras em Ajustes, no computador.");
+	else message(t("Nenhuma câmera liberada"), t("Escolha as câmeras em Ajustes, no computador."));
 }
 
 async function refresh() {
@@ -369,8 +370,8 @@ async function refresh() {
 		response = await fetch("/api/state");
 	} catch {
 		message(
-			"Sem contato com o computador",
-			"Ele pode estar desligado, suspenso, fora da rede ou com o MyLocalCam fechado. Tentando de novo…",
+			t("Sem contato com o computador"),
+			t("Ele pode estar desligado, suspenso, fora da rede ou com o MyLocalCam fechado. Tentando de novo…"),
 		);
 		return;
 	}
@@ -379,7 +380,7 @@ async function refresh() {
 	const state = await response.json();
 	cameras = state.cameras;
 	layouts = state.layouts;
-	if (state.locked) return message("MyLocalCam bloqueado", "Desbloqueie o app no computador para ver as câmeras.");
+	if (state.locked) return message(t("MyLocalCam bloqueado"), t("Desbloqueie o app no computador para ver as câmeras."));
 	watching = true;
 	draw();
 }
@@ -391,9 +392,9 @@ async function redeem(code) {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ code }),
 		});
-		notice = response.ok ? "" : "Código inválido ou vencido. Gere outro no computador.";
+		notice = response.ok ? "" : t("Código inválido ou vencido. Gere outro no computador.");
 	} catch {
-		notice = "Sem contato com o computador.";
+		notice = t("Sem contato com o computador.");
 	}
 	await refresh();
 }

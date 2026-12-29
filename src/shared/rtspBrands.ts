@@ -1,3 +1,4 @@
+import type { Text } from "./i18n";
 interface RtspBrand {
 	id: string;
 	name: string;
@@ -5,7 +6,7 @@ interface RtspBrand {
 	channels: boolean;
 	high(channel: number): string;
 	low(channel: number): string;
-	hint: string;
+	hint: Text;
 }
 
 const realmonitor = (channel: number, subtype: number) => `/cam/realmonitor?channel=${channel}&subtype=${subtype}`;
@@ -31,7 +32,7 @@ export const rtspBrands: RtspBrand[] = [
 	},
 	{
 		id: "dahua",
-		name: "Dahua ou Amcrest",
+		name: "Dahua / Amcrest",
 		channels: true,
 		high: (channel) => realmonitor(channel, 0),
 		low: (channel) => realmonitor(channel, 1),

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { ImportResult } from "@shared/camera.types";
 import { checkImportFile, failedOnly, parseCameraImport } from "@shared/cameraImport";
 import { FileJson, Upload, X } from "lucide-react";
@@ -10,7 +11,7 @@ interface ImportCamerasProps {
 	children?: React.ReactNode;
 }
 
-const plural = (count: number) => `${count} ${count === 1 ? "câmera" : "câmeras"}`;
+const plural = (count: number) => `${count} ${count === 1 ? t("câmera") : t("câmeras")}`;
 
 export function ImportCameras({ onClose, onImported, children }: ImportCamerasProps) {
 	const [text, setText] = useState("");
@@ -31,11 +32,11 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 		setMessage(null);
 		setFile(null);
 		try {
-			if (files.length > 1) throw new Error("Escolha um arquivo por vez.");
+			if (files.length > 1) throw new Error(t("Escolha um arquivo por vez."));
 			const [chosen] = files;
 			checkImportFile(chosen.size);
 			const json = await chosen.text().catch(() => {
-				throw new Error("Não foi possível ler o arquivo.");
+				throw new Error(t("Não foi possível ler o arquivo."));
 			});
 			setFile({ name: chosen.name, json, count: parseCameraImport(json).length });
 		} catch (error) {
@@ -66,9 +67,9 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 			setMessage({
 				error: errors.length > 0,
 				text: errors.length
-					? `Importadas: ${result.imported}. Falharam: ${errors.length}, mantidas aqui para tentar de novo.\n${errors
+					? t("Importadas: {0}. Falharam: {1}, mantidas aqui para tentar de novo.\n{2}", result.imported, errors.length, errors
 							.map((error) => `${error.name}: ${error.message}`)
-							.join("\n")}`
+							.join("\n"))
 					: `${plural(result.imported)} ${result.imported === 1 ? "importada" : "importadas"}.`,
 			});
 			await onImported(result);
@@ -81,18 +82,18 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 
 	return (
 		<section
-			aria-label="Importar câmeras"
+			aria-label={t("Importar câmeras")}
 			className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-5"
 		>
 			<div className="mb-3 flex items-center justify-between">
 				<div>
-					<div className="eyebrow">Importação em lote</div>
-					<h2 className="mt-0.5 text-sm font-semibold text-zinc-100">Importar câmeras</h2>
+					<div className="eyebrow">{t("Importação em lote")}</div>
+					<h2 className="mt-0.5 text-sm font-semibold text-zinc-100">{t("Importar câmeras")}</h2>
 				</div>
 				<button
 					type="button"
-					title="Fechar importação"
-					aria-label="Fechar importação"
+					title={t("Fechar importação")}
+					aria-label={t("Fechar importação")}
 					onClick={onClose}
 					className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
 				>
@@ -143,7 +144,7 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 							}}
 							className="settings-secondary"
 						>
-							Remover
+							{t("Remover")}
 						</button>
 					</>
 				) : (
@@ -155,9 +156,9 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 							className="settings-secondary flex items-center gap-1.5"
 						>
 							<Upload className="h-3.5 w-3.5" />
-							Escolher arquivo .json
+							{t("Escolher arquivo .json")}
 						</button>
-						<span className="text-xs text-zinc-400">ou arraste o arquivo para cá</span>
+						<span className="text-xs text-zinc-400">{t("ou arraste o arquivo para cá")}</span>
 					</>
 				)}
 			</div>
@@ -166,16 +167,16 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 				<>
 					<div className="my-3 flex items-center gap-3">
 						<span className="h-px flex-1 bg-zinc-800/80" />
-						<span className="eyebrow">ou cole o JSON</span>
+						<span className="eyebrow">{t("ou cole o JSON")}</span>
 						<span className="h-px flex-1 bg-zinc-800/80" />
 					</div>
 					<textarea
-						aria-label="JSON de câmeras"
+						aria-label={t("JSON de câmeras")}
 						value={text}
 						disabled={busy}
 						onChange={(event) => setText(event.target.value)}
 						rows={6}
-						placeholder="Cole aqui o array JSON de câmeras…"
+						placeholder={t("Cole aqui o array JSON de câmeras…")}
 						className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 font-mono text-xs text-zinc-200 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none"
 					/>
 				</>
@@ -189,7 +190,7 @@ export function ImportCameras({ onClose, onImported, children }: ImportCamerasPr
 					disabled={busy || (!file && !text.trim())}
 					className="settings-primary"
 				>
-					{busy ? "Importando…" : file ? `Importar ${plural(file.count)}` : "Importar"}
+					{busy ? t("Importando…") : file ? t("Importar {0}", plural(file.count)) : t("Importar")}
 				</button>
 				{message && (
 					<p

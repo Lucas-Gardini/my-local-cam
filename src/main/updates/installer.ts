@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { InstallState } from "@shared/settings.types";
 import { type Downloaded, hashFile } from "./download";
 
@@ -59,11 +60,11 @@ export function createInstaller({ possible, latest, download, changed, stopApp, 
 		},
 		async install(): Promise<void> {
 			const installer = ready;
-			if (state.state !== "ready" || !installer) throw new Error("Baixe a versão nova primeiro.");
+			if (state.state !== "ready" || !installer) throw new Error(t("Baixe a versão nova primeiro."));
 			ready = null;
 			// Time has passed since the download: check the file that is really going to run.
 			if ((await hashFile(installer.file).catch(() => "")) !== installer.sha256) {
-				publish({ state: "failed", message: "O instalador baixado mudou e não foi aberto. Baixe de novo." });
+				publish({ state: "failed", message: t("O instalador baixado mudou e não foi aberto. Baixe de novo.") });
 				throw new Error("O instalador baixado mudou.");
 			}
 			await stopApp();

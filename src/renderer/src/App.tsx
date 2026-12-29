@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import logo from "./assets/logo.png";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDiscardDialog } from "./components/DiscardDialog";
@@ -225,7 +226,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#050506] text-zinc-400">
 				<img src={logo} alt="" className="h-12 w-12" />
 				<span className="font-mono text-xs uppercase tracking-[0.14em]">
-					MyLocalCam · Preparando câmeras…
+					{t("MyLocalCam · Preparando câmeras…")}
 				</span>
 			</div>
 		);

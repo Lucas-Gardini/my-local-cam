@@ -1,3 +1,4 @@
+import { t, type Text } from "@shared/i18n";
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
@@ -49,7 +50,7 @@ interface Producer {
 }
 type Streams = Record<string, { producers?: Producer[] }>;
 
-const probeMessages: Record<FailureReason, string> = {
+const probeMessages: Record<FailureReason, Text> = {
 	authentication: "O dispositivo recusou as credenciais.",
 	timeout: "Tempo de conexão esgotado.",
 	unavailable: "Câmera indisponível.",
@@ -58,7 +59,7 @@ const probeMessages: Record<FailureReason, string> = {
 };
 function probeFailure(detail: string): ProbeResult {
 	const reason = classifyFailure(detail);
-	return { ok: false, reason, message: probeMessages[reason] };
+	return { ok: false, reason, message: t(probeMessages[reason]) };
 }
 
 /** From "video, recvonly, H265" to "H.265". */
@@ -78,7 +79,7 @@ export function go2rtcBaseUrl(): string {
 function checkPort(): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const server = createServer();
-		server.once("error", () => reject(new Error(PORT_BUSY)));
+		server.once("error", () => reject(new Error(t(PORT_BUSY))));
 		server.listen({ host: GO2RTC_HOST, port: GO2RTC_PORT, exclusive: true }, () =>
 			server.close(() => resolve()),
 		);
@@ -152,7 +153,7 @@ class Go2rtcService {
 		this.desired = cameras;
 		const generation = this.generation;
 		return this.enqueue(async () => {
-			if (generation !== this.generation) throw new Error(UNAVAILABLE);
+			if (generation !== this.generation) throw new Error(t(UNAVAILABLE));
 			if (this.state === "ready") return this.reconcile(cameras);
 			this.cancelRetry();
 			await this.launch(generation);
@@ -160,11 +161,11 @@ class Go2rtcService {
 	}
 
 	sync(cameras: ResolvedCamera[]): Promise<void> {
-		if (this.state === "stopped") return Promise.reject(new Error(UNAVAILABLE));
+		if (this.state === "stopped") return Promise.reject(new Error(t(UNAVAILABLE)));
 		this.desired = cameras;
 		const generation = this.generation;
 		return this.enqueue(async () => {
-			if (generation !== this.generation || this.state !== "ready") throw new Error(UNAVAILABLE);
+			if (generation !== this.generation || this.state !== "ready") throw new Error(t(UNAVAILABLE));
 			await this.reconcile(cameras);
 		});
 	}
@@ -191,7 +192,7 @@ class Go2rtcService {
 		this.message = message;
 		this.onTrouble(message);
 		const delay = RETRY_DELAYS[this.attempts];
-		if (message === PORT_BUSY || !delay) {
+		if (message === t(PORT_BUSY) || !delay) {
 			if (!delay) this.message += " Reinicie o bridge manualmente.";
 			return;
 		}
@@ -206,7 +207,7 @@ class Go2rtcService {
 	}
 
 	private async launch(generation: number) {
-		if (generation !== this.generation) throw new Error(UNAVAILABLE);
+		if (generation !== this.generation) throw new Error(t(UNAVAILABLE));
 		this.state = "starting";
 		this.message = undefined;
 		this.controller = new AbortController();
@@ -238,7 +239,7 @@ class Go2rtcService {
 				void this.enqueue(async () => {
 					if (this.child === child) await this.terminate();
 				});
-				this.failed("O go2rtc encerrou inesperadamente.");
+				this.failed(t("O go2rtc encerrou inesperadamente."));
 			};
 			child.on("error", lost);
 			child.once("exit", lost);
@@ -246,11 +247,11 @@ class Go2rtcService {
 			this.controller.signal.throwIfAborted();
 		} catch (error) {
 			await this.terminate();
-			if (generation !== this.generation) throw new Error(UNAVAILABLE);
+			if (generation !== this.generation) throw new Error(t(UNAVAILABLE));
 			const message =
-				error instanceof Error && error.message === PORT_BUSY
-					? PORT_BUSY
-					: "Falha ao iniciar o go2rtc local.";
+				error instanceof Error && error.message === t(PORT_BUSY)
+					? t(PORT_BUSY)
+					: t("Falha ao iniciar o go2rtc local.");
 			this.failed(message);
 			throw new Error(message);
 		}
@@ -294,14 +295,14 @@ class Go2rtcService {
 			}
 			await new Promise((resolve) => setTimeout(resolve, 300));
 		}
-		throw new Error(UNAVAILABLE);
+		throw new Error(t(UNAVAILABLE));
 	}
 
 	private async streams(): Promise<Streams> {
 		const result = await this.request(go2rtcBaseUrl() + "/api/streams");
-		if (!result.ok) throw new Error(PENDING);
+		if (!result.ok) throw new Error(t(PENDING));
 		const data = await result.json();
-		if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(PENDING);
+		if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(t(PENDING));
 		return data as Streams;
 	}
 
@@ -341,9 +342,9 @@ class Go2rtcService {
 			this.applied.set(name, ""); // retain uncertain PUTs for cleanup on removal
 			try {
 				const response = await this.request(url, "PUT");
-				if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(PENDING);
+				if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(t(PENDING));
 				const producers = (await this.streams())[name]?.producers;
-				if (producers?.length !== 1 || producers[0].url !== masked(source)) throw new Error(PENDING);
+				if (producers?.length !== 1 || producers[0].url !== masked(source)) throw new Error(t(PENDING));
 				this.applied.set(name, source);
 			} catch {
 				pending = true;
@@ -354,7 +355,7 @@ class Go2rtcService {
 			try {
 				const response = await this.request(base + "/api/streams?src=" + encodeURIComponent(name), "DELETE");
 				await response.body?.cancel();
-				if (Object.hasOwn(await this.streams(), name)) throw new Error(PENDING);
+				if (Object.hasOwn(await this.streams(), name)) throw new Error(t(PENDING));
 				this.applied.delete(name);
 			} catch {
 				pending = true;
@@ -362,20 +363,20 @@ class Go2rtcService {
 		}
 		this.controller.signal.throwIfAborted();
 		this.message = pending ? PENDING : undefined;
-		if (pending) throw new Error(PENDING);
+		if (pending) throw new Error(t(PENDING));
 	}
 
 	probe(source: string, withPicture = false): Promise<ProbeResult> {
 		const generation = this.generation;
 		return this.enqueue(async () => {
 			if (generation !== this.generation || this.state !== "ready")
-				return { ok: false, reason: "unavailable", message: UNAVAILABLE };
+				return { ok: false, reason: "unavailable", message: t(UNAVAILABLE) };
 			let effectiveSource = source;
 			if (isUsbAddress(source)) {
 				const status = await detectUsbCaptureStatus({ hasV4l2: this.schemes.has("v4l2") });
 				const v4l2Sources = status.mode === "v4l2" ? await this.v4l2Sources() : [];
 				const translated = resolveRuntimeSource(source, status.mode, v4l2Sources);
-				if (!translated) return { ok: false, reason: "unavailable", message: FFMPEG_INSTALL_HINT };
+				if (!translated) return { ok: false, reason: "unavailable", message: t(FFMPEG_INSTALL_HINT) };
 				effectiveSource = translated;
 			}
 			const base = go2rtcBaseUrl() + "/api/";
@@ -393,7 +394,7 @@ class Go2rtcService {
 				// Even a successful preload can return 500 (config file disabled).
 				const producer = (await this.streams())[name]?.producers?.[0];
 				if (producer?.id != null && producer.medias?.length) {
-					const connected = { ok: true, message: "Conexão estabelecida." };
+					const connected = { ok: true, message: t("Conexão estabelecida.") };
 					if (!withPicture) return connected;
 					const codec = codecOf(producer);
 					const jpeg = codec === "JPEG" || codec === "MJPEG";
@@ -420,13 +421,13 @@ class Go2rtcService {
 	openExtra(source: string): Promise<string> {
 		const generation = this.generation;
 		return this.enqueue(async () => {
-			if (generation !== this.generation || this.state !== "ready") throw new Error(UNAVAILABLE);
+			if (generation !== this.generation || this.state !== "ready") throw new Error(t(UNAVAILABLE));
 			const name = "extra_" + randomBytes(12).toString("hex");
 			const response = await this.request(
 				go2rtcBaseUrl() + "/api/streams?name=" + name + "&src=" + encodeURIComponent(source),
 				"PUT",
 			);
-			if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(UNAVAILABLE);
+			if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(t(UNAVAILABLE));
 			return name;
 		});
 	}

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 /** When a camera lost its image. Lives outside the player so retries don't reset it. */
 export type Outage = ReturnType<typeof createOutage>;
 
@@ -42,7 +43,7 @@ export function formatElapsed(ms: number) {
 	const hours = Math.floor(minutes / 60);
 	const days = Math.floor(hours / 24);
 	const join = (main: string, rest: number, unit: string) =>
-		rest ? `${main} e ${rest} ${unit}` : main;
+		rest ? `${main}${t(" e {0} ", rest)}${unit}` : main;
 	if (days) return join(`${days} d`, hours % 24, "h");
 	if (hours) return join(`${hours} h`, minutes % 60, "min");
 	if (minutes) return join(`${minutes} min`, seconds % 60, "s");

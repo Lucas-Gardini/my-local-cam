@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * XMEye/DVR-IP address parsing and dvrip:// URL construction.
  *
@@ -27,22 +28,22 @@ export function parseXmAddress(xaddrs: string): XmAddress {
 	const trimmed = xaddrs.trim();
 	const match = XM_ADDRESS_PATTERN.exec(trimmed);
 	if (!match) {
-		throw new Error(XM_FORMAT_ERROR);
+		throw new Error(t(XM_FORMAT_ERROR));
 	}
 
 	const [, host, portText, channelText] = match;
 	if (!host) {
-		throw new Error(XM_FORMAT_ERROR);
+		throw new Error(t(XM_FORMAT_ERROR));
 	}
 
 	const port = Number(portText);
 	if (!Number.isInteger(port) || port < 1 || port > 65535) {
-		throw new Error("A porta informada para o DVR é inválida.");
+		throw new Error(t("A porta informada para o DVR é inválida."));
 	}
 
 	const channel = Number(channelText);
 	if (!Number.isInteger(channel) || channel < 0) {
-		throw new Error("O canal deve ser um número inteiro maior ou igual a zero.");
+		throw new Error(t("O canal deve ser um número inteiro maior ou igual a zero."));
 	}
 
 	return { host, port, channel };

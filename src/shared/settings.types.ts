@@ -1,3 +1,4 @@
+import type { Language } from "./i18n";
 export type CameraQuality = "high" | "low";
 
 /** "auto" turns it on only while another program is using the GPU heavily. */
@@ -49,6 +50,8 @@ export interface MonitorInfo {
 }
 
 export interface AppPreferences extends VisualPreferences {
+	/** Machine-local. Null follows the system. */
+	language: Language | null;
 	smallTilesInSd: boolean;
 	/** Where photos go without asking. */
 	photoFolder: string | null;
@@ -102,6 +105,7 @@ export interface UnlockResult {
 }
 
 export interface UpdatePreferencesInput extends VisualPreferences {
+	language?: Language | null;
 	panel?: PanelPreferences;
 	reopenMonitors?: boolean;
 	hideFromCapture?: HideFromCapture;

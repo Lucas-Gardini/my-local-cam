@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CheckResult } from "../lib/cameraSignal";
@@ -32,7 +33,7 @@ export function useChecks(cameras: CameraViewModel[]) {
 				setResults((current) => ({ ...current, [id]: { ...result, stream: lowStreamName } }));
 			}
 		} catch {
-			if (active.current) setError("Não foi possível concluir a verificação. Tente novamente.");
+			if (active.current) setError(t("Não foi possível concluir a verificação. Tente novamente."));
 		} finally {
 			if (active.current) {
 				setChecking(false);

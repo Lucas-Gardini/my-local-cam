@@ -30,6 +30,8 @@ async function open(command, profile) {
 	const options = [
 		`--remote-debugging-port=${debug}`,
 		`--user-data-dir=${profile}`,
+		// The steps look for the texts in Portuguese, whatever the system speaks.
+		"--lang=pt-BR",
 		// Another window in front would make the page hidden, and the app closes hidden videos.
 		"--disable-features=CalculateNativeWinOcclusion",
 	];

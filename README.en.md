@@ -1,0 +1,98 @@
+# MyLocalCam
+
+[Português](README.md) · **English**
+
+**A local camera viewer for Windows 11 and Linux.** It never records on its own, with no cloud, no account and no telemetry.
+It reaches ONVIF, RTSP, XMEye/DVR-IP, Tapo, MJPEG and USB cameras only through the local network. The internet is used only to look for and download new versions, and you can turn that off.
+
+<img src="docs/images/ao-vivo.png" alt="Four demo cameras in a grid, each showing only its name" width="900">
+
+The interface follows the language of the system: Portuguese, or English for every other language. Change it in **Settings → Appearance → Language**. The screenshots here are in Portuguese.
+
+## Features
+
+- Several cameras on the same screen, in layouts you build and save.
+- Network search, and all the channels of a DVR added at once.
+- A clean picture: details and controls only appear when you move the mouse.
+- Panel mode for dedicated screens, and windows on other monitors, each with its own layout.
+- Sound, two-way audio, photos and movement control (PTZ) on compatible models, by buttons, keyboard or gamepad.
+- Short MP4 clips when you ask for them, and access to what an XMEye DVR has recorded.
+- A system notification when a camera goes offline.
+- A floating camera on top of the game or program in use, with keyboard shortcuts.
+- Optional view-only access from the browser of a phone, TV or another computer.
+- An option to keep the cameras out of calls and screenshots, on Windows.
+- A password to open the app, locking on demand, when idle or together with the system, and protected backups.
+
+## Installation
+
+### Windows
+
+1. Open the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and download `MyLocalCam-Setup-<version>.exe`.
+2. Open the file and follow the installer.
+3. The installer is not signed, so Windows may show **Windows protected your PC**. Check that the file came from the page above, click **More info** and then **Run anyway**.
+
+To check the file, compare `Get-FileHash` with `SHA256SUMS.txt`, or run `gh attestation verify MyLocalCam-Setup-<version>.exe --repo Lucas-Gardini/my-local-cam` with the [GitHub CLI](https://cli.github.com).
+
+### Linux
+
+Download the package from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest), for x64 or arm64:
+
+- **Ubuntu, Debian and Mint:** `sudo apt install ./MyLocalCam-<version>-amd64.deb`
+- **Fedora and openSUSE:** install the `.rpm`.
+- **Others:** make the `.AppImage` executable and open it. Some distributions need `libfuse2`.
+
+Without an active password vault (GNOME Keyring or KWallet), the app warns you and keeps working, with weak protection for the camera passwords.
+
+### Add your first camera
+
+The computer must be on the same network as the cameras.
+
+1. On the **Live** screen, click **Find cameras**.
+2. Choose yours from the list. If it is not there, check that ONVIF is turned on in the camera, or type its address.
+3. Give it a name, fill in the user and password and click **Test connection**.
+4. If the picture is from the right camera, click **Add camera**.
+5. To change its position or size, use **Edit layout**.
+
+## Using it
+
+- Double-click expands a camera and `Esc` goes back. `F11` is full screen. `?` lists every shortcut.
+- The HD/SD button changes the quality of that camera in that layout. **Adaptive quality** uses SD in the grid, always or only while a game uses the graphics card heavily.
+- The mouse wheel zooms up to 8×. `M` turns the sound on, `S` saves a picture and `G` records a clip of up to 5 minutes, with the camera expanded.
+- With a camera expanded, hold the microphone button to talk through it. It only appears when the camera accepts audio, and on an XMEye DVR only on the first channel.
+- **Floating camera:** turn it on in **Settings**. `Ctrl+Shift+F8` shows or hides it. It works with games in borderless window mode.
+- **Access from other devices:** turn it on in **Settings**, choose the cameras and scan the QR code. The page is view only. Away from home, use a personal VPN such as Tailscale, and do not open ports on the router.
+- **Opening by command:** `--layout "Entrance"`, `--camera "Gate"` and `--tela-cheia` (full screen).
+
+### Camera addresses
+
+| Type | Address |
+|---|---|
+| ONVIF | `http://IP/onvif/device_service`, or found by the search |
+| XMEye / DVR-IP | `xm://IP:34567/:0`, where the last number is the channel |
+| RTSP or MJPEG | Leave the address blank and paste the `rtsp://` or `http://` URLs in the quality fields |
+| Tapo | `tapo://IP`, with the password of the TP-Link account |
+| USB webcam | `usb://0`. On Windows it needs [FFmpeg](https://ffmpeg.org) installed |
+
+See the [list of tested cameras](docs/cameras-testadas.md) (in Portuguese).
+
+## Security
+
+- The app uses the internet only to look for new versions and, when you click, download the installer. Nothing about you or the cameras is sent.
+- Before installing an update, it checks a signed attestation that the file was built by this repository.
+- Addresses, users and passwords are encrypted with the system's data protection. This does not protect against malware running in your own session.
+- The media service listens only on `127.0.0.1`.
+- Access from other devices is off by default, refuses connections from the internet and never sends camera addresses or passwords. On the home network it uses HTTP, without encryption.
+- A backup without a password contains readable credentials. Prefer the protected format.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+Before opening a PR, run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run smoke`. Every text of the interface is written in Portuguese inside `t("…")` and needs its English version in `src/shared/en.ts`: without it, the code does not compile. The full documentation is in the [Portuguese README](README.md), and the changes of each version are in the [CHANGELOG](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)

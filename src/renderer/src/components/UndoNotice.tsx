@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const VISIBLE = 10000;
@@ -61,15 +62,15 @@ export function useUndo(refresh: () => Promise<unknown>) {
 			if (kind === "camera") {
 				const result = await window.myLocalCam.cameras.restore(id);
 				if (result.state === "rejected") return explain(result.message);
-				if (result.state === "pending") explain("Câmera restaurada. Sincronização de vídeo pendente.");
+				if (result.state === "pending") explain(t("Câmera restaurada. Sincronização de vídeo pendente."));
 				else drop(key);
 			} else {
-				if (!(await window.myLocalCam.layouts.restore(id))) return explain("Não dá mais para desfazer.");
+				if (!(await window.myLocalCam.layouts.restore(id))) return explain(t("Não dá mais para desfazer."));
 				drop(key);
 			}
 			await refresh();
 		} catch {
-			explain("Não foi possível desfazer.");
+			explain(t("Não foi possível desfazer."));
 		} finally {
 			setBusy(false);
 		}
@@ -88,8 +89,8 @@ export function useUndo(refresh: () => Promise<unknown>) {
 					<span className="min-w-0 truncate py-1.5">
 						{entry.message ??
 							(entry.kind === "camera"
-								? `Câmera “${entry.name}” removida.`
-								: `Layout “${entry.name}” excluído.`)}
+								? t("Câmera “{0}” removida.", entry.name)
+								: t("Layout “{0}” excluído.", entry.name))}
 					</span>
 					{!entry.message && (
 						<button
@@ -98,7 +99,7 @@ export function useUndo(refresh: () => Promise<unknown>) {
 							onClick={() => void undo(entry)}
 							className="settings-primary shrink-0"
 						>
-							Desfazer
+							{t("Desfazer")}
 						</button>
 					)}
 				</div>

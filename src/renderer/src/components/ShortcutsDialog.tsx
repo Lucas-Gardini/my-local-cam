@@ -1,51 +1,52 @@
+import { t } from "@shared/i18n";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 const groups: { title: string; keys: [string, string][] }[] = [
 	{
-		title: "Ao vivo",
+		title: t("Ao vivo"),
 		keys: [
-			["1 a 9", "Amplia a câmera daquela posição"],
-			["← →", "Câmera anterior ou próxima, com uma ampliada"],
-			["Ctrl + 1 a 9", "Troca de layout"],
-			["Esc", "Volta para a grade"],
+			["1 a 9", t("Amplia a câmera daquela posição")],
+			["← →", t("Câmera anterior ou próxima, com uma ampliada")],
+			["Ctrl + 1 a 9", t("Troca de layout")],
+			["Esc", t("Volta para a grade")],
 		],
 	},
 	{
-		title: "Câmera em foco",
+		title: t("Câmera em foco"),
 		keys: [
-			["M", "Liga ou desliga o som"],
-			["S", "Salva uma imagem PNG"],
-			["G", "Grava um trecho, ou termina, com a câmera ampliada"],
-			["+ − 0", "Aproxima, afasta ou volta ao normal"],
-			["Shift + ← ↑ ↓ →", "Move a imagem aproximada"],
+			["M", t("Liga ou desliga o som")],
+			["S", t("Salva uma imagem PNG")],
+			["G", t("Grava um trecho, ou termina, com a câmera ampliada")],
+			["+ − 0", t("Aproxima, afasta ou volta ao normal")],
+			["Shift + ← ↑ ↓ →", t("Move a imagem aproximada")],
 		],
 	},
 	{
-		title: "Com o PTZ aberto",
+		title: t("Com o PTZ aberto"),
 		keys: [
-			["← ↑ ↓ →", "Gira a câmera enquanto estiver apertada"],
-			["Page Up / Down", "Aproxima ou afasta, nas câmeras com zoom"],
-			["Controle", "Analógico esquerdo gira, gatilhos dão zoom"],
+			["← ↑ ↓ →", t("Gira a câmera enquanto estiver apertada")],
+			["Page Up / Down", t("Aproxima ou afasta, nas câmeras com zoom")],
+			[t("Controle"), t("Analógico esquerdo gira, gatilhos dão zoom")],
 		],
 	},
 	{
-		title: "Editor de layout, com a câmera em foco",
+		title: t("Editor de layout, com a câmera em foco"),
 		keys: [
-			["← ↑ ↓ →", "Move a câmera na grade"],
-			["Shift + ← ↑ ↓ →", "Muda o tamanho"],
+			["← ↑ ↓ →", t("Move a câmera na grade")],
+			["Shift + ← ↑ ↓ →", t("Muda o tamanho")],
 		],
 	},
 	{
-		title: "Lista de câmeras",
-		keys: [["Alt + ↑ ↓", "Muda a ordem da câmera em foco"]],
+		title: t("Lista de câmeras"),
+		keys: [["Alt + ↑ ↓", t("Muda a ordem da câmera em foco")]],
 	},
 	{
-		title: "Aplicativo",
+		title: t("Aplicativo"),
 		keys: [
-			["F11", "Tela cheia"],
-			["Ctrl + Shift + L", "Bloqueia agora, com uma senha definida"],
-			["?", "Mostra esta lista"],
+			["F11", t("Tela cheia")],
+			["Ctrl + Shift + L", t("Bloqueia agora, com uma senha definida")],
+			["?", t("Mostra esta lista")],
 		],
 	},
 ];
@@ -64,11 +65,11 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
 		>
 			<div className="flex items-start justify-between">
 				<h2 id="shortcuts-title" className="text-lg font-semibold tracking-tight">
-					Atalhos do teclado
+					{t("Atalhos do teclado")}
 				</h2>
 				<button
 					type="button"
-					title="Fechar"
+					title={t("Fechar")}
 					onClick={() => dialog.current?.close()}
 					className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
 				>

@@ -1,3 +1,4 @@
+import { setLanguage, systemLanguage } from "@shared/i18n";
 import { app } from "electron";
 import type { AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
 import { gpuMonitor } from "../gpuMonitor";
@@ -14,6 +15,7 @@ const systemLockReadable = process.platform !== "linux" || canReadLinuxLock();
 function toPreferences(): AppPreferences {
 	const settings = applicationStore.getSettings();
 	return {
+		language: settings.language ?? null,
 		autostart: settings.autostart,
 		theme: settings.theme ?? "dark",
 		adaptive: settings.adaptive ?? false,
@@ -47,6 +49,11 @@ export function syncAutostart(): void {
 	setAutostart(applicationStore.getSettings().autostart);
 }
 
+/** Before any window, and again when the user changes it. */
+export function applyLanguage(): void {
+	setLanguage(applicationStore.getSettings().language ?? systemLanguage(app.getLocale()));
+}
+
 export function getPreferences(): AppPreferences {
 	return toPreferences();
 }
@@ -61,6 +68,7 @@ export function updatePreferences(input: UpdatePreferencesInput): AppPreferences
 	};
 	applicationStore.setSettings(updated);
 
+	if (input.language !== undefined) applyLanguage();
 	captureShield.apply();
 	if (input.autostart !== undefined) {
 		setAutostart(updated.autostart);

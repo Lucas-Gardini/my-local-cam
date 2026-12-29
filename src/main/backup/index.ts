@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from "electron";
 import { IPC_CHANNELS } from "@shared/ipc.types";
@@ -56,7 +57,7 @@ export function registerAutoBackup(): void {
 		const window = BrowserWindow.fromWebContents(event.sender);
 		if (!window) return null;
 		const { filePaths } = await dialog.showOpenDialog(window, {
-			title: "Pasta do backup automático",
+			title: t("Pasta do backup automático"),
 			defaultPath: backup.state().folder ?? undefined,
 			properties: ["openDirectory", "createDirectory"],
 		});

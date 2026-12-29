@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraQuality } from "@shared/settings.types";
 
 export async function openTalkback(
@@ -8,7 +9,7 @@ export async function openTalkback(
 	onLost: () => void,
 ): Promise<RTCRtpSender> {
 	const name = await window.myLocalCam.talkback.open(id, quality);
-	if (!name) throw new Error("Áudio bidirecional indisponível.");
+	if (!name) throw new Error(t("Áudio bidirecional indisponível."));
 
 	const closeStream = () => {
 		if (name.startsWith("extra_")) void window.myLocalCam.talkback.close(name).catch(() => {});
@@ -61,7 +62,7 @@ function negotiateTalkback(
 			if (closed) return;
 			cleanup();
 			if (connected) onLost();
-			else reject(new Error("A câmera não aceitou áudio bidirecional."));
+			else reject(new Error(t("A câmera não aceitou áudio bidirecional.")));
 		}
 		function send(type: string, value: string) {
 			if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, value }));

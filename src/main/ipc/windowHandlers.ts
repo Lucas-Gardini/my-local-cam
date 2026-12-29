@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { dialog, app, BrowserWindow, type Display, screen, type IpcMainInvokeEvent } from "electron";
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
@@ -19,7 +20,7 @@ export function notify(kind: string) {
 }
 function owner(event: IpcMainInvokeEvent) {
 	const win = BrowserWindow.fromWebContents(event.sender);
-	if (!win) throw new Error("Janela fechada");
+	if (!win) throw new Error(t("Janela fechada"));
 	return win;
 }
 function watch(win: BrowserWindow) {
@@ -124,7 +125,7 @@ export function registerWindowHandlers(main: BrowserWindow, onWatching: (window:
 	guarded.handle("session:chooseMonitor", (_event, id: unknown, raw: unknown) => {
 		const chosen = z.boolean().parse(raw);
 		const display = screen.getAllDisplays().find((entry) => entry.id === id);
-		if (!display) throw new Error("Monitor desconectado.");
+		if (!display) throw new Error(t("Monitor desconectado."));
 		save(chooseMonitor(saved(), display, chosen));
 		if (!chosen) extra.get(display.id)?.close();
 		return describeMonitors(saved(), screen.getAllDisplays(), home());

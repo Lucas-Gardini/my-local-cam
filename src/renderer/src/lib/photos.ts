@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 export interface PhotoResult {
 	saved: number;
 	failed: number;
@@ -50,7 +51,7 @@ export async function photographAllToFolder(): Promise<void> {
 	if (!photoFolder && !(await window.myLocalCam.photos.chooseFolder())) return;
 	announcePhotos(
 		await photographAll(async (id, picture) => {
-			if (!(await savePicture(id, picture))) throw new Error("Escolha uma pasta de fotos em Ajustes.");
+			if (!(await savePicture(id, picture))) throw new Error(t("Escolha uma pasta de fotos em Ajustes."));
 		}),
 	);
 }

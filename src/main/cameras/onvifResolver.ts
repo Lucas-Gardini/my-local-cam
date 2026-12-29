@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { Cam, type OnvifProfile } from "onvif";
 import type { ImportedCamera } from "@shared/camera.types";
 import { onvifChannelOf } from "@shared/dvr";
@@ -38,7 +39,7 @@ export function connectCam(camera: Pick<ImportedCamera, "xaddrs" | "username" | 
 	const { hostname, port, path } = parseXaddrs(camera.xaddrs);
 	const url = new URL(camera.xaddrs);
 	if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
-		throw new CameraError("Endereço ONVIF inválido.");
+		throw new CameraError(t("Endereço ONVIF inválido."));
 	return new Promise((resolve, reject) => {
 		new Cam(
 			{
@@ -68,7 +69,7 @@ function getStreamUri(cam: Cam, profileToken: string, camera: ImportedCamera): P
 	return new Promise((resolve, reject) => {
 		cam.getStreamUri({ protocol: "RTSP", profileToken }, (err, stream) => {
 			if (err || !stream) {
-				reject(err ?? new Error("Resposta vazia do ONVIF GetStreamUri."));
+				reject(err ?? new Error(t("Resposta vazia do ONVIF GetStreamUri.")));
 				return;
 			}
 			try {
@@ -105,7 +106,7 @@ const sourcesOf = (profiles: OnvifProfile[]) => [
 /** A DVR lists the profiles of all its channels together. Keeps only the ones of one channel. */
 export function channelProfiles(profiles: OnvifProfile[], channel: number): OnvifProfile[] {
 	const sources = sourcesOf(profiles);
-	if (channel > Math.max(sources.length, 1)) throw new CameraError(`O aparelho não tem o canal ${channel}.`);
+	if (channel > Math.max(sources.length, 1)) throw new CameraError(t("O aparelho não tem o canal {0}.", channel));
 	if (sources.length < 2) return profiles;
 	return profiles.filter((profile) => sourceOf(profile) === sources[channel - 1]);
 }
@@ -127,7 +128,7 @@ export async function resolveOnvifCamera(camera: ImportedCamera): Promise<Resolv
 	const profiles = channelProfiles(cam.profiles ?? [], onvifChannelOf(camera.xaddrs));
 
 	if (profiles.length === 0) {
-		throw new Error(`Nenhum perfil ONVIF encontrado para a câmera "${camera.name}".`);
+		throw new Error(t("Nenhum perfil ONVIF encontrado para a câmera \"{0}\".", camera.name));
 	}
 
 	const sorted = [...profiles].sort((a, b) => profilePixelCount(a) - profilePixelCount(b));

@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { useEffect, useState } from "react";
 import { watchClips } from "../lib/clips";
 import { onPhotos, type PhotoResult } from "../lib/photos";
@@ -6,10 +7,10 @@ const VISIBLE = 6000;
 
 function describe({ saved, failed, message, text }: PhotoResult) {
 	if (text) return text;
-	if (!saved && !failed) return "Nenhuma câmera com imagem agora.";
-	const done = `${saved} ${saved === 1 ? "foto salva" : "fotos salvas"}.`;
+	if (!saved && !failed) return t("Nenhuma câmera com imagem agora.");
+	const done = `${saved} ${saved === 1 ? t("foto salva") : t("fotos salvas")}.`;
 	if (!failed) return done;
-	return `${saved ? `${done} ${failed} ${failed === 1 ? "falhou" : "falharam"}. ` : ""}${message ?? "Não foi possível salvar."}`;
+	return `${saved ? `${done} ${failed} ${failed === 1 ? t("falhou") : t("falharam")}. ` : ""}${message ?? t("Não foi possível salvar.")}`;
 }
 
 /** Above the expanded camera too. */
@@ -34,10 +35,10 @@ export function PhotoNotice() {
 							onClick={() =>
 								void window.myLocalCam.photos
 									.openFolder()
-									.catch(() => setResult({ saved: 0, failed: 1, message: "Não foi possível abrir a pasta." }))
+									.catch(() => setResult({ saved: 0, failed: 1, message: t("Não foi possível abrir a pasta.") }))
 							}
 						>
-							Abrir pasta
+							{t("Abrir pasta")}
 						</button>
 					)}
 				</div>

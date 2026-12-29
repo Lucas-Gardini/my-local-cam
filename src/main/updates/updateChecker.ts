@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { UPDATE_REFUSED } from "@shared/settings.types";
 
 const HOUR = 3_600_000;
@@ -28,7 +29,7 @@ export async function fetchLatestVersion(
 		signal: AbortSignal.timeout(10_000),
 	});
 	const [base, tag] = (headers.get("location") ?? "").split("/tag/v");
-	if (base !== releases || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(tag ?? "")) throw new Error(UPDATE_REFUSED);
+	if (base !== releases || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(tag ?? "")) throw new Error(t(UPDATE_REFUSED));
 	return tag;
 }
 

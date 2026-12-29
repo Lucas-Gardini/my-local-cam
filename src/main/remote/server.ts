@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
@@ -65,7 +66,7 @@ function deviceName(agent = ""): string {
 	if (/Windows/.test(agent)) return "Windows";
 	if (/Macintosh/.test(agent)) return "Mac";
 	if (/Linux/.test(agent)) return "Linux";
-	return "Aparelho";
+	return t("Aparelho");
 }
 const tokenOf = (request: IncomingMessage) =>
 	new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{43})(?:;|$)`).exec(request.headers.cookie ?? "")?.[1] ?? "";
@@ -76,7 +77,7 @@ async function readBody(request: IncomingMessage) {
 	let body = "";
 	for await (const chunk of request) {
 		body += chunk;
-		if (body.length > 1024) throw new Error("Pedido grande demais.");
+		if (body.length > 1024) throw new Error(t("Pedido grande demais."));
 	}
 	return body;
 }
@@ -244,7 +245,7 @@ export function createRemoteServer(deps: Dependencies) {
 					if ((error as NodeJS.ErrnoException).code !== PORT_BUSY) throw error;
 				}
 			}
-			throw new Error("Nenhuma porta disponível.");
+			throw new Error(t("Nenhuma porta disponível."));
 		},
 		/** Devices watching right now. */
 		watching: () => watchers().size,

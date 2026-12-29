@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { FoundDevice } from "@shared/camera.types";
 
 interface FoundDevicesProps {
@@ -16,21 +17,21 @@ export function FoundDevices({ devices, disabled, onChoose }: FoundDevicesProps)
 	if (!devices.length)
 		return (
 			<div role="status" className="mt-2.5 text-xs leading-relaxed text-zinc-400">
-				<p className="font-medium text-zinc-200">Nenhum aparelho respondeu. Confira:</p>
+				<p className="font-medium text-zinc-200">{t("Nenhum aparelho respondeu. Confira:")}</p>
 				<ul className="mt-1 list-disc space-y-0.5 pl-4">
-					<li>A câmera está ligada e na mesma rede do computador, fora do Wi-Fi de visitantes.</li>
-					<li>O ONVIF está ativado no aplicativo ou na página da câmera. Em muitas marcas ele vem desligado.</li>
-					<li>O firewall do computador permite o MyLocalCam em redes privadas.</li>
+					<li>{t("A câmera está ligada e na mesma rede do computador, fora do Wi-Fi de visitantes.")}</li>
+					<li>{t("O ONVIF está ativado no aplicativo ou na página da câmera. Em muitas marcas ele vem desligado.")}</li>
+					<li>{t("O firewall do computador permite o MyLocalCam em redes privadas.")}</li>
 				</ul>
-				<p className="mt-1">Sabendo o IP, dá para montar o endereço pela marca, logo abaixo.</p>
+				<p className="mt-1">{t("Sabendo o IP, dá para montar o endereço pela marca, logo abaixo.")}</p>
 			</div>
 		);
 	return (
 		<>
 			<p role="status" className="mt-2.5 text-xs text-zinc-400">
-				Escolha um aparelho e confirme os dados.
+				{t("Escolha um aparelho e confirme os dados.")}
 			</p>
-			<ul aria-label="Aparelhos encontrados" className="mt-2.5 flex flex-col gap-1">
+			<ul aria-label={t("Aparelhos encontrados")} className="mt-2.5 flex flex-col gap-1">
 				{devices.map((device) => (
 					<li key={device.address}>
 						<button
@@ -49,7 +50,7 @@ export function FoundDevices({ devices, disabled, onChoose }: FoundDevicesProps)
 									title={device.registered.join(", ")}
 									className="max-w-[45%] shrink-0 truncate rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-300"
 								>
-									Cadastrada: {device.registered[0]}
+									{t("Cadastrada:")} {device.registered[0]}
 									{device.registered.length > 1 && ` +${device.registered.length - 1}`}
 								</span>
 							)}

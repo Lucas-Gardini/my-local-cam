@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { DAY, type PlaybackState, type RecordingDay } from "@shared/recordings";
 import type { WebContents } from "electron";
@@ -62,7 +63,7 @@ export function registerRecordings(): void {
 			const end = midnight + DAY;
 			const files = (await listFiles(target, channel, midnight, end - 1)).map((file) => ({ ...file, to: Math.min(file.to, end) }));
 			assertUnlocked();
-			if (current !== generation || event.sender.isDestroyed()) throw new Error("Operação cancelada.");
+			if (current !== generation || event.sender.isDestroyed()) throw new Error(t("Operação cancelada."));
 			const leave = () => void closeRecordings();
 			session = { midnight, playback: new Playback(target, files), owner: event.sender, leave };
 			event.sender.once("destroyed", leave);
@@ -80,13 +81,13 @@ export function registerRecordings(): void {
 			return {
 				ok: false,
 				reason: error instanceof DvrError ? error.reason : "unknown",
-				message: error instanceof Error ? error.message : "Não foi possível consultar o DVR.",
+				message: error instanceof Error ? error.message : t("Não foi possível consultar o DVR."),
 			};
 		}
 	});
 	guarded.handle(IPC_CHANNELS.recordingsPlay, async (_event, at: unknown) => {
 		const playing = session;
-		if (!playing) throw new Error("Escolha o dia de novo.");
+		if (!playing) throw new Error(t("Escolha o dia de novo."));
 		playing.playback.play(playing.midnight + timeSchema.parse(at));
 		const opened = await playing.video?.catch(() => null);
 		// go2rtc started again and forgot the stream.
@@ -99,7 +100,7 @@ export function registerRecordings(): void {
 			return (await playing.video).name;
 		} catch {
 			playing.video = undefined;
-			throw new Error("O serviço de vídeo não está disponível.");
+			throw new Error(t("O serviço de vídeo não está disponível."));
 		}
 	});
 	guarded.handle(IPC_CHANNELS.recordingsPause, () => session?.playback.pause());

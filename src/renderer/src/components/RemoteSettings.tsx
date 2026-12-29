@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { RemoteDevice, RemoteKeepAwake, RemoteState } from "@shared/remote.types";
 import qrcode from "qrcode-generator";
@@ -17,7 +18,7 @@ function QrCode({ text }: { text: string }) {
 	return (
 		<svg
 			role="img"
-			aria-label="QR code para conectar um aparelho"
+			aria-label={t("QR code para conectar um aparelho")}
 			viewBox={`-3 -3 ${size + 6} ${size + 6}`}
 			className="h-44 w-44 shrink-0 rounded-xl"
 			style={{ background: "#fff" }}
@@ -30,7 +31,7 @@ function QrCode({ text }: { text: string }) {
 
 function lastUse(time: number) {
 	const days = Math.floor((Date.now() - time) / 86_400_000);
-	return days < 1 ? "Usado hoje" : `Usado há ${days} ${days === 1 ? "dia" : "dias"}`;
+	return days < 1 ? t("Usado hoje") : t("Usado há {0} {1}", days, days === 1 ? t("dia") : t("dias"));
 }
 
 function Pairing({ remote, address }: { remote: RemoteState; address: string }) {
@@ -47,16 +48,16 @@ function Pairing({ remote, address }: { remote: RemoteState; address: string }) 
 		<div className="flex flex-wrap items-center gap-5">
 			<QrCode text={`${url}/#${pairing.code}`} />
 			<div className="min-w-0 flex-1 text-xs leading-relaxed text-zinc-400">
-				<p>Leia com a câmera do celular. Na TV ou em outro computador, abra o endereço e digite o código:</p>
+				<p>{t("Leia com a câmera do celular. Na TV ou em outro computador, abra o endereço e digite o código:")}</p>
 				<p className="mt-2 select-text font-mono text-sm text-zinc-100">{url}</p>
 				{address === remote.hostname && (
-					<p className="mt-1">Se o endereço fixo não abrir nesse aparelho, escolha um IP acima.</p>
+					<p className="mt-1">{t("Se o endereço fixo não abrir nesse aparelho, escolha um IP acima.")}</p>
 				)}
 				<p className="mt-1 select-text font-mono text-xl font-semibold tracking-widest text-zinc-100">
 					{pairing.code.slice(0, 4)}-{pairing.code.slice(4)}
 				</p>
 				<p className="mt-2 tabular-nums">
-					Vale para um aparelho, por mais {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}.
+					{t("Vale para um aparelho, por mais")} {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}.
 				</p>
 			</div>
 		</div>
@@ -88,8 +89,8 @@ function Device({
 				<div className="min-w-0">
 					<div className="truncate text-sm text-zinc-100">{device.name}</div>
 					<p className="text-xs text-zinc-400">
-						{device.watching ? "Assistindo agora" : lastUse(device.lastSeen)}
-						{own && ` · ${own.length === 1 ? "1 câmera" : `${own.length} câmeras`}`}
+						{device.watching ? t("Assistindo agora") : lastUse(device.lastSeen)}
+						{own && ` · ${own.length === 1 ? t("1 câmera") : t("{0} câmeras", own.length)}`}
 					</p>
 				</div>
 				<div className="flex shrink-0 gap-2">
@@ -100,16 +101,16 @@ function Device({
 							className="settings-secondary"
 							onClick={() => setDraft({ name: device.name, cameraIds: own })}
 						>
-							Editar
+							{t("Editar")}
 						</button>
 					)}
 					<button
 						type="button"
-						aria-label={`Remover o acesso de ${device.name}`}
+						aria-label={t("Remover o acesso de {0}", device.name)}
 						className="settings-secondary"
 						onClick={onRevoke}
 					>
-						Remover
+						{t("Remover")}
 					</button>
 				</div>
 			</div>
@@ -119,7 +120,7 @@ function Device({
 						autoFocus
 						required
 						maxLength={40}
-						aria-label="Nome do aparelho"
+						aria-label={t("Nome do aparelho")}
 						value={draft.name}
 						onChange={(event) => setDraft({ ...draft, name: event.target.value })}
 						className="w-full max-w-xs rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 focus:border-zinc-500 focus:outline-none"
@@ -132,10 +133,10 @@ function Device({
 								setDraft({ ...draft, cameraIds: event.target.checked ? null : cameras.map(({ id }) => id) })
 							}
 						/>
-						Todas as câmeras liberadas, inclusive as que eu liberar depois
+						{t("Todas as câmeras liberadas, inclusive as que eu liberar depois")}
 					</label>
 					{draft.cameraIds && (
-						<fieldset aria-label="Câmeras deste aparelho" className="flex flex-wrap gap-x-5 gap-y-2 pl-6">
+						<fieldset aria-label={t("Câmeras deste aparelho")} className="flex flex-wrap gap-x-5 gap-y-2 pl-6">
 							{cameras.map(({ id, name }) => (
 								<label key={id} className="inline-flex cursor-pointer items-center gap-2">
 									<input
@@ -157,10 +158,10 @@ function Device({
 					)}
 					<div className="flex gap-2">
 						<button type="submit" className="settings-primary" disabled={!draft.name.trim()}>
-							Salvar
+							{t("Salvar")}
 						</button>
 						<button type="button" className="settings-secondary" onClick={() => setDraft(null)}>
-							Cancelar
+							{t("Cancelar")}
 						</button>
 					</div>
 				</form>
@@ -185,54 +186,52 @@ export function RemoteSettings() {
 			await action();
 			return true;
 		} catch {
-			setError("Não foi possível concluir. Tente novamente.");
+			setError(t("Não foi possível concluir. Tente novamente."));
 			return false;
 		}
 	}
 	const api = window.myLocalCam.remote;
 	const addresses = remote.hostname
-		? [{ name: "Endereço fixo", address: remote.hostname }, ...remote.addresses]
+		? [{ name: t("Endereço fixo"), address: remote.hostname }, ...remote.addresses]
 		: remote.addresses;
 	const address = addresses.some((a) => a.address === chosen) ? chosen : addresses[0]?.address;
 
 	return (
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
-				<h2 className="text-sm font-semibold text-zinc-100">Acesso por outros aparelhos</h2>
+				<h2 className="text-sm font-semibold text-zinc-100">{t("Acesso por outros aparelhos")}</h2>
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-					Veja as câmeras no navegador do celular, da TV ou de outro computador. Só para assistir: ninguém
-					altera nada de fora.
+					{t("Veja as câmeras no navegador do celular, da TV ou de outro computador. Só para assistir: ninguém altera nada de fora.")}
 				</p>
 			</div>
 			<div className="flex flex-col gap-5">
 				<div className="flex items-center justify-between gap-4">
 					<div>
-						<div className="text-sm font-medium text-zinc-100">Permitir acesso</div>
+						<div className="text-sm font-medium text-zinc-100">{t("Permitir acesso")}</div>
 						<p className="mt-0.5 text-xs text-zinc-400">
-							Funciona na rede de casa, com o MyLocalCam aberto e desbloqueado. Se o sistema perguntar,
-							permita só em redes privadas.
+							{t("Funciona na rede de casa, com o MyLocalCam aberto e desbloqueado. Se o sistema perguntar, permita só em redes privadas.")}
 						</p>
 					</div>
 					<Toggle
 						checked={remote.enabled}
-						label="Permitir acesso por outros aparelhos"
+						label={t("Permitir acesso por outros aparelhos")}
 						onChange={(enabled) => void run(() => api.update({ enabled }))}
 					/>
 				</div>
 
 				{remote.enabled && remote.error && (
 					<p role="alert" className="text-xs text-red-400">
-						Não foi possível abrir o acesso. Desligue e ligue novamente, ou reinicie o app.
+						{t("Não foi possível abrir o acesso. Desligue e ligue novamente, ou reinicie o app.")}
 					</p>
 				)}
 				{remote.enabled && remote.port !== null && !address && (
-					<p className="text-xs text-zinc-400">Conecte o computador à rede de casa para usar o acesso.</p>
+					<p className="text-xs text-zinc-400">{t("Conecte o computador à rede de casa para usar o acesso.")}</p>
 				)}
 
 				{remote.enabled && remote.port !== null && address && (
 					<>
 						<fieldset>
-							<legend className="text-sm font-medium text-zinc-100">Câmeras liberadas</legend>
+							<legend className="text-sm font-medium text-zinc-100">{t("Câmeras liberadas")}</legend>
 							<div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
 								{cameras.map((camera) => (
 									<label key={camera.id} className="inline-flex cursor-pointer items-center gap-2">
@@ -252,15 +251,15 @@ export function RemoteSettings() {
 										{camera.name}
 									</label>
 								))}
-								{!cameras.length && <span className="text-zinc-400">Nenhuma câmera cadastrada.</span>}
+								{!cameras.length && <span className="text-zinc-400">{t("Nenhuma câmera cadastrada.")}</span>}
 							</div>
 						</fieldset>
 
 						<label className="flex items-center justify-between gap-4">
 							<span>
-								<span className="block text-sm font-medium text-zinc-100">Evitar que o computador suspenda</span>
+								<span className="block text-sm font-medium text-zinc-100">{t("Evitar que o computador suspenda")}</span>
 								<span className="mt-0.5 block text-xs text-zinc-400">
-									Só enquanto algum aparelho assiste. A tela ainda pode apagar.
+									{t("Só enquanto algum aparelho assiste. A tela ainda pode apagar.")}
 								</span>
 							</span>
 							<select
@@ -272,26 +271,26 @@ export function RemoteSettings() {
 									void run(() => api.update({ keepAwake }));
 								}}
 							>
-								<option value="plugged">Só na tomada</option>
-								<option value="always">Sempre</option>
-								<option value="never">Nunca</option>
+								<option value="plugged">{t("Só na tomada")}</option>
+								<option value="always">{t("Sempre")}</option>
+								<option value="never">{t("Nunca")}</option>
 							</select>
 						</label>
 
 						<div className="flex items-center justify-between gap-4">
 							<div>
-								<div className="text-sm font-medium text-zinc-100">Conectar um aparelho</div>
+								<div className="text-sm font-medium text-zinc-100">{t("Conectar um aparelho")}</div>
 								<p className="mt-0.5 text-xs text-zinc-400">
-									O acesso vence após 30 dias sem uso. Cada uso renova o prazo.
+									{t("O acesso vence após 30 dias sem uso. Cada uso renova o prazo.")}
 								</p>
 							</div>
 							<button type="button" className="settings-secondary shrink-0" onClick={() => void run(api.pair)}>
-								{remote.pairing ? "Gerar outro código" : "Gerar código"}
+								{remote.pairing ? t("Gerar outro código") : t("Gerar código")}
 							</button>
 						</div>
 						{addresses.length > 1 && (
 							<label className="flex items-center justify-between gap-4 text-xs text-zinc-400">
-								Endereço usado no código
+								{t("Endereço usado no código")}
 								<select
 									className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
 									value={address}
@@ -308,7 +307,7 @@ export function RemoteSettings() {
 						<Pairing remote={remote} address={address} />
 
 						{remote.devices.length > 0 && (
-							<ul aria-label="Aparelhos com acesso" className="divide-y divide-zinc-800 border-y border-zinc-800">
+							<ul aria-label={t("Aparelhos com acesso")} className="divide-y divide-zinc-800 border-y border-zinc-800">
 								{remote.devices.map((device) => (
 									<Device
 										key={device.id}
@@ -321,12 +320,10 @@ export function RemoteSettings() {
 							</ul>
 						)}
 						<p className="text-xs leading-relaxed text-zinc-400">
-							Para ter um ícone no iPhone, abra a página no Safari e use Compartilhar → Adicionar à Tela de
-							Início. No Android, use o menu do Chrome → Adicionar à tela inicial.
+							{t("Para ter um ícone no iPhone, abra a página no Safari e use Compartilhar → Adicionar à Tela de Início. No Android, use o menu do Chrome → Adicionar à tela inicial.")}
 						</p>
 						<p className="text-xs leading-relaxed text-zinc-400">
-							Na rede de casa, a transmissão não é criptografada. Não libere o acesso em redes públicas nem
-							abra portas no roteador.
+							{t("Na rede de casa, a transmissão não é criptografada. Não libere o acesso em redes públicas nem abra portas no roteador.")}
 						</p>
 					</>
 				)}

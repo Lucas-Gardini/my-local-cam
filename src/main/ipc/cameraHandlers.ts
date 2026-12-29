@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { guarded as ipcMain } from "./guard";
 import { z } from "zod";
 import { cameraErrorMessage } from "../cameras/destinations";
@@ -88,21 +89,21 @@ export function registerCameraHandlers(): void {
 	function camera(raw: unknown) {
 		const id = cameraId.parse(raw);
 		const entry = listCameras().find((candidate) => candidate.id === id);
-		if (!entry) throw new Error("Câmera não encontrada.");
+		if (!entry) throw new Error(t("Câmera não encontrada."));
 		return entry;
 	}
 	ipcMain.handle(IPC_CHANNELS.camerasPtzCapabilities, async (_event, id: unknown) => {
 		try {
 			return await ptzCapabilities(camera(id));
 		} catch {
-			throw new Error("Não foi possível consultar o PTZ.");
+			throw new Error(t("Não foi possível consultar o PTZ."));
 		}
 	});
 	ipcMain.handle(IPC_CHANNELS.camerasPtz, async (_event, id: unknown, move: unknown) => {
 		try {
 			await ptz(camera(id), ptzMoveSchema.nullable().parse(move));
 		} catch {
-			throw new Error("Falha no comando PTZ.");
+			throw new Error(t("Falha no comando PTZ."));
 		}
 	});
 	ipcMain.handle(IPC_CHANNELS.camerasPtzPositions, (_event, id: unknown) => ptzPositions(camera(id)));

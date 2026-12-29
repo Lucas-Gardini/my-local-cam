@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { PtzMove } from "@shared/camera.types";
 
 export type Direction = "up" | "down" | "left" | "right" | "in" | "out";
@@ -10,9 +11,9 @@ export const VECTORS: Record<Direction, PtzMove> = {
 	out: { x: 0, y: 0, zoom: -1 },
 };
 export const SPEEDS = [
-	{ label: "Lenta", value: 0.25 },
-	{ label: "Média", value: 0.5 },
-	{ label: "Rápida", value: 1 },
+	{ label: t("Lenta"), value: 0.25 },
+	{ label: t("Média"), value: 0.5 },
+	{ label: t("Rápida"), value: 1 },
 ];
 
 /** Well under the 1.5 s after which the main process stops the camera. */

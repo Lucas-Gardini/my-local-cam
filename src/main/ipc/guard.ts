@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { BrowserWindow, ipcMain, type WebContents } from "electron";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
 const trusted = new WeakSet<WebContents>();
@@ -21,7 +22,7 @@ export function unlock() {
 	setLocked(false);
 }
 export function assertUnlocked() {
-	if (locked) throw new Error("Sessão bloqueada.");
+	if (locked) throw new Error(t("Sessão bloqueada."));
 }
 const allowed = new Set<string>([
 	C.windowMinimize,
@@ -35,7 +36,7 @@ export const guarded: Pick<typeof ipcMain, "handle"> = {
 	handle(channel, listener) {
 		ipcMain.handle(channel, (event, ...args) => {
 			if (!trusted.has(event.sender) || !event.senderFrame || event.senderFrame !== event.sender.mainFrame)
-				throw new Error("Janela inválida.");
+				throw new Error(t("Janela inválida."));
 			if (!allowed.has(channel)) assertUnlocked();
 			const result = listener(event, ...args);
 			if (/^(layouts:(update|remove|restore|create|duplicate)|cameras:(setFitMode|setOrientation|reorder))$/.test(channel)) {

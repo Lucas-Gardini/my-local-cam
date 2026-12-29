@@ -1,20 +1,21 @@
+import { locale, t } from "@shared/i18n";
 import { type CameraFall, type CameraHistory, HISTORY_DAYS } from "@shared/history";
 import type { FailureReason } from "@shared/streamFailure";
 import { useEffect, useState } from "react";
 import { formatElapsed } from "../lib/outage";
 
 const reasons: Record<FailureReason, string | null> = {
-	authentication: "senha recusada",
-	timeout: "sem resposta",
-	unavailable: "câmera indisponível",
-	"unsupported-codec": "formato de vídeo não aceito",
+	authentication: t("senha recusada"),
+	timeout: t("sem resposta"),
+	unavailable: t("câmera indisponível"),
+	"unsupported-codec": t("formato de vídeo não aceito"),
 	unknown: null,
 };
-const moment = (time: number) => new Date(time).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const moment = (time: number) => new Date(time).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
 
 function describeFall({ from, to, recovered, reason }: CameraFall) {
-	const length = to === null ? `há ${formatElapsed(Date.now() - from)}, ainda fora` : formatElapsed(to - from);
-	const end = to !== null && !recovered ? "vídeo fechado antes de voltar" : null;
+	const length = to === null ? t("há {0}, ainda fora", formatElapsed(Date.now() - from)) : formatElapsed(to - from);
+	const end = to !== null && !recovered ? t("vídeo fechado antes de voltar") : null;
 	return [length, reason && reasons[reason], end].filter(Boolean).join(" · ");
 }
 
@@ -40,42 +41,41 @@ export function HistorySettings() {
 		try {
 			await window.myLocalCam.history.clear();
 			setCameras(await window.myLocalCam.history.list());
-			setMessage("Histórico apagado.");
+			setMessage(t("Histórico apagado."));
 		} catch {
-			setMessage("Não foi possível apagar o histórico.");
+			setMessage(t("Não foi possível apagar o histórico."));
 		}
 	}
 
 	return (
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
-				<h2 className="text-sm font-semibold text-zinc-100">Histórico de quedas</h2>
+				<h2 className="text-sm font-semibold text-zinc-100">{t("Histórico de quedas")}</h2>
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-					Últimos {HISTORY_DAYS} dias, só neste computador. O app só sabe de uma queda enquanto o vídeo da câmera
-					está aberto.
+					{t("Últimos")} {HISTORY_DAYS} {t("dias, só neste computador. O app só sabe de uma queda enquanto o vídeo da câmera está aberto.")}
 				</p>
 			</div>
 			<div className="flex flex-col gap-3">
-				{cameras?.length === 0 && <p className="text-xs text-zinc-400">Nenhuma câmera cadastrada.</p>}
+				{cameras?.length === 0 && <p className="text-xs text-zinc-400">{t("Nenhuma câmera cadastrada.")}</p>}
 				{cameras?.map(({ cameraId, name, since, falls, fallCount, time }) => (
 					<details key={cameraId} className="rounded-xl border border-zinc-800/90 bg-zinc-900/50 px-4 py-3">
 						<summary className="cursor-pointer text-sm text-zinc-100">
 							<span className="font-medium">{name}</span>
 							<span className="ml-2 text-xs text-zinc-400">
 								{fallCount
-									? `${fallCount} ${fallCount === 1 ? "queda" : "quedas"} · ${formatElapsed(time.off)} sem sinal`
+									? t("{0} {1} · {2} sem sinal", fallCount, fallCount === 1 ? t("queda") : t("quedas"), formatElapsed(time.off))
 									: time.on
-										? "Nenhuma queda"
-										: "Vídeo ainda não aberto"}
+										? t("Nenhuma queda")
+										: t("Vídeo ainda não aberto")}
 							</span>
 						</summary>
 						<dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs text-zinc-400">
 							{(
 								[
-									["Com imagem", time.on],
-									["Sem sinal", time.off],
-									["Vídeo não aberto", time.notOpen],
-									["App fechado ou computador suspenso", time.closed],
+									[t("Com imagem"), time.on],
+									[t("Sem sinal"), time.off],
+									[t("Vídeo não aberto"), time.notOpen],
+									[t("App fechado ou computador suspenso"), time.closed],
 								] as const
 							).map(([label, value]) => (
 								<div key={label} className="contents">
@@ -84,7 +84,7 @@ export function HistorySettings() {
 								</div>
 							))}
 						</dl>
-						<p className="mt-2 text-xs text-zinc-400">Desde {moment(since)}</p>
+						<p className="mt-2 text-xs text-zinc-400">{t("Desde")} {moment(since)}</p>
 						{falls.length > 0 && (
 							<ul className="mt-3 flex max-h-56 flex-col gap-1.5 overflow-y-auto border-t border-zinc-800 pt-3 text-xs">
 								{falls.map((fall) => (
@@ -96,13 +96,13 @@ export function HistorySettings() {
 							</ul>
 						)}
 						{fallCount > falls.length && (
-							<p className="mt-2 text-xs text-zinc-400">Aparecem as {falls.length} mais recentes.</p>
+							<p className="mt-2 text-xs text-zinc-400">{t("Aparecem as")} {falls.length} {t("mais recentes.")}</p>
 						)}
 					</details>
 				))}
 				<div className="flex items-center gap-3">
 					<button type="button" className="settings-secondary" onClick={() => void clear()}>
-						Apagar histórico
+						{t("Apagar histórico")}
 					</button>
 					{message && (
 						<span role="status" className="text-xs text-zinc-400">

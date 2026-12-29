@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { spawn } from "node:child_process";
 import { guarded, isTrusted, isLocked, lock, unlock } from "./ipc/guard";
 import { startOfflineAlerts } from "./alerts";
@@ -23,7 +24,7 @@ import { learnDevices } from "./ipc/cameraHandlers";
 import { registerWindowHandlers } from "./ipc/windowHandlers";
 import { applicationStore } from "./storage/applicationStore";
 import { prepareVault } from "./storage/vault";
-import { getPreferences, syncAutostart } from "./settings/settingsService";
+import { applyLanguage, getPreferences, syncAutostart } from "./settings/settingsService";
 import { shouldStayAwake, shouldStayOn } from "./stayAwake";
 import { registerPhotos } from "./photos";
 import { registerAutoBackup } from "./backup";
@@ -92,12 +93,13 @@ const linuxScreenLock =
 async function bootstrap(): Promise<void> {
 	await deleteLegacyGo2rtcConfig();
 	prepareVault(safeStorage);
+	applyLanguage();
 	try {
 		applicationStore.initialize();
 	} catch {
 		dialog.showErrorBox(
-			"Não foi possível proteger as conexões",
-			"Uma ou mais câmeras salvas não puderam ser descriptografadas. Nenhum dado foi alterado e o bridge de mídia não será iniciado. O MyLocalCam será encerrado.",
+			t("Não foi possível proteger as conexões"),
+			t("Uma ou mais câmeras salvas não puderam ser descriptografadas. Nenhum dado foi alterado e o bridge de mídia não será iniciado. O MyLocalCam será encerrado."),
 		);
 		app.quit();
 		return;
@@ -162,7 +164,7 @@ async function bootstrap(): Promise<void> {
 			event.preventDefault();
 			return;
 		}
-		item.setSaveDialogOptions({ title: "Salvar captura", filters: [{ name: "PNG", extensions: ["png"] }] });
+		item.setSaveDialogOptions({ title: t("Salvar captura"), filters: [{ name: "PNG", extensions: ["png"] }] });
 	}
 	try {
 		syncAutostart();

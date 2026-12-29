@@ -1,13 +1,14 @@
+import { t } from "@shared/i18n";
 import type { PlayerState } from "../lib/player";
 
 type Status = PlayerState["status"];
 const labels: Record<Status, string> = {
-	idle: "Suspensa",
-	connecting: "Conectando",
-	online: "Ao vivo",
-	reconnecting: "Reconectando",
-	offline: "Sem sinal",
-	stalled: "Vídeo parado",
+	idle: t("Suspensa"),
+	connecting: t("Conectando"),
+	online: t("Ao vivo"),
+	reconnecting: t("Reconectando"),
+	offline: t("Sem sinal"),
+	stalled: t("Vídeo parado"),
 };
 const isDown = (status: Status) =>
 	status === "offline" || status === "stalled" || status === "idle";

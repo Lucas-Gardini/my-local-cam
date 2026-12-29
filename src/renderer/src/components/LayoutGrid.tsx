@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 import type { CameraQuality } from "@shared/settings.types";
@@ -135,7 +136,7 @@ export function LayoutGrid({
 	}
 
 	const describePlace = ({ x, y, width, height }: CameraLayoutTile) =>
-		`coluna ${x + 1}, linha ${y + 1}, largura ${width}, altura ${height}`;
+		t("coluna {0}, linha {1}, largura {2}, altura {3}", x + 1, y + 1, width, height);
 	function handleKey(event: KeyboardEvent<HTMLElement>, tile: CameraLayoutTile, name: string) {
 		// The keys of the buttons inside belong to them.
 		if (event.target !== event.currentTarget || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -144,13 +145,13 @@ export function LayoutGrid({
 		const tiles = changeTile(layout.tiles, layout.columns, tile.id, event.key, event.shiftKey);
 		if (tiles) onTilesChange(tiles);
 		const now = tiles?.find(({ id }) => id === tile.id);
-		setMoved(now ? `${name}: ${describePlace(now)}` : `${name}: já está no limite`);
+		setMoved(now ? `${name}: ${describePlace(now)}` : t("{0}: já está no limite", name));
 	}
 
 	if (layout.tiles.length === 0) {
 		return (
 			<div className="flex h-full items-center justify-center rounded-xl border border-dashed border-zinc-800 text-sm text-zinc-400">
-				Nenhuma câmera neste layout ainda.
+				{t("Nenhuma câmera neste layout ainda.")}
 			</div>
 		);
 	}
@@ -177,7 +178,7 @@ export function LayoutGrid({
 			>
 				{layout.tiles.map((tile) => {
 					const camera = camerasById.get(tile.cameraId);
-					const name = camera?.name ?? "Câmera removida";
+					const name = camera?.name ?? t("Câmera removida");
 					return (
 						<div
 							key={tile.id}
@@ -186,7 +187,7 @@ export function LayoutGrid({
 								tabIndex: 0,
 								role: "group",
 								"aria-roledescription": "quadro",
-								"aria-label": `${name}, ${describePlace(tile)}. Setas movem, Shift com setas redimensiona.`,
+								"aria-label": t("{0}, {1}. Setas movem, Shift com setas redimensiona.", name, describePlace(tile)),
 								onKeyDown: (event: KeyboardEvent<HTMLElement>) => handleKey(event, tile, name),
 							})}
 						>
@@ -211,7 +212,7 @@ export function LayoutGrid({
 								/>
 							) : (
 								<div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-zinc-800 text-xs text-zinc-400">
-									Câmera removida
+									{t("Câmera removida")}
 								</div>
 							)}
 						</div>
