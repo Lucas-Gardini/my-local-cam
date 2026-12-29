@@ -168,6 +168,8 @@ export interface MyLocalCamApi {
 	remote: {
 		state(): Promise<RemoteState>;
 		update(input: { enabled?: boolean; cameraIds?: string[]; keepAwake?: RemoteKeepAwake }): Promise<RemoteState>;
+		/** Empty draws a name. False when it is taken or the network did not answer: the previous one stays. */
+		rename(name: string): Promise<boolean>;
 		/** Creates a one-time code. The previous one stops working. */
 		pair(): Promise<void>;
 		revoke(deviceId: string): Promise<void>;
@@ -348,6 +350,7 @@ export const IPC_CHANNELS = {
 
 	remoteState: "remote:state",
 	remoteUpdate: "remote:update",
+	remoteRename: "remote:rename",
 	remotePair: "remote:pair",
 	remoteRevoke: "remote:revoke",
 	remoteChangeDevice: "remote:changeDevice",

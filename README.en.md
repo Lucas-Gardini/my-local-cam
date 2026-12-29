@@ -60,7 +60,7 @@ The computer must be on the same network as the cameras.
 - The mouse wheel zooms up to 8×. `M` turns the sound on, `S` saves a picture and `G` records a clip of up to 5 minutes, with the camera expanded.
 - With a camera expanded, hold the microphone button to talk through it. It only appears when the camera accepts audio, and on an XMEye DVR only on the first channel.
 - **Floating camera:** turn it on in **Settings**. `Ctrl+Shift+F8` shows or hides it. It works with games in borderless window mode.
-- **Access from other devices:** turn it on in **Settings**, choose the cameras and scan the QR code. The page is view only. Away from home, use a personal VPN such as Tailscale, and do not open ports on the router.
+- **Access from other devices:** turn it on in **Settings**, choose the cameras and scan the QR code, or use **Copy link** to connect another computer. Each link works for one device. You can also change the name in the address. The page is view only. Away from home, use a personal VPN such as Tailscale, and do not open ports on the router.
 - **Opening by command:** `--layout "Entrance"`, `--camera "Gate"` and `--tela-cheia` (full screen).
 
 ### Camera addresses

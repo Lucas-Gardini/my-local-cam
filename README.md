@@ -181,10 +181,10 @@ Para um ícone na área de trabalho, um botão do Stream Deck ou uma automação
 Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocalCam aberto transmite as câmeras para o navegador de outros aparelhos. É **só para assistir**: nada pode ser alterado de fora.
 
 1. Escolha as câmeras liberadas e clique em **Gerar código**.
-2. Leia o QR code com o celular. Na TV ou em outro computador, abra o endereço mostrado e digite o código.
+2. No celular, leia o QR code. Em outro computador, abra o link de **Copiar link**, que conecta direto. Na TV, abra o endereço mostrado e digite o código.
 3. Se o Windows perguntar, permita só em **redes privadas**.
 
-- Cada código vale para um aparelho e vence em 5 minutos. O acesso vence após 30 dias sem uso, e cada uso renova o prazo. **Remover** corta o acesso na hora.
+- Cada código, com o seu link, vale para um aparelho e vence em 5 minutos. Depois de conectado, basta o endereço, que pode ir para os favoritos. O acesso vence após 30 dias sem uso, e cada uso renova o prazo. **Remover** corta o acesso na hora.
 - **Editar** dá um nome ao aparelho e escolhe as câmeras dele. Sem escolha própria, ele vê todas as liberadas. Tirar uma câmera encerra o vídeo dela na hora.
 - O botão no topo da página troca entre **Todas as câmeras** e os layouts do computador. Em telas estreitas, as câmeras do layout ficam uma abaixo da outra. Só aparecem as câmeras liberadas para aquele aparelho.
 - Toque em uma câmera para ampliar. Dois dedos ou dois toques dão zoom, e deslizar passa para a próxima. Na TV, use as setas para os lados. **Rodar** troca de layout, ou de câmera com uma ampliada, a cada 10, 30 ou 60 segundos.
@@ -192,6 +192,7 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 - Com o app bloqueado, ninguém vê as câmeras. Enquanto alguém assiste, o bloqueio por inatividade fica suspenso.
 - **Ícone na tela de início:** no iPhone, abra a página no Safari e use **Compartilhar → Adicionar à Tela de Início**. Ela abre em tela própria, como um app. Se pedir um código, gere outro no computador. No Android, o menu do Chrome cria um atalho.
 - O QR code usa um **endereço fixo**, terminado em `.local`, que continua valendo se o IP do computador mudar. Se o aparelho não abrir esse endereço, escolha um IP em **Endereço usado no código**. Nesse caso, reserve o IP do computador no roteador, porque o ícone para de abrir se ele mudar.
+- Em **Nome do endereço**, troque o nome sorteado por um seu, como `mylocalcam-casa.local`. Quem usava o nome antigo precisa se conectar de novo. Se outro computador da rede já tiver o nome, o anterior é mantido.
 - Enquanto alguém assiste, o computador não suspende sozinho, mas a tela pode apagar. Em notebook, por padrão, isso vale só na tomada. Mude em **Evitar que o computador suspenda**.
 - Com o computador desligado ou suspenso, não há transmissão.
 - Câmeras em H.265 podem não abrir em alguns navegadores.

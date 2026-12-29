@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.40.0 — 2026-12-28
+
+- **Link para conectar outro computador:** em **Acesso por outros aparelhos**, depois de gerar o código, use **Copiar link**. Quem abre o link já entra, sem digitar nada. Ele serve para um aparelho e vence em 5 minutos.
+- **Nome do endereço:** o endereço fixo continua nascendo com um nome sorteado, mas agora você pode trocá-lo, como em `mylocalcam-casa.local`. Ao trocar, quem usava o nome antigo precisa se conectar de novo.
+
 ## 0.39.0 — 2026-12-28
 
 - **Interface em inglês:** o app segue o idioma do sistema: português, ou inglês nos demais. Dá para escolher em **Configurações → Aparência → Idioma**. A página dos outros aparelhos usa o idioma de cada um, e há um [README em inglês](README.en.md).

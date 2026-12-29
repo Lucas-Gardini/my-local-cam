@@ -70,13 +70,22 @@ dgram.createSocket = () => {
 	const socket = new EventEmitter();
 	const later = (run) => setTimeout(run, 20);
 	return Object.assign(socket, {
-		bind: (_options, ready) => later(ready),
+		bind: (...args) =>
+			later(() => {
+				socket.emit("listening");
+				args.at(-1)();
+			}),
+		address: () => ({ address: "0.0.0.0", family: "IPv4", port: 5353 }),
+		addMembership() {},
+		setMulticastLoopback() {},
 		connect: () => later(() => socket.emit("error", new Error("sem rede"))),
 		setMulticastTTL() {},
 		setMulticastInterface() {},
 		setBroadcast() {},
 		close() {},
-		send(_data, port, host) {
+		send(_data, port, host, ...rest) {
+			// The name of the remote access: nobody else in this network has it.
+			if (rest[0] === 5353) return later(() => rest.at(-1)(null));
 			for (const [address, device] of devices)
 				if (device.port === port && (host === address || /^(239|127\.255)\./.test(host)))
 					later(() => socket.emit("message", device.answer(address), { address }));
@@ -973,15 +982,32 @@ async function checkRemotePage(run, origin, id, main) {
 		await myLocalCam.remote.update({ cameraIds: ["${id}", "${other}"] })
 		await myLocalCam.remote.pair()
 	})()`);
-	const code = await run("myLocalCam.remote.state().then(s => s.pairing.code)");
+	// The page's own clipboard stands in for the one of whoever runs the test.
+	await run("navigator.clipboard.writeText = async (text) => { window.copiedLink = text }; 0");
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Copiar link")`, "Sem o botão de copiar o link");
+	await click(run, "Copiar link");
+	await until(run, `document.body.innerText.includes("Link copiado")`, "O app não confirmou a cópia do link");
+	await run(`[...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Copiar link").scrollIntoView({ block: "center" })`);
+	await wait(300);
+	await save(main, "remoto-link.png");
+	const link = new URL(await run("window.copiedLink"));
+	assert.equal(link.hash, `#${await run("myLocalCam.remote.state().then(s => s.pairing.code)")}`, "O link copiado não leva o código");
+	assert.equal(link.port, new URL(origin).port);
+	assert.match(link.hostname, /^mylocalcam-[0-9a-f]{12}\.local$/, "O link não usa o endereço com nome");
 	const window = new BrowserWindow({ x: -6000, y: 1000, width: 1000, height: 600, show: false, webPreferences: { partition: "aparelho" } });
 	window.showInactive();
 	const page = (text) => window.webContents.executeJavaScript(text);
-	await window.loadURL(`${origin}/#${code}`);
+	await window.loadURL(`${origin}/${link.hash}`);
 	const names = `[...document.querySelectorAll(".name")].map(n => n.textContent).join()`;
 	const press = (name) => page(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${name}", bubbles: true, cancelable: true }))`);
 	const push = (label) => page(`document.querySelector('button[aria-label="${label}"]').click()`);
 	await until(page, `${names} === "Quintal,Cofre"`, "A página não mostra as câmeras liberadas");
+	const devices = () => run("myLocalCam.remote.state().then(s => s.devices.length)");
+	const linked = await devices();
+	await window.loadURL("about:blank");
+	await window.loadURL(`${origin}/${link.hash}`);
+	await until(page, `${names} === "Quintal,Cofre"`, "O link usado não abre mais no aparelho já conectado");
+	assert.equal(await devices(), linked, "O link usado conectou outro aparelho");
 	await until(page, `[...document.querySelectorAll("video")].every(v => v.videoWidth === 320)`, "Sem vídeo na página", 20_000);
 	for (let i = 0; i < 4 && !(await page('document.querySelector(".bar button").textContent === "Os dois"')); i++) await push("Trocar de layout");
 	assert.equal(await page(names), "Cofre,Quintal", "O layout não mantém a ordem");
@@ -1038,6 +1064,20 @@ async function checkRemotePage(run, origin, id, main) {
 	await until(page, `${names} === "Quintal" && document.querySelector(".bar button").textContent === "Os dois"`, "A câmera retirada continua na página");
 	assert.doesNotMatch(await page("fetch('/api/state').then(r => r.text())"), /cofre/i, "O aparelho ainda sabe da câmera retirada");
 	window.destroy();
+
+	await fill(run, "#remote-name", "!!!");
+	await click(run, "Salvar nome");
+	await until(run, 'document.body.innerText.includes("Use letras ou números no nome.")', "O app aceitou um nome sem letras");
+	const own = `Casa do João ${process.pid}`;
+	const host = `mylocalcam-casa-do-joao-${process.pid}.local`;
+	await fill(run, "#remote-name", own);
+	await until(run, `document.body.innerText.includes("Vai ficar ${host}") && document.body.innerText.includes("terá de se conectar de novo")`, "Sem o aviso antes de trocar o nome");
+	await run('document.querySelector("#remote-name").scrollIntoView({ block: "center" })');
+	await wait(300);
+	await save(main, "remoto-nome.png");
+	await click(run, "Salvar nome");
+	await until(run, `myLocalCam.remote.state().then(s => s.hostname === ${JSON.stringify(host)})`, "O nome do endereço não mudou");
+	await until(run, `document.querySelector("#remote-name").value === "casa-do-joao-${process.pid}"`, "O campo não mostra o nome novo");
 }
 /** Paused in Cameras, brought back from the grid. */
 async function checkPause(run) {

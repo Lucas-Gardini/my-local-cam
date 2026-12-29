@@ -1,11 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { remoteHost } from "@shared/remoteName";
 import multicastDns from "multicast-dns";
 
-export const REMOTE_NAME = /^mylocalcam-[0-9a-f]{12}\.local$/;
-
 export function newRemoteName(): string {
-	return `mylocalcam-${randomBytes(6).toString("hex")}.local`;
+	return remoteHost(randomBytes(6).toString("hex"));
 }
 
 /** Publishes the viewer's IPv4 address on the selected LAN interface. */
@@ -60,7 +59,7 @@ export async function announceRemote(name: string, address: string, lost: () => 
 		}
 	});
 
-	// Check ownership before answering. The persisted random suffix keeps ordinary installs distinct.
+	// Check ownership before answering. The random suffix keeps ordinary installs distinct; a chosen one may not be.
 	await delay(Math.random() * 250);
 	for (let attempt = 0; attempt < 3 && !closed; attempt++) {
 		dns.query({ questions: [{ name, type: "A" }], authorities: [{ ...record, flush: false }] }, (error) => {

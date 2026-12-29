@@ -1,6 +1,7 @@
 import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { RemoteDevice, RemoteKeepAwake, RemoteState } from "@shared/remote.types";
+import { cleanRemoteName, remoteHost } from "@shared/remoteName";
 import qrcode from "qrcode-generator";
 import { type FormEvent, useEffect, useState } from "react";
 import { useRemote } from "../stores/remoteStore";
@@ -36,6 +37,7 @@ function lastUse(time: number) {
 
 function Pairing({ remote, address }: { remote: RemoteState; address: string }) {
 	const [now, setNow] = useState(Date.now);
+	const [copied, setCopied] = useState<{ link: string; ok: boolean } | null>(null);
 	useEffect(() => {
 		const timer = window.setInterval(() => setNow(Date.now()), 1000);
 		return () => window.clearInterval(timer);
@@ -43,12 +45,30 @@ function Pairing({ remote, address }: { remote: RemoteState; address: string }) 
 	const { pairing } = remote;
 	if (!pairing || pairing.expiresAt <= now) return null;
 	const url = `http://${address}:${remote.port}`;
+	const link = `${url}/#${pairing.code}`;
+	const result = copied?.link === link ? copied : null;
+	async function copy() {
+		const ok = await navigator.clipboard.writeText(link).then(
+			() => true,
+			() => false,
+		);
+		setCopied({ link, ok });
+	}
 	const left = Math.min(300, Math.ceil((pairing.expiresAt - now) / 1000));
 	return (
 		<div className="flex flex-wrap items-center gap-5">
-			<QrCode text={`${url}/#${pairing.code}`} />
+			<QrCode text={link} />
 			<div className="min-w-0 flex-1 text-xs leading-relaxed text-zinc-400">
-				<p>{t("Leia com a câmera do celular. Na TV ou em outro computador, abra o endereço e digite o código:")}</p>
+				<p>{t("No celular, leia o QR code com a câmera. Em outro computador, abra o link: ele conecta direto.")}</p>
+				<div className="mt-2 flex flex-wrap items-center gap-3">
+					<button type="button" className="settings-secondary" onClick={() => void copy()}>
+						{t("Copiar link")}
+					</button>
+					<span role="status" className={result && !result.ok ? "text-red-400" : undefined}>
+						{result && (result.ok ? t("Link copiado") : t("Não foi possível copiar. Use o endereço e o código."))}
+					</span>
+				</div>
+				<p className="mt-3">{t("Na TV, abra o endereço e digite o código:")}</p>
 				<p className="mt-2 select-text font-mono text-sm text-zinc-100">{url}</p>
 				{address === remote.hostname && (
 					<p className="mt-1">{t("Se o endereço fixo não abrir nesse aparelho, escolha um IP acima.")}</p>
@@ -97,7 +117,7 @@ function Device({
 					{!draft && (
 						<button
 							type="button"
-							aria-label={`Editar ${device.name}`}
+							aria-label={t("Editar {0}", device.name)}
 							className="settings-secondary"
 							onClick={() => setDraft({ name: device.name, cameraIds: own })}
 						>
@@ -167,6 +187,70 @@ function Device({
 				</form>
 			)}
 		</li>
+	);
+}
+
+/** The name of the fixed address. Only the middle belongs to the user. */
+function AddressName({ remote }: { remote: RemoteState }) {
+	const [draft, setDraft] = useState<string | null>(null);
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState("");
+	const typed = draft ?? remote.name ?? "";
+	const name = cleanRemoteName(typed);
+	const changing = draft !== null && (!name || name !== remote.name);
+
+	async function save(event: FormEvent) {
+		event.preventDefault();
+		if (typed.trim() && !name) return setError(t("Use letras ou números no nome."));
+		setError("");
+		setSaving(true);
+		const renamed = await window.myLocalCam.remote.rename(typed).catch(() => false);
+		setSaving(false);
+		if (renamed) setDraft(null);
+		else setError(t("Esse nome já está em uso na rede ou a rede não respondeu. O anterior foi mantido."));
+	}
+	return (
+		<form onSubmit={(event) => void save(event)} className="flex flex-col gap-2 text-xs text-zinc-400">
+			<label htmlFor="remote-name" className="text-sm font-medium text-zinc-100">
+				{t("Nome do endereço")}
+			</label>
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="font-mono">mylocalcam-</span>
+				<input
+					id="remote-name"
+					maxLength={40}
+					spellCheck={false}
+					autoComplete="off"
+					disabled={saving}
+					aria-describedby="remote-name-help"
+					value={typed}
+					onChange={(event) => {
+						setDraft(event.target.value);
+						setError("");
+					}}
+					className="w-44 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+				/>
+				<span className="font-mono">.local</span>
+				<button type="submit" className="settings-secondary" disabled={!changing || saving}>
+					{saving ? t("Salvando…") : t("Salvar nome")}
+				</button>
+			</div>
+			<div id="remote-name-help" className="leading-relaxed">
+				<p>{t("Em branco, o app sorteia um nome.")}</p>
+				{changing && name && name !== typed && <p>{t("Vai ficar {0}", remoteHost(name))}</p>}
+				{changing && remote.devices.length > 0 && (
+					<p>{t("Quem usa o endereço com nome terá de se conectar de novo, com outro link.")}</p>
+				)}
+				{!changing && !remote.hostname && (
+					<p>{t("Este nome não está ativo agora. Se outro computador o usa, escolha outro.")}</p>
+				)}
+			</div>
+			{error && (
+				<p role="alert" className="text-red-400">
+					{error}
+				</p>
+			)}
+		</form>
 	);
 }
 
@@ -276,6 +360,8 @@ export function RemoteSettings() {
 								<option value="never">{t("Nunca")}</option>
 							</select>
 						</label>
+
+						<AddressName remote={remote} />
 
 						<div className="flex items-center justify-between gap-4">
 							<div>

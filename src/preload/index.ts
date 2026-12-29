@@ -79,6 +79,7 @@ const api: MyLocalCamApi = {
 	remote: {
 		state: () => ipcRenderer.invoke(IPC_CHANNELS.remoteState),
 		update: (input) => ipcRenderer.invoke(IPC_CHANNELS.remoteUpdate, input),
+		rename: (name) => ipcRenderer.invoke(IPC_CHANNELS.remoteRename, name),
 		pair: () => ipcRenderer.invoke(IPC_CHANNELS.remotePair),
 		revoke: (deviceId) => ipcRenderer.invoke(IPC_CHANNELS.remoteRevoke, deviceId),
 		changeDevice: (deviceId, input) => ipcRenderer.invoke(IPC_CHANNELS.remoteChangeDevice, deviceId, input),

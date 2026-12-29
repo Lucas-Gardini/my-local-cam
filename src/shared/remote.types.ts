@@ -16,7 +16,10 @@ export interface RemoteState {
 	/** null while the server is off or could not start. */
 	port: number | null;
 	error: boolean;
+	/** null while the name is not active in the network. */
 	hostname: string | null;
+	/** The part of it the user may change, also while it is not active. */
+	name: string | null;
 	addresses: { name: string; address: string }[];
 	cameraIds: string[];
 	devices: RemoteDevice[];

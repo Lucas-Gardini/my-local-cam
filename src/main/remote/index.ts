@@ -2,6 +2,7 @@ import { t } from "@shared/i18n";
 import type { RemoteState } from "@shared/remote.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { changeDeviceInputSchema, updateRemoteInputSchema } from "@shared/schemas";
+import { cleanRemoteName, REMOTE_NAME, remoteHost, remoteNameOf } from "@shared/remoteName";
 import { z } from "zod";
 import { go2rtcBaseUrl } from "../bridge/go2rtcService";
 import { listCameras, toViewModel } from "../cameras/cameraRepository";
@@ -9,9 +10,10 @@ import { guarded, isLocked } from "../ipc/guard";
 import { notify } from "../ipc/windowHandlers";
 import { applicationStore } from "../storage/applicationStore";
 import { createAccess } from "./access";
+import { createAdvertisement } from "./advertisement";
 import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
-import { announceRemote, newRemoteName, REMOTE_NAME } from "./mdns";
+import { announceRemote, newRemoteName } from "./mdns";
 import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
 import { createRemoteServer, type RemoteServer } from "./server";
 
@@ -42,39 +44,19 @@ export function registerRemoteAccess() {
 	let disposed = false;
 	let queue = Promise.resolve();
 	let ticks = 0;
-	let advertised: { address: string; hostname: string; close: () => void } | null = null;
-	let refreshing = false;
-
-	async function refreshAdvertisement() {
-		if (refreshing || !server) return;
-		refreshing = true;
-		const currentServer = server;
-		try {
-			const address = (await localAddresses())[0]?.address;
-			if (server !== currentServer || advertised?.address === address) return;
-			advertised?.close();
-			advertised = null;
-			if (!address) return;
-			const stored = read().hostname;
-			const hostname = stored && REMOTE_NAME.test(stored) ? stored : newRemoteName();
-			if (hostname !== stored) applicationStore.setRemote({ ...read(), hostname });
-			const close = await announceRemote(hostname, address, () => {
-				if (advertised?.address !== address) return;
-				advertised = null;
-				changed();
-			});
-			if (server !== currentServer) close?.();
-			else if (close) advertised = { address, hostname, close };
-		} finally {
-			refreshing = false;
-		}
-	}
+	const advertisement = createAdvertisement({
+		address: async () => (await localAddresses())[0]?.address,
+		announce: announceRemote,
+		read: () => read().hostname,
+		save: (hostname) => applicationStore.setRemote({ ...read(), hostname }),
+		changed,
+	});
 	const timer = setInterval(() => {
 		server?.sweep();
 		if (++ticks % 3 === 0) server?.heartbeat();
-		const hostname = advertised?.hostname;
-		void refreshAdvertisement().then(() => {
-			if (hostname !== advertised?.hostname) changed();
+		const hostname = advertisement.hostname();
+		void advertisement.refresh().then(() => {
+			if (hostname !== advertisement.hostname()) changed();
 		}).catch(() => {});
 	}, 5000);
 	timer.unref();
@@ -87,8 +69,7 @@ export function registerRemoteAccess() {
 				const closing = server;
 				server = null;
 				port = null;
-				advertised?.close();
-				advertised = null;
+				advertisement.stop();
 				await closing.close();
 			}
 			if (!on) error = false;
@@ -101,7 +82,7 @@ export function registerRemoteAccess() {
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 				assets: pageAssets,
-				hostname: () => advertised?.hostname ?? null,
+				hostname: advertisement.hostname,
 			});
 			try {
 				const preferred = read().preferredPort;
@@ -110,6 +91,7 @@ export function registerRemoteAccess() {
 					: PORTS;
 				port = await next.listen(orderedPorts);
 				server = next;
+				advertisement.start();
 				if (preferred !== orderedPorts[0]) {
 					applicationStore.setRemote({ ...read(), preferredPort: port });
 				}
@@ -117,19 +99,21 @@ export function registerRemoteAccess() {
 			} catch {
 				error = true;
 			}
-			await refreshAdvertisement().catch(() => {});
+			await advertisement.refresh().catch(() => {});
 		});
 		return queue;
 	}
 
 	async function state(): Promise<RemoteState> {
+		const { hostname } = read();
 		const listed = shared().map((camera) => camera.id);
 		return {
 			enabled: read().enabled,
 			keepAwake: read().keepAwake ?? "plugged",
 			port,
 			error,
-			hostname: advertised?.hostname ?? null,
+			hostname: advertisement.hostname(),
+			name: hostname && REMOTE_NAME.test(hostname) ? remoteNameOf(hostname) : null,
 			addresses: await localAddresses(),
 			cameraIds: listed,
 			devices: access.list().map(({ id, name, lastSeen, cameraIds }) => {
@@ -152,6 +136,12 @@ export function registerRemoteAccess() {
 		await apply();
 		changed();
 		return state();
+	});
+	guarded.handle(IPC_CHANNELS.remoteRename, async (_event, raw: unknown) => {
+		const typed = z.string().max(200).parse(raw);
+		const renamed = await advertisement.rename(typed.trim() ? remoteHost(cleanRemoteName(typed)) : newRemoteName());
+		changed();
+		return renamed;
 	});
 	guarded.handle(IPC_CHANNELS.remotePair, () => {
 		if (!server) throw new Error(t("Acesso desligado."));
