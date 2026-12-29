@@ -74,6 +74,11 @@ export interface OpenTarget {
 }
 
 export interface MyLocalCamApi {
+	talkback: {
+		open(id: string, quality: CameraQuality): Promise<string | null>;
+		close(stream: string): Promise<void>;
+		microphone(active: boolean): Promise<void>;
+	};
 	cameras: {
 		list(): Promise<CameraViewModel[]>;
 		importJson(json: string): Promise<ImportResult>;
@@ -296,6 +301,9 @@ export const IPC_CHANNELS = {
 	camerasCheck: "cameras:check",
 	camerasTest: "cameras:test",
 	camerasUsbCaptureStatus: "cameras:usbCaptureStatus",
+	talkbackOpen: "talkback:open",
+	talkbackClose: "talkback:close",
+	talkbackMicrophone: "talkback:microphone",
 	camerasReconnect: "cameras:reconnect",
 	camerasDvrChannels: "cameras:dvrChannels",
 	camerasTestChannel: "cameras:testChannel",

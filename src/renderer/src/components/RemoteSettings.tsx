@@ -49,6 +49,9 @@ function Pairing({ remote, address }: { remote: RemoteState; address: string }) 
 			<div className="min-w-0 flex-1 text-xs leading-relaxed text-zinc-400">
 				<p>Leia com a câmera do celular. Na TV ou em outro computador, abra o endereço e digite o código:</p>
 				<p className="mt-2 select-text font-mono text-sm text-zinc-100">{url}</p>
+				{address === remote.hostname && (
+					<p className="mt-1">Se o endereço fixo não abrir nesse aparelho, escolha um IP acima.</p>
+				)}
 				<p className="mt-1 select-text font-mono text-xl font-semibold tracking-widest text-zinc-100">
 					{pairing.code.slice(0, 4)}-{pairing.code.slice(4)}
 				</p>
@@ -187,7 +190,10 @@ export function RemoteSettings() {
 		}
 	}
 	const api = window.myLocalCam.remote;
-	const address = remote.addresses.some((a) => a.address === chosen) ? chosen : remote.addresses[0]?.address;
+	const addresses = remote.hostname
+		? [{ name: "Endereço fixo", address: remote.hostname }, ...remote.addresses]
+		: remote.addresses;
+	const address = addresses.some((a) => a.address === chosen) ? chosen : addresses[0]?.address;
 
 	return (
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
@@ -283,15 +289,15 @@ export function RemoteSettings() {
 								{remote.pairing ? "Gerar outro código" : "Gerar código"}
 							</button>
 						</div>
-						{remote.addresses.length > 1 && (
+						{addresses.length > 1 && (
 							<label className="flex items-center justify-between gap-4 text-xs text-zinc-400">
-								Rede usada no código
+								Endereço usado no código
 								<select
 									className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
 									value={address}
 									onChange={(event) => setChosen(event.target.value)}
 								>
-									{remote.addresses.map((entry) => (
+									{addresses.map((entry) => (
 										<option key={entry.address} value={entry.address}>
 											{entry.name} ({entry.address})
 										</option>

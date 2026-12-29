@@ -16,6 +16,7 @@ export interface RemoteState {
 	/** null while the server is off or could not start. */
 	port: number | null;
 	error: boolean;
+	hostname: string | null;
 	addresses: { name: string; address: string }[];
 	cameraIds: string[];
 	devices: RemoteDevice[];

@@ -10,6 +10,7 @@ import { applicationStore } from "../storage/applicationStore";
 import { createAccess } from "./access";
 import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
+import { announceRemote, newRemoteName, REMOTE_NAME } from "./mdns";
 import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
 import { createRemoteServer, type RemoteServer } from "./server";
 
@@ -40,9 +41,40 @@ export function registerRemoteAccess() {
 	let disposed = false;
 	let queue = Promise.resolve();
 	let ticks = 0;
+	let advertised: { address: string; hostname: string; close: () => void } | null = null;
+	let refreshing = false;
+
+	async function refreshAdvertisement() {
+		if (refreshing || !server) return;
+		refreshing = true;
+		const currentServer = server;
+		try {
+			const address = (await localAddresses())[0]?.address;
+			if (server !== currentServer || advertised?.address === address) return;
+			advertised?.close();
+			advertised = null;
+			if (!address) return;
+			const stored = read().hostname;
+			const hostname = stored && REMOTE_NAME.test(stored) ? stored : newRemoteName();
+			if (hostname !== stored) applicationStore.setRemote({ ...read(), hostname });
+			const close = await announceRemote(hostname, address, () => {
+				if (advertised?.address !== address) return;
+				advertised = null;
+				changed();
+			});
+			if (server !== currentServer) close?.();
+			else if (close) advertised = { address, hostname, close };
+		} finally {
+			refreshing = false;
+		}
+	}
 	const timer = setInterval(() => {
 		server?.sweep();
 		if (++ticks % 3 === 0) server?.heartbeat();
+		const hostname = advertised?.hostname;
+		void refreshAdvertisement().then(() => {
+			if (hostname !== advertised?.hostname) changed();
+		}).catch(() => {});
 	}, 5000);
 	timer.unref();
 
@@ -54,6 +86,8 @@ export function registerRemoteAccess() {
 				const closing = server;
 				server = null;
 				port = null;
+				advertised?.close();
+				advertised = null;
 				await closing.close();
 			}
 			if (!on) error = false;
@@ -66,14 +100,23 @@ export function registerRemoteAccess() {
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 				assets: pageAssets,
+				hostname: () => advertised?.hostname ?? null,
 			});
 			try {
-				port = await next.listen(PORTS);
+				const preferred = read().preferredPort;
+				const orderedPorts = preferred && PORTS.includes(preferred)
+					? [preferred, ...PORTS.filter((candidate) => candidate !== preferred)]
+					: PORTS;
+				port = await next.listen(orderedPorts);
 				server = next;
+				if (preferred !== orderedPorts[0]) {
+					applicationStore.setRemote({ ...read(), preferredPort: port });
+				}
 				error = false;
 			} catch {
 				error = true;
 			}
+			await refreshAdvertisement().catch(() => {});
 		});
 		return queue;
 	}
@@ -85,6 +128,7 @@ export function registerRemoteAccess() {
 			keepAwake: read().keepAwake ?? "plugged",
 			port,
 			error,
+			hostname: advertised?.hostname ?? null,
 			addresses: await localAddresses(),
 			cameraIds: listed,
 			devices: access.list().map(({ id, name, lastSeen, cameraIds }) => {

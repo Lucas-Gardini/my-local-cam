@@ -6,6 +6,18 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.37.0 — 2026-12-28
+
+- **Falar pela câmera:** com a câmera ampliada, segure o botão do microfone para falar e solte para parar. Ele só aparece quando a câmera aceita áudio. O som dela fica mudo durante a fala, e o microfone fecha ao soltar, ao trocar de janela ou ao bloquear. Em DVR XMEye, só aparece no primeiro canal, porque o áudio sai no próprio aparelho.
+- **Endereço fixo para outros aparelhos:** o QR code agora usa um nome próprio do computador na rede, terminado em `.local`, que continua valendo se o IP mudar. Se um aparelho não abrir esse nome, escolha um IP em **Endereço usado no código**.
+- **Segurança:** o acesso por outros aparelhos só responde pelo IP do computador ou por esse nome. Quem abria por outro nome, como o do Tailscale, deve usar o IP.
+- **Correção:** pausar uma gravação do DVR logo que ela abria podia deixar a tela preta.
+
+## 0.36.0 — 2026-12-28
+
+- **Mais tipos de câmera:** vídeo MJPEG por HTTP, como o de ESP32-CAM e OctoPrint, câmeras Tapo pelo endereço `tapo://` e webcams USB por `usb://0`. No Windows, a webcam precisa do FFmpeg instalado; o app avisa quando ele falta.
+- **Segurança:** só os tipos de endereço conhecidos são aceitos, também ao importar ou restaurar um backup. Endereços que executariam programas são recusados.
+
 ## 0.35.0 — 2026-12-28
 
 - **Câmera flutuante com várias câmeras:** mostre de 1 a 4 juntas, escolha quais participam e, se quiser, deixe a troca automática, de 5 segundos a 2 minutos. O atalho **próxima** passa para o grupo seguinte. No Windows, a janela também pode ficar transparente. Com mais de uma na tela, não há som.

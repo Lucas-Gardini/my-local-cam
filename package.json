@@ -1,7 +1,7 @@
 {
 	"name": "mylocalcam",
 	"productName": "MyLocalCam",
-	"version": "0.36.0",
+	"version": "0.37.0",
 	"description": "Visualizador local de câmeras ONVIF, RTSP e XMEye",
 	"main": "./out/main/index.js",
 	"type": "module",
@@ -28,6 +28,7 @@
 		"electron-store": "^10.0.1",
 		"koffi": "^3.5.1",
 		"lucide-react": "^1.96.0",
+		"multicast-dns": "^7.2.5",
 		"onvif": "^0.8.5",
 		"pidusage": "^4.1.1",
 		"qrcode-generator": "^2.0.4",
@@ -40,6 +41,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.12",
+		"@types/multicast-dns": "^7.2.4",
 		"@types/node": "^24.19.5",
 		"@types/pidusage": "^2.0.5",
 		"@types/react": "^18.3.18",

@@ -35,6 +35,7 @@ import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
 import { CameraStatus } from "./CameraStatus";
 import { OutageTime } from "./OutageTime";
+import { TalkbackButton } from "./TalkbackButton";
 
 interface CameraCardProps {
 	camera: CameraViewModel;
@@ -531,6 +532,10 @@ export function CameraCard({
 						>
 							{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
 						</button>
+						{fullscreen && live && video && (
+							<TalkbackButton id={camera.id} baseUrl={baseUrl} quality={quality} video={video} className={iconButton}
+								onError={setError} onHold={reveal.hold} />
+						)}
 						<button
 							type="button"
 							title="Salvar quadro PNG (S)"

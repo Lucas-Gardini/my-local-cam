@@ -19,6 +19,7 @@ let server: RemoteServer;
 let bridge: WebSocketServer;
 let upstream: { url: string; messages: string[]; socket: WebSocket }[];
 let port: number;
+const hostname = "mylocalcam-aabbcc112233.local";
 
 beforeEach(async () => {
 	shared = cameras;
@@ -39,6 +40,7 @@ beforeEach(async () => {
 	access = createAccess({ read: () => stored, write: (d) => void (stored = d), now: Date.now });
 	server = createRemoteServer({
 		access,
+		hostname: () => hostname,
 		cameras: (device) => allowedCameras(shared, device),
 		layouts: (allowed) => (allowed.length ? [{ id: "l", name: "Casa", tiles: [{ camera: allowed[0].id, x: 0, y: 0, width: 1, height: 1 }] }] : []),
 		isLocked: () => locked,
@@ -94,6 +96,17 @@ it("não mostra nada a um aparelho sem autorização", async () => {
 	expect(await open("/ws?camera=sala", { origin: origin() })).toBe(401);
 	expect(await open("/ws?camera=sala", { origin: origin(), cookie: "mlc=errado" })).toBe(401);
 	expect(upstream).toHaveLength(0);
+});
+
+it("aceita o nome mDNS do app e rejeita outros nomes em HTTP e WebSocket", async () => {
+	const fixed = `${hostname}:${port}`;
+	expect((await call("/", { headers: { host: fixed } })).status).toBe(200);
+	expect((await call("/", { headers: { host: `mylocalcam-112233aabbcc.local:${port}` } })).status).toBe(403);
+	const code = access.pair().code;
+	const external = `external.example:${port}`;
+	expect((await post(code, { host: external, origin: `http://${external}` })).status).toBe(403);
+	expect((await post(code, { host: fixed, origin: `http://${fixed}` })).status).toBe(204);
+	expect(await open("/ws?camera=sala", { host: external, origin: `http://${external}` })).toBe(403);
 });
 
 it("autoriza com cookie protegido e lista só id, nome e posição da imagem", async () => {

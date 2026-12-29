@@ -24,6 +24,20 @@ const field =
 	"rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-100 [color-scheme:dark] focus:border-zinc-400 focus:outline-none";
 const idle = () => {};
 
+/** The video has no size for a moment while it changes from MSE to WebRTC. */
+function pictureReady(video: HTMLVideoElement) {
+	if (video.videoWidth) return;
+	return new Promise<void>((resolve) => {
+		const timer = setTimeout(done, 500);
+		function done() {
+			clearTimeout(timer);
+			video.removeEventListener("loadeddata", done);
+			resolve();
+		}
+		video.addEventListener("loadeddata", done);
+	});
+}
+
 function Timeline({ segments, at, onSeek }: { segments: RecordingSegment[]; at: number | null; onSeek(at: number): void }) {
 	return (
 		<div>
@@ -153,6 +167,9 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 	}
 	/** The picture stays on screen while the connections are closed. */
 	async function pause() {
+		const before = latest.current;
+		if (video) await pictureReady(video);
+		if (before !== latest.current) return;
 		const picture = canvas.current;
 		if (video?.videoWidth && picture) {
 			picture.width = video.videoWidth;

@@ -51,6 +51,8 @@ export interface StoredSettings extends VisualPreferences {
 /** Machine-local, never in a backup. */
 export interface StoredRemote {
 	enabled: boolean;
+	hostname?: string;
+	preferredPort?: number;
 	/** null until the user turns the access on for the first time. */
 	cameraIds: string[] | null;
 	devices: StoredDevice[];

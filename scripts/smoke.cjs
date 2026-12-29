@@ -1,23 +1,25 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], fala: [39739, 40889] };
 if (!process.versions.electron) {
 	// More than this at once exhausts the memory of a computer in use.
 	const AT_ONCE = 3;
-	const waiting = Object.keys(PARTS);
+	const waiting = Object.keys(PARTS).filter((part) => part !== "fala");
 	let failed = false;
+	const run = (part) => new Promise((resolve) => {
+		const child = spawn(require("electron"), [__filename, part], { stdio: "inherit" });
+		child.once("exit", (code) => {
+			failed ||= code !== 0;
+			resolve();
+		});
+	});
 	const next = async () => {
-		for (let part = waiting.pop(); part; part = waiting.pop())
-			await new Promise((resolve) => {
-				const child = spawn(require("electron"), [__filename, part], { stdio: "inherit" });
-				child.once("exit", (code) => {
-					failed ||= code !== 0;
-					resolve();
-				});
-			});
+		for (let part = waiting.pop(); part; part = waiting.pop()) await run(part);
 	};
-	Promise.all(Array.from({ length: AT_ONCE }, next)).then(() => process.exit(failed ? 1 : 0));
+	Promise.all(Array.from({ length: AT_ONCE }, next))
+		.then(() => run("fala")) // A única parte que precisa de uma janela com foco.
+		.then(() => process.exit(failed ? 1 : 0));
 	return;
 }
 const part = process.argv.at(-1);
@@ -58,6 +60,7 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 		fs.readFileSync(dest, "utf8").replaceAll("1984", API_PORT).replaceAll("8555", RTC_PORT),
 	);
 }
+if (part === "fala") app.commandLine.appendSwitch("use-fake-device-for-media-stream");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 // The search never leaves this process: these devices answer instead of the real network.
 const devices = new Map();
@@ -723,6 +726,7 @@ async function checkNewAddress(run) {
 const key = (run, type, name) => run(`document.body.dispatchEvent(new KeyboardEvent("${type}", { key: "${name}", bubbles: true, cancelable: true }))`);
 /** Held for longer than the 1.5 s after which the camera would stop alone. */
 async function checkXmPtz(run, dvr, save) {
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "PTZ")`, "O botão PTZ não apareceu");
 	await click(run, "PTZ");
 	await until(run, 'document.body.innerText.includes("Nem toda câmera XMEye gira")', "O PTZ do XMEye não abriu");
 	await key(run, "keydown", "ArrowLeft");
@@ -739,6 +743,47 @@ async function checkXmPtz(run, dvr, save) {
 	assert.deepEqual(dvr.log.ptz.slice(2), ["DirectionUp 65535 8 canal 0", "DirectionUp -1 8 canal 0"], "Sem renovação, a câmera não parou");
 	await click(run, "PTZ");
 }
+/** Sends the synthetic microphone through the real embedded go2rtc to a DVR-IP listener. */
+async function checkTalkback(run, win) {
+	const dvr = await startDvr({ talkback: true });
+	camera = dvr;
+	await run(`myLocalCam.cameras.create({ name: "Portão", xaddrs: "xm://127.0.0.1:${dvr.port}/:0", username: "admin", password: "segredo", lowQualityUrl: "", highQualityUrl: "" })`);
+	await click(run, "Adicionar todas");
+	await seeVideo(run);
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`);
+	const player = 'document.querySelector(".fixed video")';
+	await until(run, `${player}?.videoWidth === 320`, "A câmera ampliada não abriu", 20_000);
+
+	const button = (title) => `document.querySelector('[title="${title}"]')`;
+	const idle = button("Segure para falar");
+	const talking = button("Microfone ligado");
+	const capture = (constraints) => `navigator.mediaDevices.getUserMedia(${JSON.stringify(constraints)}).then(stream => {
+		stream.getTracks().forEach(track => track.stop());
+		return true;
+	}, () => false)`;
+	const key = (target, type) => run(`${target}.dispatchEvent(new KeyboardEvent("${type}", { key: " ", bubbles: true, cancelable: true }))`);
+
+	await until(run, `Boolean(${idle})`, "O DVR com áudio de retorno não mostrou o botão", 15_000);
+	assert.equal(dvr.log.talkPackets, 0, "Houve transmissão de áudio antes de segurar o botão");
+	win.focus();
+	assert.equal(await run(capture({ audio: true })), false, "Microfone abriu antes de segurar o botão");
+	assert.equal(await run(capture({ video: true })), false, "Captura da webcam foi permitida");
+	await key(idle, "keydown");
+	await until(run, `Boolean(${talking})`, "Microfone não foi ligado", 15_000);
+	for (let i = 0; i < 20 && dvr.log.talkPackets === 0; i++) await wait(100);
+	assert.ok(dvr.log.talkPackets > 0, "DVR não recebeu áudio");
+	assert.equal(await run(capture({ audio: true })), false, "A autorização permitiu uma segunda captura");
+	assert.equal(await run(`${player}.volume`), 0, "Som da câmera continuou ligado durante a fala");
+	await key(talking, "keyup");
+	await until(run, `Boolean(${idle})`, "Microfone ficou ligado após soltar");
+	assert.equal(await run(`${player}.volume`), 1, "Som da câmera não voltou");
+	await wait(350);
+	const packets = dvr.log.talkPackets;
+	await wait(350);
+	assert.equal(dvr.log.talkPackets, packets, "DVR continuou recebendo áudio após soltar");
+	assert.equal(await run(capture({ audio: true })), false, "Microfone continuou disponível");
+}
+
 /** A clip saved here, and what the DVR recorded. The DVR is a fake one, on this computer. */
 async function checkRecordings(run, win) {
 	const two = (value) => String(value).padStart(2, "0");
@@ -798,7 +843,16 @@ async function checkRecordings(run, win) {
 	assert.equal(await run(`${recorded}.dataset.first`), "1", "O vídeo da gravação foi reaberto sozinho");
 	await save("gravacoes.png");
 	assert.equal(dvr.log.plays[0].StartTime, `${today} 10:30:00`);
-	await click(run, "Pausar");
+	// The video has no size for a moment while it changes from MSE to WebRTC: pausing right then keeps the picture too.
+	await until(run, `${recorded}.srcObject && ${recorded}.videoWidth === 320`, "A gravação não passou para WebRTC", 15_000);
+	await run(`(() => {
+		const video = ${recorded};
+		const stream = video.srcObject;
+		video.srcObject = null;
+		document.querySelector('[title="Pausar"]').click();
+		setTimeout(() => { video.srcObject = stream; void video.play().catch(() => {}); }, 60);
+	})()`);
+	await until(run, `Boolean(document.querySelector('[title="Continuar"]'))`, "Pausar não parou");
 	await wait(700);
 	const paused = await at();
 	await wait(1200);
@@ -1175,7 +1229,10 @@ async function checkFloating(run, main) {
 	assert.ok(Math.abs(after.y - before.y - 16) <= 2 && Math.abs(after.width - before.width - 16) <= 2, `As setas não ajustam a janela: ${JSON.stringify([before, after])}`);
 	await run("myLocalCam.floating.adjust(false)");
 	toggle();
-	for (let i = 0; i < 30 && (await consumers()); i++) await wait(200);
+	// With camera/mic permission off, Chromium obfuscates ICE candidates. go2rtc
+	// may retain an interrupted handshake until its WebRTC timeout expires.
+	const disconnectDeadline = Date.now() + 40_000;
+	while (Date.now() < disconnectDeadline && (await consumers())) await wait(200);
 	assert.equal(await consumers(), 0, "Esconder não encerrou os vídeos");
 	await checkCommand(run, main);
 }
@@ -1320,7 +1377,7 @@ app.once("quit", () => process.exit(result));
 // Only the main window: others are opened by the tests.
 app.once("browser-window-created", (_, win) => {
 	// Off the screen but shown: a hidden page does not play video.
-	win.show = () => win.showInactive();
+	if (part !== "fala") win.show = () => win.showInactive();
 	win.setPosition(-6000, 100);
 	win.webContents.once("did-finish-load", async () => {
 		try {
@@ -1358,7 +1415,7 @@ app.once("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {

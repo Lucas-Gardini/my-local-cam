@@ -16,6 +16,7 @@ import { createLinuxScreenLock } from "./linuxScreenLock";
 import { createSessionLock } from "./sessionLock";
 import { registerRemoteAccess, type RemoteAccess } from "./remote";
 import { registerIpcHandlers } from "./ipc";
+import { registerTalkback } from "./ipc/talkback";
 import { restartBridge } from "./ipc/bridgeHandlers";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { learnDevices } from "./ipc/cameraHandlers";
@@ -106,6 +107,7 @@ async function bootstrap(): Promise<void> {
 	go2rtcService.onTrouble = bridgeOutput;
 	if (!applicationStore.getSettings().unlockPasswordHash) unlock();
 	registerIpcHandlers();
+	registerTalkback(session.defaultSession);
 	const lockIfIdle = () => {
 		if (quitting || isLocked()) return;
 		const { idleMinutes, unlockPasswordHash } = applicationStore.getSettings();

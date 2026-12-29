@@ -43,10 +43,10 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 ## Recursos
 
 - Várias câmeras na mesma tela, em layouts que você monta e salva.
-- Câmeras ONVIF, RTSP e XMEye/DVR-IP, com busca de câmeras na rede e cadastro de todos os canais de um DVR de uma vez.
+- Câmeras ONVIF, RTSP, XMEye/DVR-IP, Tapo, MJPEG por HTTP e webcams USB, com busca de câmeras na rede e cadastro de todos os canais de um DVR de uma vez.
 - Imagem limpa: os detalhes e controles só aparecem ao passar o mouse.
 - Modo painel para telas dedicadas, e janelas em outros monitores, cada uma com o seu layout.
-- Som, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis, por botões, teclado ou controle de videogame.
+- Som, fala pelo microfone, foto da câmera e controle de movimento (PTZ) nos modelos compatíveis, por botões, teclado ou controle de videogame.
 - Trechos curtos salvos em MP4 quando você pede, e acesso ao que um DVR XMEye já gravou.
 - Aviso do sistema quando uma câmera cai, e na tela há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
@@ -108,6 +108,7 @@ A barra lateral leva a **Ao vivo**, **Câmeras** e **Ajustes**. O logo volta sem
 - A roda do mouse aproxima a imagem em até 8×, no ponto do cursor. Arraste para mover. No teclado, use `+`, `-`, `0` para voltar ao normal e `Shift` com as setas para mover. Se a grade tiver barra de rolagem, segure `Ctrl`. Com zoom, salvar e copiar guardam só a parte visível.
 - **Preencher** ocupa toda a área e pode cortar as bordas. **Exibir inteira** mostra a imagem completa. A escolha fica salva por câmera.
 - Com a câmera ampliada, **Girar 90°** e **Espelhar** corrigem a imagem de câmeras instaladas no teto ou de lado. A posição fica salva por câmera e vale também para foto, câmera flutuante, outros aparelhos e PTZ.
+- Com a câmera ampliada, segure o botão do microfone para falar por ela e solte para parar. Ele só aparece quando a câmera aceita áudio. O som dela fica mudo durante a fala, e o microfone fecha ao trocar de janela ou bloquear. Em DVR XMEye, só aparece no primeiro canal, porque o áudio sai no próprio aparelho.
 - O controle PTZ aparece em câmeras ONVIF e XMEye e depende do modelo. As XMEye não informam se giram, então o botão aparece em todas. Segure o botão para mover e solte para parar. Se o app travar, a câmera para em até 1,5 segundo. Nas XMEye, quem manda parar é o app: se o computador desligar ou perder a rede durante o movimento, ela pode continuar girando.
 - Com o PTZ aberto, as setas do teclado giram a câmera, e `Page Up` e `Page Down` controlam o zoom dela. Em um controle de videogame, use o analógico esquerdo e os gatilhos. O botão **Média** troca a velocidade.
 - Em câmeras que guardam posições, **PTZ → Posições** vai até uma delas com um clique ou salva a posição atual com um nome. As posições ficam na própria câmera, e o app pergunta antes de substituir uma.
@@ -188,11 +189,11 @@ Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocal
 - Abre em SD, com opção de HD e som. Até 4 aparelhos assistem ao mesmo tempo.
 - Com o app bloqueado, ninguém vê as câmeras. Enquanto alguém assiste, o bloqueio por inatividade fica suspenso.
 - **Ícone na tela de início:** no iPhone, abra a página no Safari e use **Compartilhar → Adicionar à Tela de Início**. Ela abre em tela própria, como um app. Se pedir um código, gere outro no computador. No Android, o menu do Chrome cria um atalho.
-- O ícone guarda o endereço do computador. Se ele mudar, adicione de novo ou reserve um IP fixo para o computador no roteador.
+- O QR code usa um **endereço fixo**, terminado em `.local`, que continua valendo se o IP do computador mudar. Se o aparelho não abrir esse endereço, escolha um IP em **Endereço usado no código**. Nesse caso, reserve o IP do computador no roteador, porque o ícone para de abrir se ele mudar.
 - Enquanto alguém assiste, o computador não suspende sozinho, mas a tela pode apagar. Em notebook, por padrão, isso vale só na tomada. Mude em **Evitar que o computador suspenda**.
 - Com o computador desligado ou suspenso, não há transmissão.
 - Câmeras em H.265 podem não abrir em alguns navegadores.
-- **Fora de casa**, instale uma VPN pessoal, como o Tailscale, no computador e no aparelho. Escolha o endereço dela em **Rede usada no código**. Não abra portas no roteador.
+- **Fora de casa**, instale uma VPN pessoal, como o Tailscale, no computador e no aparelho. Escolha o IP dela em **Endereço usado no código**; o endereço fixo só vale na rede de casa. Não abra portas no roteador.
 
 ### Compartilhamento de tela
 
@@ -231,6 +232,12 @@ Arraste as câmeras da lista para mudar a ordem, ou use `Alt` com as setas. O n�
 Se o roteador der outro IP a uma câmera, ela fica fora do ar e aparece **Procurar na rede**. O app acha o aparelho pela identificação ONVIF dele, mostra o endereço antigo e o novo e só troca se você confirmar. A identificação pode ser copiada por outro aparelho, e a senha passa a ir para o endereço novo: confirme só se reconhecer a sua rede. Para o IP não mudar mais, reserve um para a câmera no roteador.
 
 Se a câmera usa RTSP e você não sabe as URLs, abra **Montar as URLs pela marca da câmera**, escolha Intelbras, Hikvision, Dahua, Amcrest, TP-Link Tapo ou Reolink e informe o IP e o canal. O caminho pode mudar com o modelo: teste a conexão e edite se precisar.
+
+### MJPEG, Tapo e webcam USB
+
+- **MJPEG por HTTP** (ESP32-CAM, OctoPrint): deixe o endereço em branco e cole a URL `http://` do vídeo nos campos de qualidade.
+- **Tapo:** use `tapo://IP` e a senha da conta TP-Link. Em alguns modelos com firmware novo, o usuário é `admin` e a senha é o hash MD5 ou SHA-256 dela, em maiúsculas.
+- **Webcam USB:** use `usb://0` para a primeira, `usb://1` para a segunda. No Windows, instale antes o [FFmpeg](https://ffmpeg.org), por exemplo com `winget install Gyan.FFmpeg`. No Linux, normalmente não precisa.
 
 ### DVR com vários canais
 
@@ -363,7 +370,7 @@ npm run dev
 
 ## Validação local
 
-Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais próprias e janelas fora da tela, em nove partes, até três por vez. Procure uma mensagem SMOKE PASS para cada uma. O teste de senha incorreta gera um erro esperado no console.
+Execute `npm run lint`, `npm test`, `npm run typecheck`, `npm run build` e `npm run smoke` no Windows. O último comando usa uma cópia do build com perfil isolado, portas locais próprias e janelas fora da tela, em dez partes, até três por vez. A última, `fala`, abre uma janela que precisa de foco: não use outra enquanto ela roda. Procure uma mensagem SMOKE PASS para cada uma. O teste de senha incorreta gera um erro esperado no console.
 
 ## Empacotamento
 

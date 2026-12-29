@@ -33,9 +33,9 @@ const json = (id, data) => packet(id, Buffer.from(`${JSON.stringify(data)}\n\0`)
  * `files`: { FileName, BeginTime, EndTime }. `seeks: false` imitates a DVR that ignores the time
  * and always plays from the start of the file.
  */
-async function startDvr({ password = "segredo", files = [], seeks = true, pace = 1000 / FPS, port = 0 } = {}) {
+async function startDvr({ password = "segredo", files = [], seeks = true, talkback = false, pace = 1000 / FPS, port = 0 } = {}) {
 	const frames = readFrames();
-	const log = { logins: 0, refused: 0, queries: [], plays: [], ptz: [], open: 0 };
+	const log = { logins: 0, refused: 0, queries: [], plays: [], ptz: [], talkPackets: 0, open: 0 };
 	const frame = (index, time) => {
 		const data = frames[index % frames.length];
 		// The clip has a full frame every second; the others depend on it.
@@ -90,6 +90,8 @@ async function startDvr({ password = "segredo", files = [], seeks = true, pace =
 			1006: () => socket.write(json(1007, { Name: "KeepAlive", Ret: 100 })),
 			1413: () => socket.write(json(1414, { Name: "OPMonitor", Ret: 100 })),
 			1410: () => stream(1412, Math.floor(Date.now() / 1000), Number.POSITIVE_INFINITY),
+			1434: () => socket.write(json(1435, { Ret: talkback ? 100 : 203 })),
+			1430: () => socket.write(json(1431, { Ret: 100 })),
 			1400({ OPPTZControl: { Command, Parameter: { Channel, Preset, Step } } }) {
 				log.ptz.push(`${Command} ${Preset} ${Step} canal ${Channel}`);
 				socket.write(json(1401, { Name: "OPPTZControl", Ret: 100 }));
@@ -116,7 +118,9 @@ async function startDvr({ password = "segredo", files = [], seeks = true, pace =
 			while (input.length >= 20 && input.length >= 20 + input.readUInt32LE(16)) {
 				const end = 20 + input.readUInt32LE(16);
 				const body = input.toString("utf8", 20, end).replace(/[\n\0]+$/, "");
-				answers[input.readUInt16LE(14)]?.(JSON.parse(body));
+				const command = input.readUInt16LE(14);
+				if (command === 1432) log.talkPackets++;
+				else answers[command]?.(JSON.parse(body));
 				input = input.subarray(end);
 			}
 		});

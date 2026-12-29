@@ -31,6 +31,7 @@ interface Dependencies {
 	isLocked(): boolean;
 	changed(): void;
 	bridgeUrl(): string;
+	hostname?(): string | null;
 	assets: Record<string, { type: string; body: string | Buffer }>;
 }
 interface Stream {
@@ -86,6 +87,15 @@ async function readBody(request: IncomingMessage) {
  */
 export function createRemoteServer(deps: Dependencies) {
 	const streams = new Set<Stream>();
+	function expectedHost(request: IncomingMessage): boolean {
+		const host = request.headers.host?.toLowerCase();
+		const port = request.socket.localPort;
+		const address = request.socket.localAddress?.replace(/^::ffff:/i, "");
+		const hostname = deps.hostname?.();
+		return (!!address && host === `${address}:${port}`) ||
+			(address === "127.0.0.1" && host === `localhost:${port}`) ||
+			(!!hostname && (host === `${hostname}:${port}` || host === `${hostname}.:${port}`));
+	}
 	const watchers = () => new Set([...streams].map((stream) => stream.deviceId));
 
 	function authorize(request: IncomingMessage) {
@@ -99,6 +109,7 @@ export function createRemoteServer(deps: Dependencies) {
 	async function handle(request: IncomingMessage, response: ServerResponse) {
 		const send = (status: number, body: string | Buffer = "", headers = {}) =>
 			response.writeHead(status, { ...HEADERS, ...headers }).end(body);
+		if (!expectedHost(request)) return send(403);
 		const path = (request.url ?? "").split("?")[0];
 		if (path === "/api/pair") {
 			if (request.method !== "POST") return send(405);
@@ -154,7 +165,7 @@ export function createRemoteServer(deps: Dependencies) {
 		if (!URL.canParse(request.url ?? "", "http://local")) return refuse(400);
 		const { pathname, searchParams } = new URL(request.url ?? "", "http://local");
 		if (pathname !== "/ws") return refuse(404);
-		if (!sameOrigin(request)) return refuse(403);
+		if (!expectedHost(request) || !sameOrigin(request)) return refuse(403);
 		const session = authorize(request);
 		if (!session) return refuse(401);
 		if (deps.isLocked()) return refuse(423);
