@@ -169,6 +169,7 @@ async function bootstrap(): Promise<void> {
 	} catch {
 		logError("início automático", "não foi possível atualizar");
 	}
+	await gpuMonitor.prepare();
 	ensureDefaultLayout();
 	const { layoutId, fullscreen } = getPreferences().panel;
 	if (layoutId !== applicationStore.getSelectedLayoutId() && applicationStore.getLayouts().some(({ id }) => id === layoutId))

@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.38.0 — 2026-12-28
+
+- **Qualidade adaptativa automática no Linux:** em computadores com placa AMD ou Intel, as câmeras passam para SD enquanto um jogo ou outro programa usa muito a placa de vídeo.
+
 ## 0.37.0 — 2026-12-28
 
 - **Falar pela câmera:** com a câmera ampliada, segure o botão do microfone para falar e solte para parar. Ele só aparece quando a câmera aceita áudio. O som dela fica mudo durante a fala, e o microfone fecha ao soltar, ao trocar de janela ou ao bloquear. Em DVR XMEye, só aparece no primeiro canal, porque o áudio sai no próprio aparelho.

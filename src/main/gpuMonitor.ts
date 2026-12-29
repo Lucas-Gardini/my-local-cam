@@ -1,6 +1,7 @@
 import { app } from "electron";
 import { openGpuCounter } from "./gpuCounter";
 import { createLoadDetector, type EngineUse, heaviestProgram } from "./gpuLoad";
+import { linuxGpuReadable, openLinuxGpu } from "./linuxGpu";
 import { logError } from "./log";
 
 const INTERVAL = 5000;
@@ -9,15 +10,21 @@ let readable = process.platform === "win32";
 let busy = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 
+const ownPrograms = () => new Set(app.getAppMetrics().map(({ pid }) => pid));
+
 /** Watches how much other programs use the GPU, only while the automatic mode is chosen. */
 export const gpuMonitor = {
 	readable: () => readable,
 	busy: () => busy,
+	/** On Linux it depends on the card. Without this, the option stays hidden. */
+	async prepare(): Promise<void> {
+		if (process.platform === "linux") readable = await linuxGpuReadable();
+	},
 	start(wanted: () => boolean, changed: () => void): void {
 		if (!readable || timer) return;
-		let read: (() => EngineUse[] | null) | undefined;
+		let read: (() => EngineUse[] | null | Promise<EngineUse[] | null>) | undefined;
 		let detect = createLoadDetector();
-		let opening = false;
+		let reading = false;
 
 		async function tick() {
 			if (!wanted()) {
@@ -25,16 +32,13 @@ export const gpuMonitor = {
 				busy = false;
 				return;
 			}
-			if (opening) return;
+			if (reading) return;
+			reading = true;
 			try {
-				if (!read) {
-					opening = true;
-					read = await openGpuCounter();
-					opening = false;
-				}
-				const items = read();
-				const own = new Set(app.getAppMetrics().map(({ pid }) => pid));
-				const next = detect(items && heaviestProgram(items, own), performance.now());
+				read ??= process.platform === "linux" ? openLinuxGpu(ownPrograms) : await openGpuCounter();
+				const items = await read();
+				if (!wanted()) return;
+				const next = detect(items && heaviestProgram(items, ownPrograms()), performance.now());
 				if (next === busy) return;
 				busy = next;
 			} catch {
@@ -42,6 +46,8 @@ export const gpuMonitor = {
 				gpuMonitor.stop();
 				readable = false;
 				busy = false;
+			} finally {
+				reading = false;
 			}
 			changed();
 		}
