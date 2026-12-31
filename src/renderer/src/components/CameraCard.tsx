@@ -288,7 +288,7 @@ export function CameraCard({
 			>
 				{!ffmpegMissing && (
 					<CameraPlayer
-						key={reload}
+						reload={reload}
 						camera={camera}
 						baseUrl={baseUrl}
 						quality={quality}

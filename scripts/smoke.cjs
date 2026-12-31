@@ -1130,10 +1130,43 @@ async function checkFall(run) {
 	assert.equal(await run(`${read}.then(({ falls }) => falls.length)`), 0);
 	await click(run, "Ao vivo");
 }
+/** The picture goes from the grid to the whole window and back without a black moment. */
+async function checkExpand(run) {
+	const expanded = 'document.querySelector(".fixed .camera-card")';
+	const showing = (card) => `[...(${card}?.querySelectorAll("video") ?? [])].some(v => v.videoWidth === 320 && v.readyState >= 2)`;
+	await run(`{
+		window.black = []; window.seen = 0; window.watching = true
+		const look = () => {
+			if (!window.watching) return
+			const card = ${expanded} ?? document.querySelector(".camera-card")
+			window.seen++
+			if (!card?.querySelector("canvas") && !(${showing("card")})) window.black.push([!!card?.closest(".fixed"), ...[...(card?.querySelectorAll("video") ?? [])].map(v => [v.videoWidth, v.readyState, v.srcObject ? "rtc" : "mse", v.getVideoPlaybackQuality().totalVideoFrames].join(" "))].join(" | "))
+			requestAnimationFrame(look)
+		}
+		look()
+	}; 0`);
+	const live = (card) => `${card}?.innerText.includes("AO VIVO") && ${card}.querySelectorAll("video").length === 1 && ${showing(card)}`;
+	await run(`document.querySelector(".camera-card > button").click()`);
+	await until(run, live(expanded), "A câmera ampliada não ficou ao vivo");
+	await run(`${expanded}.querySelector("[title='Trocar para SD'], [title='Trocar para HD']").click()`);
+	await wait(300);
+	await until(run, live(expanded), "A troca de qualidade não terminou");
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+	await until(run, `!${expanded} && ${live('document.querySelector(".camera-card")')}`, "A câmera não voltou para a grade");
+	await wait(500);
+	const [black, seen] = await run("window.watching = false; [window.black, window.seen]");
+	assert.ok(seen > 20, `Poucas leituras da tela: ${seen}`);
+	assert.deepEqual(black, [], `A imagem sumiu em ${black.length} de ${seen} leituras`);
+	// Reloading by hand must really connect again.
+	await run(`{ window.old = document.querySelector(".camera-card video"); document.querySelector(".camera-card [title=Recarregar]").click() }; 0`);
+	await until(run, `document.querySelector(".camera-card video") !== window.old && !window.old.isConnected`, "Recarregar manteve a conexão");
+	await seeVideo(run);
+}
 async function checkCameras(run) {
 	camera = await startCamera();
 	await registerCamera(run, camera.url);
 	await seeVideo(run);
+	await checkExpand(run);
 	await checkPause(run);
 	await checkPhotos(run);
 	await checkTestPicture(run);

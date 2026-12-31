@@ -13,6 +13,7 @@ export declare class VideoRTC extends HTMLElement {
 	onopen(): string[];
 	ondisconnect(): void;
 	onmjpeg(): void;
+	onpcvideo(video: HTMLVideoElement): void;
 	ondata: (data: ArrayBuffer) => void;
 	onmessage: Record<string, (message: { type: string; value: string }) => void>;
 	pcConfig: RTCConfiguration;

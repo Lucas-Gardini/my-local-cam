@@ -21,6 +21,7 @@ import { type CameraSignal, cameraSignal, countSignals, trackStatus } from "./li
 import type { CameraLayoutTile } from "@shared/layout.types";
 import { createStatusAnnouncer } from "./lib/statusAnnouncer";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
+import { warmUpVideo } from "./lib/liveVideo";
 import { announcePhotos, photographAllToFolder } from "./lib/photos";
 import { PhotoNotice } from "./components/PhotoNotice";
 import { keyboardBusy } from "./lib/viewerKeys";
@@ -73,6 +74,10 @@ export default function App() {
 			off();
 		};
 	}, []);
+	const opened = !!session;
+	useEffect(() => {
+		if (opened) void warmUpVideo();
+	}, [opened]);
 	if (!session) return null;
 	if (session.locked)
 		return <LockScreen
@@ -129,7 +134,7 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 	const searchStarted = useCallback(() => setSearchOnOpen(false), []);
 
 	useEffect(() => {
-		void window.myLocalCam.bridge.getBaseUrl().then(setBaseUrl);
+		void Promise.all([window.myLocalCam.bridge.getBaseUrl(), warmUpVideo()]).then(([url]) => setBaseUrl(url));
 	}, []);
 
 	const { refresh: fetchCameras } = camerasState;

@@ -1,13 +1,14 @@
 import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import { isTurned, videoTransform } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
-import type { FailureReason } from "@shared/streamFailure";
 import { useLayoutEffect, useRef } from "react";
-import { CLEAN_VIDEO_STREAM_TAG, type CleanVideoStream } from "../lib/cleanVideoStream";
+import { handover, type LiveVideo, openVideo } from "../lib/liveVideo";
 import { outageFor } from "../lib/outage";
 import { createPasswordGuard } from "../lib/passwordGuard";
-import { trackStream } from "../lib/streamStats";
-import { type PlayerState, releaseAudio, startPlayer } from "../lib/player";
+import { type PlayerState, startPlayer } from "../lib/player";
+
+/** For go2rtc to close the previous connection to the device. */
+const RELEASE = 500;
 
 interface CameraPlayerProps {
 	camera: CameraViewModel;
@@ -15,6 +16,8 @@ interface CameraPlayerProps {
 	quality: CameraQuality;
 	fitMode: CameraFitMode;
 	covered: boolean;
+	/** A new value drops the connection and opens another. */
+	reload?: number;
 	onState: (state: PlayerState) => void;
 	onMedia: (video: HTMLVideoElement | null) => void;
 	onAudio: (enabled: boolean) => void;
@@ -27,6 +30,7 @@ export function CameraPlayer({
 	quality,
 	fitMode,
 	covered,
+	reload = 0,
 	onState,
 	onMedia,
 	onAudio,
@@ -39,6 +43,8 @@ export function CameraPlayer({
 	const containerRef = useRef<HTMLDivElement>(null);
 	const visibility = useRef<(covered: boolean) => void>();
 	const fit = useRef(fitMode);
+	const latestReload = useRef(reload);
+	latestReload.current = reload;
 	const media = useRef<HTMLVideoElement | null>(null);
 	useLayoutEffect(() => {
 		fit.current = fitMode;
@@ -48,72 +54,67 @@ export function CameraPlayer({
 		const container = containerRef.current;
 		if (!container) return;
 
+		/** The place is going away, but the video may go on in another one. */
+		let leaving = false;
+		const url = `${baseUrl}/api/ws?src=${encodeURIComponent(streamName)}`;
+		const place = `${cameraId} ${streams}`;
 		const player = startPlayer((events) => {
-			const element = document.createElement(CLEAN_VIDEO_STREAM_TAG) as CleanVideoStream;
-			element.style.cssText = "width:100%;height:100%;display:block";
-			container.appendChild(element);
-			const video = element.video;
-			const untrack = trackStream(cameraId, element);
-			media.current = video;
-			video.style.objectFit = fit.current;
-			const listeners = new AbortController();
-			const options = { signal: listeners.signal };
-			element.addEventListener(
-				"streamlost",
-				(event) => events.lost((event as CustomEvent<FailureReason | undefined>).detail),
-				options,
-			);
-			element.addEventListener("posterframe", () => events.frame(null), options);
-			video.addEventListener("volumechange", () => onMuted(video.muted), options);
-			// The computer announced H.265 but could not decode it.
-			video.addEventListener(
-				"error",
-				() =>
-					events.lost(!ready && /hvc1|hev1/.test(element.mseCodecs) ? "unsupported-codec" : undefined),
-				options,
-			);
-			let hasAudio = false;
-			function frame() {
-				if (!element.isConnected) return;
-				const stream = video.srcObject;
-				const decoded =
-					(video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number })
-						.webkitAudioDecodedByteCount ?? 0;
-				const audio =
-					stream instanceof MediaStream
-						? stream.getAudioTracks().some((track) => track.readyState === "live" && !track.muted)
-						: /mp4a|flac|opus/i.test(element.mseCodecs) || decoded > 0;
-				if (audio !== hasAudio) {
-					hasAudio = audio;
-					onAudio(audio);
-					if (!audio) releaseAudio(video);
-				}
-				if (video.videoWidth && video.videoHeight) {
-					if (!ready) {
-						onMedia(video);
-						ready = true;
-					}
-					events.frame(`${video.videoWidth}×${video.videoHeight}`);
-				}
-				callback = video.requestVideoFrameCallback(frame);
+			let retry: ReturnType<typeof setTimeout> | undefined;
+			let cover = handover.take(place, streamName);
+			let current: LiveVideo | undefined;
+			function uncover() {
+				cover?.close();
+				cover = undefined;
 			}
-			let ready = false;
-			let callback = video.requestVideoFrameCallback(frame);
-			element.src = `${baseUrl}/api/ws?src=${encodeURIComponent(streamName)}`;
+			function show(video: LiveVideo) {
+				current = video;
+				video.show(container as HTMLDivElement, fit.current, {
+					frame(resolution) {
+						uncover();
+						events.frame(resolution);
+					},
+					lost(reason) {
+						if (!cover || reason === "authentication") return events.lost(reason);
+						// Some DVRs accept only one connection: let go of the other video and try once more.
+						uncover();
+						video.close();
+						current = undefined;
+						retry = setTimeout(() => show(openVideo(cameraId, streamName, url)), RELEASE);
+					},
+					media(element) {
+						media.current = element;
+						element.style.objectFit = fit.current;
+						onMedia(element);
+					},
+					audio: onAudio,
+					muted: onMuted,
+				});
+			}
+			if (cover?.name === streamName) {
+				const same = cover;
+				cover = undefined;
+				show(same);
+			} else {
+				cover?.show(
+					container,
+					fit.current,
+					{ frame() {}, lost: uncover, media() {}, audio() {}, muted() {} },
+					true,
+				);
+				show(openVideo(cameraId, streamName, url));
+			}
 			return () => {
-				untrack();
-				listeners.abort();
-				video.cancelVideoFrameCallback(callback);
-				releaseAudio(video);
+				clearTimeout(retry);
+				const kept = leaving ? (current?.picture ? current : cover) : undefined;
+				for (const video of [current, cover]) if (video !== kept) video?.close();
+				if (kept) {
+					kept.release();
+					handover.leave(place, kept);
+				}
 				media.current = null;
 				onMedia(null);
 				onAudio(false);
 				onMuted(true);
-				element.remove();
-				if (video.src.startsWith("blob:")) URL.revokeObjectURL(video.src);
-				element.ondisconnect();
-				video.removeAttribute("src");
-				video.load();
 			};
 		}, onState, outageFor(cameraId), createPasswordGuard(cameraId, streams));
 
@@ -135,9 +136,11 @@ export function CameraPlayer({
 			visibility.current = undefined;
 			observer.disconnect();
 			document.removeEventListener("visibilitychange", refresh);
+			// Reloading by hand asks for a new connection.
+			leaving = latestReload.current === reload;
 			player.dispose();
 		};
-	}, [cameraId, baseUrl, streamName, streams, onState, onMedia, onAudio, onMuted]);
+	}, [cameraId, baseUrl, streamName, streams, reload, onState, onMedia, onAudio, onMuted]);
 	useLayoutEffect(() => visibility.current?.(covered));
 	const transform = videoTransform(camera.orientation);
 	const [width, height] = isTurned(camera.orientation) ? ["100cqh", "100cqw"] : ["100%", "100%"];

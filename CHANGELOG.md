@@ -6,6 +6,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.40.1 — 2026-12-31
+
+- **Ampliar sem tela preta:** a câmera passa da grade para a tela inteira, e volta, sem reconectar. Quando a qualidade muda, a imagem anterior continua até a nova chegar. O mesmo vale para o botão SD/HD e para câmeras que se repetem ao trocar de layout.
+- **Abertura mais suave:** o app não trava mais por um instante quando as câmeras aparecem, e a imagem não some logo depois de surgir.
+
 ## 0.40.0 — 2026-12-28
 
 - **Link para conectar outro computador:** em **Acesso por outros aparelhos**, depois de gerar o código, use **Copiar link**. Quem abre o link já entra, sem digitar nada. Ele serve para um aparelho e vence em 5 minutos.
