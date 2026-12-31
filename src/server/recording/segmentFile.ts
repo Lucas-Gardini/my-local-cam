@@ -175,6 +175,7 @@ export async function recoverSegment(file: string): Promise<SavedFile | null> {
 	const handle = await open(file, "r+");
 	const index = new Mp4Index();
 	let moov: Buffer | null = null;
+	let unread = false;
 	try {
 		const { size } = await handle.stat();
 		// Only up to the last frame: after it there may be the start of an index, or garbage.
@@ -194,11 +195,14 @@ export async function recoverSegment(file: string): Promise<SavedFile | null> {
 			index.feed(chunk.subarray(0, bytesRead));
 			at += bytesRead;
 		}
-	} catch {
+	} catch (error) {
 		// What was understood until here is still good.
+		unread = (error as NodeJS.ErrnoException).code !== undefined;
 	}
 	if (!moov || !index.samples) {
 		await handle.close();
+		// Whoever could not read it cannot say that it is empty.
+		if (unread) return null;
 		await unlink(file);
 		return null;
 	}

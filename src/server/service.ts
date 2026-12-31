@@ -181,7 +181,8 @@ export async function startService(places: Places) {
 		stop: () =>
 			(stopping ??= (async () => {
 				for (const timer of timers) clearInterval(timer);
-				await control.close();
+				// Does not wait: a command left open must not hold the end.
+				void control.close();
 				// The files need the end of the video before go2rtc goes away.
 				await recording.stop();
 				await go2rtcService.stop();

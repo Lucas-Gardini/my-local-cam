@@ -32,6 +32,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - [Interface](#interface)
 - [Câmeras](#câmeras)
 - [Backup](#backup)
+- [Servidor de gravação](#servidor-de-gravação)
 - [Configurações](#configurações)
 - [Segurança](#segurança)
 - [Stack](#stack)
@@ -54,6 +55,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir, com câmeras escolhidas por aparelho.
 - Opção de deixar as câmeras fora de chamadas e capturas de tela, no Windows.
+- Servidor opcional para Debian, que grava as câmeras 24 horas por dia.
 - Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
 
 ## Instalação
@@ -299,6 +301,33 @@ Em **Configurações → Backup automático**, escolha uma senha e uma pasta, de
 - Se a pasta não estiver disponível, o app avisa e tenta de novo sozinho.
 - Para restaurar, use **Restaurar arquivo** com a senha das cópias.
 - As preferências da câmera flutuante não entram no backup, porque os atalhos e a posição são de cada computador.
+
+## Servidor de gravação
+
+Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem monitor. Ele grava todas as câmeras ativas, na melhor qualidade, e apaga o vídeo mais antigo para gravar o novo. Por enquanto, o controle é por comandos no próprio servidor ou por SSH.
+
+1. Baixe `MyLocalCam-Servidor-<versão>-amd64.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e instale: `sudo apt install ./MyLocalCam-Servidor-<versão>-amd64.deb`
+2. Monte cada HD em uma pasta dentro de `/srv/mylocalcam`, como `/srv/mylocalcam/hd1`. No `/etc/fstab`, use a opção `nofail`, para o servidor iniciar mesmo sem o HD.
+3. Informe quais discos usar: `sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd1`. Para usar só uma parte do disco do sistema, crie a pasta e acrescente um limite, como `--limite 40GB`.
+4. No app, exporte o backup, copie o arquivo para o servidor e use `sudo mylocalcam-servidor importar <arquivo>`. Depois, apague a cópia: um backup sem senha mostra as senhas das câmeras.
+5. Confira com `sudo mylocalcam-servidor estado`.
+
+| Comando | O que faz |
+|---|---|
+| `estado` | Câmeras, discos, espaço e avisos |
+| `importar <arquivo>` | Lê o backup do app e troca as câmeras do servidor |
+| `disco listar`, `disco adicionar <pasta>`, `disco remover <nome>` | Escolhe os discos. Remover mantém os vídeos |
+| `disco reserva <nome>` | Só grava nele quando outro falhar |
+| `camera <nome> --disco <disco>` | Fixa a câmera em um disco. `automático` desfaz |
+| `camera <nome> --som desligado` | Grava sem som |
+
+- Os vídeos ficam em `MyLocalCam/<câmera>/<dia>`, em arquivos MP4 de 5 minutos. O horário no nome é UTC.
+- Sobra sempre um espaço livre em cada disco. O que não for vídeo do MyLocalCam nunca é apagado.
+- Se um disco falhar ou for retirado, as câmeras dele passam para outro, e o `estado` avisa. Um disco que não está montado nunca recebe vídeo.
+- Depois de uma queda de energia, o serviço volta sozinho. O arquivo que estava sendo gravado perde no máximo os últimos segundos.
+- Uma senha recusada pela câmera é tentada de novo só depois de 30 minutos.
+- O serviço não abre nenhuma porta para a rede. Endereços e senhas ficam criptografados, mas a chave está no mesmo disco: quem levar o servidor consegue ler tudo, inclusive os vídeos.
+- Desinstalar mantém as câmeras e as gravações.
 
 ## Configurações
 

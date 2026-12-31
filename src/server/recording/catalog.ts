@@ -62,7 +62,8 @@ async function readDay(folder: string): Promise<SavedFile[]> {
 		if (from === null) continue;
 		const file = path.join(folder, name);
 		if (isRecording(name)) {
-			const saved = await recoverSegment(file);
+			// One bad file must not keep the whole disk out of use.
+			const saved = await recoverSegment(file).catch(() => null);
 			if (saved) missing.push(saved);
 			continue;
 		}
@@ -71,7 +72,7 @@ async function readDay(folder: string): Promise<SavedFile[]> {
 			found.push(known);
 			continue;
 		}
-		const described = await describeFile(file);
+		const described = await describeFile(file).catch(() => null);
 		if (!described) continue;
 		const { seconds, video, audio } = described;
 		missing.push({ file: name, from, to: from + Math.round(seconds * 1000), size: (await stat(file)).size, video, audio });

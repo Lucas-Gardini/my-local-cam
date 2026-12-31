@@ -35,6 +35,7 @@ interface Dependencies {
 	write(disks: DiskSettings[]): void;
 	mounts?(): Promise<string[]>;
 	space?(folder: string): Promise<Space>;
+	load?(root: string): Promise<Catalog>;
 	log(message: string): void;
 	/** A disk came, went or changed. */
 	changed(): void;
@@ -53,8 +54,8 @@ interface State {
 	stuck: boolean;
 	/** Almost no space left, whoever filled it. */
 	full: boolean;
-	/** Still waiting for a disk that hangs. */
-	busy: Promise<unknown> | null;
+	/** Still waiting for a disk that hangs, or reading what is in it. */
+	busy: boolean;
 }
 
 export class SlowDisk extends Error {}
@@ -72,6 +73,7 @@ export function createDisks({
 	write,
 	mounts = readMounts,
 	space = readSpace,
+	load = openCatalog,
 	log,
 	changed,
 	patience = 10_000,
@@ -81,7 +83,7 @@ export function createDisks({
 	const stateOf = (name: string): State => {
 		const known = states.get(name);
 		if (known) return known;
-		const fresh: State = { catalog: null, problem: "O disco ainda não foi conferido.", since: Date.now(), failedAt: 0, space: null, stuck: false, full: false, busy: null };
+		const fresh: State = { catalog: null, problem: "O disco ainda não foi conferido.", since: Date.now(), failedAt: 0, space: null, stuck: false, full: false, busy: false };
 		states.set(name, fresh);
 		return fresh;
 	};
@@ -129,15 +131,12 @@ export function createDisks({
 		if (state.busy) return;
 		if (state.failedAt && Date.now() - state.failedAt < returnAfter) return;
 		const work = verify(disk, state.problem !== null);
-		state.busy = work.catch(() => {});
-		void state.busy.finally(() => {
-			state.busy = null;
-		});
+		state.busy = true;
 		try {
 			state.space = await within(work, patience);
 			if (state.problem === null) return;
 			// Opening may take long in a disk full of files, and that is not a failure.
-			state.catalog = await openCatalog(rootOf(disk));
+			state.catalog = await load(rootOf(disk));
 			if (states.get(disk.name) !== state) return;
 			state.problem = null;
 			state.failedAt = 0;
@@ -146,6 +145,13 @@ export function createDisks({
 			changed();
 		} catch (error) {
 			setProblem(disk.name, (error as Error).message);
+		} finally {
+			// Already settled, unless the disk hangs: then only when it answers.
+			void work
+				.catch(() => {})
+				.finally(() => {
+					state.busy = false;
+				});
 		}
 	}
 	const find = (name: string) => {

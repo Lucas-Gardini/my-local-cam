@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openCatalog } from "../src/server/recording/catalog";
 import { GB } from "../src/server/recording/cleanup";
 import { createDisks, mountPoints } from "../src/server/recording/disks";
 import { place } from "../src/server/recording/placement";
@@ -125,6 +126,25 @@ it("a late failure of a disk already gone does not delay its return", async () =
 	expect(disks.describe()[0].problem).toMatch(/montado/);
 	mounted = [path.join(base, "um")];
 	await settle(disks);
+	expect(disks.healthy().has("um")).toBe(true);
+});
+
+it("reads what is in a disk only once, however long it takes", async () => {
+	let finish = () => {};
+	const load = vi.fn(async (root: string) => {
+		await new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		return openCatalog(root);
+	});
+	await open().add(path.join(base, "um"), null);
+	const disks = open({ load });
+	const first = settle(disks);
+	await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+	await settle(disks);
+	expect(load).toHaveBeenCalledTimes(1);
+	finish();
+	await first;
 	expect(disks.healthy().has("um")).toBe(true);
 });
 

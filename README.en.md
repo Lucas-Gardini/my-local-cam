@@ -21,6 +21,7 @@ The interface follows the language of the system: Portuguese, or English for eve
 - A floating camera on top of the game or program in use, with keyboard shortcuts.
 - Optional view-only access from the browser of a phone, TV or another computer.
 - An option to keep the cameras out of calls and screenshots, on Windows.
+- An optional server for Debian that records the cameras around the clock.
 - A password to open the app, locking on demand, when idle or together with the system, and protected backups.
 
 ## Installation
@@ -74,6 +75,18 @@ The computer must be on the same network as the cameras.
 | USB webcam | `usb://0`. On Windows it needs [FFmpeg](https://ffmpeg.org) installed |
 
 See the [list of tested cameras](docs/cameras-testadas.md) (in Portuguese).
+
+## Recording server
+
+A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. For now it is controlled by commands, which are in Portuguese, on the server itself or through SSH.
+
+1. Download `MyLocalCam-Servidor-<version>-amd64.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Servidor-<version>-amd64.deb`.
+2. Mount each drive in a folder inside `/srv/mylocalcam`, with `nofail` in `/etc/fstab`.
+3. Choose the drives: `sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd1`. For part of the system drive, add a limit, such as `--limite 40GB`.
+4. Export the backup in the app, copy it to the server and run `sudo mylocalcam-servidor importar <file>`. Then delete the copy: a backup without a password contains readable credentials.
+5. Check with `sudo mylocalcam-servidor estado`. Without arguments, `mylocalcam-servidor` lists every command.
+
+The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself. It opens no port to the network, and removing the package keeps the cameras and the recordings.
 
 ## Security
 

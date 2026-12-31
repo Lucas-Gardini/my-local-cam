@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -66,6 +66,13 @@ it("finishes what a power failure interrupted", async () => {
 	catalog = await openCatalog(root);
 	expect(list(catalog)).toEqual([["portao", 0, 60_000]]);
 	expect(readdirSync(path.join(root, "portao", "2026-12-30")).sort()).toEqual(["20261230T" + new Date(noon).toISOString().slice(11, 13) + "0000000Z.mp4", "indice.jsonl"]);
+});
+
+it("goes on without a file that the disk cannot read", async () => {
+	await record("portao", noon);
+	// A folder with the name of a video fails like a bad sector would.
+	mkdirSync(path.join(root, "portao", "2026-12-30", "20261230T200000000Z.gravando.mp4"));
+	expect(list(await openCatalog(root))).toEqual(list(catalog));
 });
 
 it("removes only its own files, and the folders left empty", async () => {

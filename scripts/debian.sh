@@ -10,7 +10,14 @@ FROM debian:13
 RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps e2fsprogs ffmpeg && apt-get clean
 CMD ["/bin/sh", "-c", "mount --make-rshared / && exec /sbin/init"]
 IMAGE
-trap 'docker rm -f "$name" >/dev/null' EXIT
+output=$(mktemp)
+trap 'docker rm -f "$name" "$name-servico" >/dev/null 2>&1; rm -f "$output"' EXIT
+# Ao mesmo tempo, o serviço inteiro com câmeras e DVR de teste, no Node.js que vai no pacote.
+docker create --name "$name-servico" -w /teste mylocalcam-debian bash -c '
+	chmod +x resources/go2rtc/linux-x64/go2rtc && dpkg-deb -x dist/*.deb /pacote && /pacote/usr/lib/mylocalcam-servidor/node scripts/servidor.cjs' >/dev/null
+tar -c package.json scripts out-server resources/go2rtc/linux-x64 "$deb" | docker cp -q - "$name-servico:/teste"
+docker start -a "$name-servico" >"$output" 2>&1 &
+service=$!
 docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp "mylocalcam-debian" >/dev/null
 docker exec "$name" mkdir -p /teste/dist /teste/resources/go2rtc
 docker cp -q scripts "$name:/teste/scripts"
@@ -21,3 +28,5 @@ docker exec "$name" bash /teste/scripts/debian-instalado.sh
 docker kill "$name" >/dev/null
 docker start "$name" >/dev/null
 docker exec "$name" bash /teste/scripts/debian-instalado.sh religado
+wait "$service" || { cat "$output"; exit 1; }
+tail -1 "$output"

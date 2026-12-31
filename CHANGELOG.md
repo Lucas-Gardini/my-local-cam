@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.42.0 — 2026-12-31
+
+- **Servidor de gravação para Debian:** um pacote separado grava as câmeras 24 horas por dia em um computador sem monitor. Ele usa as câmeras do backup exportado pelo app, divide o vídeo entre os discos e apaga o mais antigo quando falta espaço. Se um disco falha ou é retirado, as câmeras passam para outro. Depois de uma queda de energia, ele volta sozinho e recupera o arquivo que estava sendo gravado. Nesta versão, o controle é só por comandos, e os vídeos são arquivos MP4 comuns; assistir pelo app vem nas próximas. Veja [como instalar](README.md#servidor-de-gravação). O app continua sem gravar por conta própria.
+
 ## 0.41.0 — 2026-12-31
 
 - **Tela de início:** enquanto as câmeras conectam, a casa do MyLocalCam se desenha em volta de uma lente, com um anel que acende um pedaço para cada câmera pronta. No fim, a lente dispara e se abre para as câmeras já ao vivo. Ela sai quando todas respondem, ou em no máximo 6 segundos, e um clique ou uma tecla pula. Com as animações desligadas no sistema, nada se move.
