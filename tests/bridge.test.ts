@@ -1,9 +1,11 @@
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { provideHost } from "../src/main/host";
+import { memoryHost } from "./support/memoryHost";
 import { go2rtcService as bridge } from "../src/main/bridge/go2rtcService";
 
-vi.mock("electron", () => ({ app: { isPackaged: false } }));
+provideHost(memoryHost());
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({
 	...(await importOriginal<typeof import("node:fs/promises")>()),

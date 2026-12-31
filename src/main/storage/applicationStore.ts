@@ -7,7 +7,6 @@ import type { StoredDevice } from "../remote/access";
 import type { SavedMonitor } from "../monitors";
 import type { HideFromCapture, OfflineAlerts, PanelPreferences, VisualPreferences } from "@shared/settings.types";
 import { validateReferences } from "./references";
-import Store from "electron-store";
 import type { Camera } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
 import { persistedCameraSchema } from "@shared/schemas";
@@ -19,7 +18,7 @@ import {
 	prepareCameraMigration,
 	type StoredCamera,
 } from "./connectionStorage";
-import { safeStorageCipher } from "./encryptionService";
+import { host, type KeyStore } from "../host";
 
 export interface WindowBounds {
 	x?: number;
@@ -84,9 +83,10 @@ export interface PlaintextSettingsExport {
 let revision = 0;
 let cameraCache: Camera[] | null = null;
 
-const store = new Store<StoredSchema>({
-	name: "mylocalcam",
-	defaults: {
+/** Opened with the first use: only then the program has said where. */
+let opened: KeyStore<StoredSchema> | null = null;
+function saved(): KeyStore<StoredSchema> {
+	opened ??= host().openStore<StoredSchema>({
 		cameras: [],
 		layouts: [],
 		selectedLayoutId: null,
@@ -105,8 +105,9 @@ const store = new Store<StoredSchema>({
 			...FLOATING_DEFAULTS,
 		},
 		remote: { enabled: false, cameraIds: null, devices: [] },
-	},
-});
+	});
+	return opened;
+}
 
 function cloneCamera(camera: Camera): Camera {
 	return { ...camera };
@@ -117,7 +118,7 @@ function cloneCameras(cameras: Camera[]): Camera[] {
 }
 
 function protectCameras(cameras: Camera[]): StoredCamera[] {
-	return cameras.map((camera) => encryptCamera(camera, safeStorageCipher));
+	return cameras.map((camera) => encryptCamera(camera, host().cipher));
 }
 
 function ensureInitialized(): void {
@@ -134,10 +135,10 @@ export const applicationStore = {
 	initialize(): void {
 		if (cameraCache !== null) return;
 
-		const persisted = persistedCameraSchema.array().parse(store.get("cameras"));
-		const prepared = prepareCameraMigration(persisted, safeStorageCipher);
+		const persisted = persistedCameraSchema.array().parse(saved().get("cameras"));
+		const prepared = prepareCameraMigration(persisted, host().cipher);
 		if (prepared.needsCommit) {
-			store.set("cameras", prepared.storedCameras);
+			saved().set("cameras", prepared.storedCameras);
 		}
 		cameraCache = cloneCameras(prepared.cameras);
 	},
@@ -158,49 +159,49 @@ export const applicationStore = {
 	setCameras(cameras: Camera[]): void {
 		ensureInitialized();
 		const protectedCameras = protectCameras(cameras);
-		store.set("cameras", protectedCameras);
+		saved().set("cameras", protectedCameras);
 		cameraCache = cloneCameras(cameras);
 		revision++;
 	},
 
 	getLayouts(): CameraLayout[] {
-		return store.get("layouts");
+		return saved().get("layouts");
 	},
 	setLayouts(layouts: CameraLayout[]): void {
-		store.set("layouts", layouts);
+		saved().set("layouts", layouts);
 	},
 	onLayoutsChange(listener: () => void): void {
-		store.onDidChange("layouts", listener);
+		saved().onDidChange("layouts", listener);
 	},
 	getSelectedLayoutId(): string | null {
-		return store.get("selectedLayoutId");
+		return saved().get("selectedLayoutId");
 	},
 	setSelectedLayoutId(id: string | null): void {
-		store.set("selectedLayoutId", id);
+		saved().set("selectedLayoutId", id);
 	},
 	getWindowBounds(): WindowBounds | undefined {
-		return store.get("windowBounds");
+		return saved().get("windowBounds");
 	},
 	setWindowBounds(bounds: WindowBounds): void {
-		store.set("windowBounds", bounds);
+		saved().set("windowBounds", bounds);
 	},
 	getSettings(): StoredSettings {
-		return store.get("settings");
+		return saved().get("settings");
 	},
 	setSettings(settings: StoredSettings): void {
-		store.set("settings", settings);
+		saved().set("settings", settings);
 	},
 	getRemote(): StoredRemote {
-		return store.get("remote");
+		return saved().get("remote");
 	},
 	setRemote(remote: StoredRemote): void {
-		store.set("remote", remote);
+		saved().set("remote", remote);
 	},
 	getFloating(): StoredFloating {
-		return { ...FLOATING_DEFAULTS, ...store.get("floating") };
+		return { ...FLOATING_DEFAULTS, ...saved().get("floating") };
 	},
 	setFloating(floating: StoredFloating): void {
-		store.set("floating", floating);
+		saved().set("floating", floating);
 	},
 
 	exportPlaintext(): PlaintextSettingsExport {
@@ -227,8 +228,8 @@ export const applicationStore = {
 		ensureInitialized();
 		validateReferences(data.cameras, data.layouts, data.selectedLayoutId);
 		const protectedCameras = protectCameras(data.cameras);
-		store.store = {
-			...store.store,
+		saved().store = {
+			...saved().store,
 			settings: { ...this.getSettings(), ...data.visual },
 			cameras: protectedCameras,
 			layouts: data.layouts,
@@ -239,6 +240,6 @@ export const applicationStore = {
 	},
 
 	decryptLegacyBackup(cameras: LegacyStoredCamera[]): Camera[] {
-		return cameras.map((camera) => decryptLegacyCamera(camera, safeStorageCipher));
+		return cameras.map((camera) => decryptLegacyCamera(camera, host().cipher));
 	},
 };

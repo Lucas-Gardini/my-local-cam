@@ -2,9 +2,8 @@ import { t, type Text } from "@shared/i18n";
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { delimiter, join } from "node:path";
+import { delimiter } from "node:path";
 import { createInterface } from "node:readline";
-import { app } from "electron";
 import type { ResolvedCamera, TestPicture, UsbCaptureStatus } from "@shared/camera.types";
 import type { BridgeState, BridgeStatus } from "@shared/ipc.types";
 import { classifyFailure, type FailureReason } from "@shared/streamFailure";
@@ -24,6 +23,7 @@ import {
 	GO2RTC_PORT,
 } from "./go2rtcConfig";
 import { go2rtcExecutablePath } from "./go2rtcPath";
+import { host } from "../host";
 import { forceKill } from "./processUtils";
 
 const RETRY_DELAYS = [1000, 2000, 4000, 8000, 16000];
@@ -71,7 +71,6 @@ function codecOf(producer: Producer): string | null {
 /** Until the next complete frame. Cameras usually send one every 2 to 4 seconds. */
 const FRAME_TIMEOUT = 8000;
 
-const resourcesPath = () => (app.isPackaged ? process.resourcesPath : join(process.cwd(), "resources"));
 export function go2rtcBaseUrl(): string {
 	return `http://${GO2RTC_HOST}:${GO2RTC_PORT}`;
 }
@@ -222,7 +221,7 @@ class Go2rtcService {
 				ffmpegDir
 					? { ...process.env, PATH: `${ffmpegDir}${delimiter}${inheritedPath}` }
 					: undefined;
-			const child = spawn(go2rtcExecutablePath(resourcesPath()), buildGo2rtcLaunchArguments(), {
+			const child = spawn(go2rtcExecutablePath(host().resourcesFolder), buildGo2rtcLaunchArguments(), {
 				windowsHide: true,
 				stdio: ["ignore", "pipe", "pipe"],
 				...(env && { env }),

@@ -1,10 +1,7 @@
-import { mkdirSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { app, shell } from "electron";
-import { IPC_CHANNELS } from "@shared/ipc.types";
 import type { Camera } from "@shared/camera.types";
-import { guarded } from "../ipc/guard";
+import { host } from "../host";
 import { applicationStore } from "../storage/applicationStore";
 import { createErrorLog, FLUSH_EVERY } from "./errorLog";
 import { createSanitizer } from "./sanitize";
@@ -21,7 +18,7 @@ export function privateValues(camera: Camera): string[] {
 	return [camera.name, camera.username, camera.password, camera.id, slug, camera.deviceId ?? "", ...parts];
 }
 
-const folder = () => path.join(app.getPath("userData"), "registro");
+export const logFolder = () => path.join(host().dataFolder, "registro");
 let log: ReturnType<typeof createErrorLog> | null = null;
 /** Only grows: go2rtc may still speak of a camera that was just removed or changed. */
 const known = new Set<string>();
@@ -68,28 +65,19 @@ export const bridgeOutput = (line: string) => {
 		// As above.
 	}
 };
+export const pageError = (message: string) => log?.add("interface", message);
+export const logSize = () => log?.size() ?? 0;
+export const clearLog = () => log?.clear();
 export const logLines = () => log?.lines() ?? [];
 export const flushLog = () => log?.flush();
 
 /** Call it after the cameras were decrypted: before that, there is no way to hide what they are called. */
 export function startLog(): void {
-	log = createErrorLog({ folder: folder(), clean: cleaner });
+	log = createErrorLog({ folder: logFolder(), clean: cleaner });
 	setInterval(flushLog, FLUSH_EVERY).unref();
 	process.on("uncaughtExceptionMonitor", (error) => {
 		logError("app", error);
 		flushLog();
 	});
 	process.on("unhandledRejection", (reason) => logError("app", reason));
-	app.on("web-contents-created", (_event, page) => {
-		page.on("console-message", ({ level, message }) => {
-			if (level === "error") log?.add("interface", message);
-		});
-	});
-	guarded.handle(IPC_CHANNELS.logSize, () => log?.size() ?? 0);
-	guarded.handle(IPC_CHANNELS.logClear, () => log?.clear());
-	guarded.handle(IPC_CHANNELS.logOpenFolder, async () => {
-		flushLog();
-		mkdirSync(folder(), { recursive: true });
-		if (await shell.openPath(folder())) throw new Error("Pasta indisponível.");
-	});
 }

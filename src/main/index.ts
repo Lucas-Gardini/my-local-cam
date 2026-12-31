@@ -29,7 +29,10 @@ import { shouldStayAwake, shouldStayOn } from "./stayAwake";
 import { registerPhotos } from "./photos";
 import { registerAutoBackup } from "./backup";
 import { startCameraHistory } from "./history";
+import { electronHost } from "./electronHost";
+import { provideHost } from "./host";
 import { bridgeOutput, flushLog, logError, startLog } from "./log";
+import { registerLog } from "./log/page";
 import { registerClips, stopClip } from "./clips";
 import { closeRecordings, registerRecordings } from "./recordings";
 import { askToOpen, registerOpening } from "./opening";
@@ -92,6 +95,7 @@ const linuxScreenLock =
 
 async function bootstrap(): Promise<void> {
 	await deleteLegacyGo2rtcConfig();
+	provideHost(electronHost());
 	prepareVault(safeStorage);
 	applyLanguage();
 	try {
@@ -106,6 +110,7 @@ async function bootstrap(): Promise<void> {
 	}
 
 	startLog();
+	registerLog();
 	go2rtcService.onTrouble = bridgeOutput;
 	if (!applicationStore.getSettings().unlockPasswordHash) unlock();
 	registerIpcHandlers();

@@ -2,25 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Camera } from "@shared/camera.types";
 import type { CameraLayout } from "@shared/layout.types";
 
-vi.mock("electron-store", () => ({
-	default: class {
-		store: Record<string, unknown>;
-		constructor({ defaults }: { defaults: Record<string, unknown> }) {
-			this.store = structuredClone(defaults);
-		}
-		get(key: string) {
-			return structuredClone(this.store[key]);
-		}
-		set(key: string, value: unknown) {
-			this.store = { ...this.store, [key]: structuredClone(value) };
-		}
-	},
-}));
-vi.mock("../src/main/storage/encryptionService", () => ({
-	safeStorageCipher: { encrypt: (text: string) => text, decrypt: (text: string) => text },
-}));
+import { provideHost } from "../src/main/host";
+import { memoryHost } from "./support/memoryHost";
 import { applicationStore as store } from "../src/main/storage/applicationStore";
 import { REMOVAL_WINDOW, removals } from "../src/main/storage/removals";
+
+provideHost(memoryHost());
 
 const camera = (id: string) => ({ id, name: id, password: `senha-${id}`, fitMode: "cover" }) as Camera;
 const layout = (id: string, ...cameraIds: string[]): CameraLayout => ({

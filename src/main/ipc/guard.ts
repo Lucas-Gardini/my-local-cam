@@ -1,28 +1,15 @@
 import { t } from "@shared/i18n";
 import { BrowserWindow, ipcMain, type WebContents } from "electron";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
+import { assertUnlocked } from "./lock";
+
+export { assertUnlocked, isLocked, lock, lockListeners, unlock } from "./lock";
 const trusted = new WeakSet<WebContents>();
-let locked = true;
-export const isLocked = () => locked;
-export const lockListeners = new Set<() => void>();
-function setLocked(value: boolean) {
-	locked = value;
-	for (const listener of lockListeners) listener();
-}
 export function isTrusted(sender: WebContents) {
 	return trusted.has(sender);
 }
 export function trust(sender: WebContents) {
 	trusted.add(sender);
-}
-export function lock() {
-	setLocked(true);
-}
-export function unlock() {
-	setLocked(false);
-}
-export function assertUnlocked() {
-	if (locked) throw new Error(t("Sessão bloqueada."));
 }
 const allowed = new Set<string>([
 	C.windowMinimize,

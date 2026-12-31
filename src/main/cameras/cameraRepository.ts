@@ -15,7 +15,7 @@ import type {
 	ImportResult,
 	ResolvedCamera,
 } from "@shared/camera.types";
-import { assertUnlocked } from "../ipc/guard";
+import { assertUnlocked } from "../ipc/lock";
 import { onvifChannelOf, withOnvifChannel } from "@shared/dvr";
 import { type Orientation, UPRIGHT } from "@shared/orientation";
 import { isUsbAddress } from "@shared/usb";

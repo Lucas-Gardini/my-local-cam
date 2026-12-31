@@ -5,10 +5,12 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
+import { provideHost } from "../src/main/host";
+import { memoryHost } from "./support/memoryHost";
 import { go2rtcBaseUrl, go2rtcService as bridge } from "../src/main/bridge/go2rtcService";
 import { buildGo2rtcInlineConfig } from "../src/main/bridge/go2rtcConfig";
 
-vi.mock("electron", () => ({ app: { isPackaged: false } }));
+provideHost(memoryHost());
 let port = 0;
 vi.mock("../src/main/bridge/go2rtcConfig", async (importOriginal) => {
 	const config = await importOriginal<typeof import("../src/main/bridge/go2rtcConfig")>();

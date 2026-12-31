@@ -73,6 +73,7 @@ vi.mock("../src/main/ipc/bridgeHandlers", () => ({
 	syncBridge: sync,
 	restartBridge: sync,
 }));
+vi.mock("../src/main/ipc/lock", () => ({ assertUnlocked: vi.fn() }));
 vi.mock("../src/main/ipc/guard", () => ({
 	assertUnlocked: vi.fn(),
 	guarded: { handle: (key: string, f: unknown) => handlers.set(key, f) },
