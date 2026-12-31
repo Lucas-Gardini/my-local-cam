@@ -37,7 +37,7 @@ if [ "${1:-}" = religado ]; then
 	until_ok "o disco volta a ser usado" "says 'hd: .*livres'"
 	until_ok "o arquivo cortado pela energia foi concluído" "! find $hd/MyLocalCam -name '*.gravando.mp4' | grep -q ."
 	for file in $(find "$hd/MyLocalCam" -name '*.mp4'); do
-		ffmpeg -v error -i "$file" -f null - 2>&1 | grep . && fail "$file não abre inteiro"
+		ffmpeg -v error -i "$file" -fps_mode passthrough -enc_time_base:v demux -f null - 2>&1 | grep . && fail "$file não abre inteiro"
 	done
 	before=$(finished)
 	apt-get remove -y mylocalcam-servidor >/dev/null 2>&1
