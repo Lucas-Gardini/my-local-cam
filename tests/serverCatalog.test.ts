@@ -13,7 +13,7 @@ beforeEach(async () => {
 	root = mkdtempSync(path.join(tmpdir(), "mylocalcam-catalogo-"));
 	catalog = await openCatalog(root);
 });
-afterEach(() => rmSync(root, { recursive: true }));
+afterEach(() => rmSync(root, { recursive: true, maxRetries: 5 }));
 
 const noon = new Date(2026, 11, 30, 12).getTime();
 async function record(camera: string, from: number, finish = true) {

@@ -1,5 +1,6 @@
 import { t } from "@shared/i18n";
 import { useEffect, useState } from "react";
+import { Scope } from "./Scope";
 
 export function LogSettings() {
 	const [size, setSize] = useState<number | null>(null);
@@ -25,6 +26,7 @@ export function LogSettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Registro de erros")}</h2>
+				<Scope />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Um arquivo pequeno neste computador, para descobrir o que deu errado. Nada é enviado.")}
 				</p>

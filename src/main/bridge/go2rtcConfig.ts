@@ -5,6 +5,8 @@ import type { ResolvedCamera } from "@shared/camera.types";
 
 export const GO2RTC_HOST = "127.0.0.1";
 export const GO2RTC_PORT = 1984;
+/** Media of WebRTC, by UDP and by TCP. */
+export const WEBRTC_PORT = 8555;
 
 /** Path used up to v0.5. It is never created again, only removed if found. */
 export function legacyGo2rtcConfigPath(): string {
@@ -22,7 +24,7 @@ export function buildGo2rtcInlineConfig(): string {
 			// Electron supplies a same-origin header for trusted viewers.
 		},
 		rtsp: { listen: "" },
-		webrtc: { listen: "127.0.0.1:8555", candidates: ["127.0.0.1:8555"] },
+		webrtc: { listen: `${GO2RTC_HOST}:${WEBRTC_PORT}`, candidates: [`${GO2RTC_HOST}:${WEBRTC_PORT}`] },
 		log: { level: "warn" },
 	});
 }

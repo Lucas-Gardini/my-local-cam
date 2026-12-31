@@ -8,6 +8,7 @@ import type { Orientation } from "@shared/orientation";
 import type { Access, StoredDevice } from "./access";
 import { isPrivateAddress } from "./address";
 import type { RemoteLayout } from "./shared";
+import { type Admit, openUpstream } from "./upstream";
 import { createHeaderRepair } from "./videoHeader";
 
 const COOKIE = "mlc";
@@ -33,6 +34,7 @@ interface Dependencies {
 	changed(): void;
 	bridgeUrl(): string;
 	hostname?(): string | null;
+	admit?: Admit;
 	assets: Record<string, { type: string; body: string | Buffer }>;
 }
 interface Stream {
@@ -181,8 +183,6 @@ export function createRemoteServer(deps: Dependencies) {
 	});
 
 	function relay(client: WebSocket, deviceId: string, cameraId: string, source: string) {
-		const upstream = new WebSocket(`${deps.bridgeUrl()}/api/ws?src=${encodeURIComponent(source)}`);
-		const waiting: string[] = [];
 		let requests = 0;
 		const stream: Stream = {
 			deviceId,
@@ -192,7 +192,7 @@ export function createRemoteServer(deps: Dependencies) {
 			close() {
 				if (!streams.delete(stream)) return;
 				client.terminate();
-				upstream.terminate();
+				upstream.close();
 				deps.changed();
 			},
 		};
@@ -209,22 +209,22 @@ export function createRemoteServer(deps: Dependencies) {
 				return;
 			}
 			requests++;
-			if (upstream.readyState === WebSocket.OPEN) upstream.send(text);
-			else waiting.push(text);
-		});
-		upstream.on("open", () => {
-			for (const text of waiting) upstream.send(text);
+			upstream.send(text);
 		});
 		const repair = createHeaderRepair();
-		upstream.on("message", (data, binary) => {
-			// A device that can't keep up would pile the video up in memory.
-			if (client.bufferedAmount > MAX_BACKLOG) stream.close();
-			else for (const part of repair(binary ? (data as Buffer) : String(data))) client.send(part);
+		const upstream = openUpstream({
+			bridgeUrl: deps.bridgeUrl(),
+			stream: source,
+			admit: deps.admit,
+			message(data) {
+				// A device that can't keep up would pile the video up in memory.
+				if (client.bufferedAmount > MAX_BACKLOG) stream.close();
+				else for (const part of repair(data)) client.send(part);
+			},
+			close: stream.close,
 		});
-		for (const socket of [client, upstream]) {
-			socket.on("close", stream.close);
-			socket.on("error", stream.close);
-		}
+		client.on("close", stream.close);
+		client.on("error", stream.close);
 		deps.changed();
 	}
 

@@ -48,7 +48,7 @@ const emptyHistory = (now: number): StoredHistory => ({ version: 1, since: now, 
 export function createCameraHistory({ stored, unreliable, now = Date.now }: Dependencies) {
 	let data = stored ?? emptyHistory(now());
 	if (stored) data.sessions.push({ from: now(), to: now() });
-	const pages = new Map<number, Map<string, { on: boolean; since: number; reason: FailureReason | null }>>();
+	const pages = new Map<string, Map<string, { on: boolean; since: number; reason: FailureReason | null }>>();
 	const open = new Map<string, Segment>();
 	let last = now();
 	let quietUntil = 0;
@@ -134,7 +134,7 @@ export function createCameraHistory({ stored, unreliable, now = Date.now }: Depe
 
 	return {
 		tick,
-		report(page: number, reports: CameraReport[]) {
+		report(page: string, reports: CameraReport[]) {
 			const at = now();
 			const before = pages.get(page);
 			pages.set(
@@ -144,7 +144,7 @@ export function createCameraHistory({ stored, unreliable, now = Date.now }: Depe
 			update([...(before?.keys() ?? []), ...reports.map(({ cameraId }) => cameraId)]);
 		},
 		/** A window closed, or its page fell. */
-		forget(page: number) {
+		forget(page: string) {
 			const before = pages.get(page);
 			pages.delete(page);
 			update(before?.keys() ?? []);

@@ -4,6 +4,7 @@ import { type AppPreferences, UPDATE_REFUSED, type UpdatePreferencesInput } from
 import { useUpdates } from "../stores/updateStore";
 import { Toggle } from "./Toggle";
 import { installNote, UpdateActions } from "./UpdateActions";
+import { Scope } from "./Scope";
 
 export function UpdateSettings({
 	preferences,
@@ -39,6 +40,7 @@ export function UpdateSettings({
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Atualização")}</h2>
+				<Scope />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("A consulta vai ao GitHub e não envia nada sobre você ou as câmeras. Baixar e instalar só acontecem quando você clica.")}
 				</p>

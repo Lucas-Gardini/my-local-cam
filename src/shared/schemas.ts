@@ -31,17 +31,16 @@ const visualPreferences = z.object({
 	defaultQuality: cameraQualitySchema.optional(),
 });
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
+export const offlineAlertsSchema = z.object({
+	cameraIds: z.array(z.string().max(1024)).max(1000),
+	minutes: z.number().int().min(1).max(60),
+	back: z.boolean(),
+});
 export const updatePreferencesInputSchema = visualPreferences.extend({
 	/** Absent follows the system. */
 	language: z.enum(["pt", "en"]).nullable().optional(),
 	idleMinutes: z.number().int().min(0).max(1440).optional(),
-	offlineAlerts: z
-		.object({
-			cameraIds: z.array(z.string().max(1024)).max(1000),
-			minutes: z.number().int().min(1).max(60),
-			back: z.boolean(),
-		})
-		.optional(),
+	offlineAlerts: offlineAlertsSchema.optional(),
 	panel: z
 		.object({
 			fullscreen: z.boolean(),

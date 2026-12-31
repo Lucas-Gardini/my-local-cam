@@ -17,7 +17,8 @@ export function useCameras() {
 	}, []);
 
 	useEffect(() => {
-		void refresh();
+		// Without the server there is no list, and the screen already says so.
+		void refresh().catch(() => {});
 	}, [refresh]);
 
 	const setFitMode = useCallback(async (id: string, fitMode: CameraFitMode) => {

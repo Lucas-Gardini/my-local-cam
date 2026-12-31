@@ -3,6 +3,7 @@ import type { CameraViewModel } from "@shared/camera.types";
 import type { AppPreferences, OfflineAlerts, UpdatePreferencesInput } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { Toggle } from "./Toggle";
+import { Scope } from "./Scope";
 
 export function AlertSettings({
 	alerts,
@@ -14,7 +15,7 @@ export function AlertSettings({
 	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
 	const [error, setError] = useState(false);
 	useEffect(() => {
-		void window.myLocalCam.cameras.list().then(setCameras);
+		void window.myLocalCam.cameras.list().then(setCameras, () => {});
 	}, []);
 	const chosen = cameras.filter((camera) => alerts.cameraIds.includes(camera.id)).map((camera) => camera.id);
 
@@ -27,6 +28,7 @@ export function AlertSettings({
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Avisos")}</h2>
+				<Scope server />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Um aviso do sistema quando uma câmera ficar fora do ar, mesmo com o app minimizado. Com o app fechado, não há aviso.")}
 				</p>

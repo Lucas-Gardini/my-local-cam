@@ -12,6 +12,9 @@ const HELP = `Uso: mylocalcam-servidor <comando>
 
   estado                                      câmeras, discos, espaço e avisos
   importar <arquivo> [--sim]                  lê o backup exportado pelo app
+  parear                                      mostra o código para conectar um computador
+  computador listar
+  computador remover <nome>                   ele deixa de ver e de mudar o servidor
   disco listar
   disco adicionar <pasta> [--limite 40GB]     passa a gravar em um disco montado em /srv/mylocalcam
   disco reserva <nome> [--desfazer]           só grava nele quando outro falhar
@@ -126,6 +129,17 @@ export async function runCommand(typed: string[], places: Places): Promise<strin
 		const isProtected = contents.includes('"mylocalcam-protected"');
 		const password = isProtected ? await question("Senha do backup: ", true) : "";
 		return `${await send("importar", contents, password)} câmeras importadas.`;
+	}
+	if (command === "parear")
+		return `${await send("parear")}\n\nNo computador, abra o MyLocalCam em Configurações > Onde ficam as câmeras e cole o código.\nEle vale 5 minutos e uma vez.`;
+	if (command === "computador") {
+		if (rest[0] === "remover") {
+			const name = rest.slice(1).join(" ") || raise("Informe o nome do computador.");
+			await send("computador remover", name);
+			return `Computador ${name} removido.`;
+		}
+		const { computers } = await send<ServiceState>("estado");
+		return computers.map(({ name, connected }) => `  ${name}${connected ? ": conectado" : ""}`).join("\n") || "Nenhum computador conectado ainda. Use: mylocalcam-servidor parear";
 	}
 	if (command === "camera") {
 		const disk = options.disco;

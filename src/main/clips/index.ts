@@ -3,7 +3,9 @@ import { CLIP_LIMIT_SECONDS, type ClipState } from "@shared/clips";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { cameraQualitySchema } from "@shared/schemas";
 import { go2rtcBaseUrl, go2rtcService } from "../bridge/go2rtcService";
-import { listCameras, toViewModel } from "../cameras/cameraRepository";
+import { catalog } from "../catalog";
+import { tunnelHeaders } from "../serverMode/tunnel";
+import { serverMode } from "../serverMode";
 import { assertUnlocked, guarded } from "../ipc/guard";
 import { notify } from "../ipc/windowHandlers";
 import { applicationStore } from "../storage/applicationStore";
@@ -44,9 +46,10 @@ export function registerClips(): void {
 		const { photoFolder: folder } = applicationStore.getSettings();
 		if (!folder) return { state: "no-folder" };
 		if (current) return { state: "failed", message: t("Já há um trecho sendo gravado.") };
-		const camera = listCameras().find((candidate) => candidate.id === id && candidate.enabled);
-		if (!camera || go2rtcService.getStatus().state !== "ready") return { state: "failed", message: t("Câmera indisponível.") };
-		const { lowStreamName, highStreamName, orientation } = toViewModel(camera);
+		const camera = catalog.cameras().find((candidate) => candidate.id === id && candidate.enabled);
+		const ofServer = serverMode.active();
+		if (!camera || (!ofServer && go2rtcService.getStatus().state !== "ready")) return { state: "failed", message: t("Câmera indisponível.") };
+		const { lowStreamName, highStreamName, orientation } = camera;
 		const query = new URLSearchParams({
 			src: cameraQualitySchema.parse(quality) === "high" ? highStreamName : lowStreamName,
 			...(orientation.rotation && { rotate: String(orientation.rotation) }),
@@ -54,6 +57,7 @@ export function registerClips(): void {
 		const clip = recordClip({
 			// The same stream already on screen: no other connection to the camera, and no other login.
 			url: `${go2rtcBaseUrl()}/api/stream.mp4?${query}`,
+			...(ofServer && { headers: tunnelHeaders }),
 			folder,
 			camera: camera.name,
 			limit: CLIP_LIMIT_SECONDS * 1000,

@@ -4,7 +4,7 @@ import { guarded, isTrusted, isLocked, lock, unlock } from "./ipc/guard";
 import { startOfflineAlerts } from "./alerts";
 import { stopCameraOperations } from "./cameras/devices";
 import { notify } from "./ipc/windowHandlers";
-import { app, session, powerMonitor, powerSaveBlocker, dialog, safeStorage, type BrowserWindow } from "electron";
+import { app, session, powerMonitor, powerSaveBlocker, dialog, safeStorage, BrowserWindow } from "electron";
 import { deleteLegacyGo2rtcConfig } from "./bridge/go2rtcConfig";
 import { go2rtcService } from "./bridge/go2rtcService";
 import { invalidateCameraSources, listResolvedCameras } from "./cameras/cameraRepository";
@@ -17,7 +17,8 @@ import { createLinuxScreenLock } from "./linuxScreenLock";
 import { createSessionLock } from "./sessionLock";
 import { registerRemoteAccess, type RemoteAccess } from "./remote";
 import { registerIpcHandlers } from "./ipc";
-import { registerTalkback } from "./ipc/talkback";
+import { registerMicrophone } from "./ipc/talkback";
+import { registerTalkbackStreams } from "./ipc/talkbackStreams";
 import { restartBridge } from "./ipc/bridgeHandlers";
 import { ensureDefaultLayout } from "./ipc/layoutHandlers";
 import { learnDevices } from "./ipc/cameraHandlers";
@@ -38,6 +39,9 @@ import { closeRecordings, registerRecordings } from "./recordings";
 import { askToOpen, registerOpening } from "./opening";
 import { registerUpdates } from "./updates";
 import { createResume } from "./resume";
+import { serveCommands } from "./ipc/guard";
+import { registerServerMode, serverMode } from "./serverMode";
+import { SERVER_CHANNELS } from "./serverMode/places";
 import { x11Relaunch } from "./x11Relaunch";
 
 let mainWindow: BrowserWindow | null = null;
@@ -62,6 +66,8 @@ const sessionLock = createSessionLock({
 		// Also stops a PTZ movement, which the page can no longer do.
 		invalidateCameraSources();
 		void go2rtcService.stop();
+		// This computer leaves, and the server goes on recording.
+		void serverMode.disconnect();
 	},
 });
 /** Windows showing Ao vivo right now. */
@@ -114,7 +120,8 @@ async function bootstrap(): Promise<void> {
 	go2rtcService.onTrouble = bridgeOutput;
 	if (!applicationStore.getSettings().unlockPasswordHash) unlock();
 	registerIpcHandlers();
-	registerTalkback(session.defaultSession);
+	registerMicrophone(session.defaultSession);
+	registerTalkbackStreams();
 	const lockIfIdle = () => {
 		if (quitting || isLocked()) return;
 		const { idleMinutes, unlockPasswordHash } = applicationStore.getSettings();
@@ -142,7 +149,11 @@ async function bootstrap(): Promise<void> {
 		createResume({
 			lockIfIdle,
 			isLocked: () => quitting || isLocked(),
-			restartBridge,
+			async restartBridge() {
+				if (!serverMode.active()) return restartBridge();
+				await serverMode.disconnect();
+				serverMode.connect();
+			},
 			reconnect: () => notify("resume"),
 		}),
 	);
@@ -179,16 +190,19 @@ async function bootstrap(): Promise<void> {
 	await gpuMonitor.prepare();
 	ensureDefaultLayout();
 	const { layoutId, fullscreen } = getPreferences().panel;
-	if (layoutId !== applicationStore.getSelectedLayoutId() && applicationStore.getLayouts().some(({ id }) => id === layoutId))
+	// The layouts of the server are still on their way. One that is gone gives place to the first.
+	if (serverMode.active() && layoutId) applicationStore.setSelectedLayoutId(layoutId);
+	else if (layoutId !== applicationStore.getSelectedLayoutId() && applicationStore.getLayouts().some(({ id }) => id === layoutId))
 		applicationStore.setSelectedLayoutId(layoutId);
 
 	try {
-		if (!isLocked()) await go2rtcService.start(listResolvedCameras());
+		if (serverMode.active()) serverMode.connect();
+		else if (!isLocked()) await go2rtcService.start(listResolvedCameras());
 	} catch (error) {
 		logError("go2rtc", error);
 	}
 
-	if (!isLocked()) learnDevices();
+	if (!isLocked() && !serverMode.active()) learnDevices();
 
 	history = startCameraHistory();
 	registerAutoBackup();
@@ -201,11 +215,35 @@ async function bootstrap(): Promise<void> {
 	});
 	registerOpening(mainWindow);
 	floating = registerFloatingCamera();
-	remote = registerRemoteAccess();
+	// The phones and TVs go to the server, and not to this computer.
+	remote = registerRemoteAccess({ suspended: serverMode.active });
 	registerPhotos();
 	registerClips();
 	registerRecordings();
-	stopAlerts = startOfflineAlerts(() => mainWindow);
+	stopAlerts = startOfflineAlerts(() => mainWindow, serverMode.active);
+	registerServerMode({
+		async leave() {
+			floating?.hide();
+			await Promise.all([stopClip(), closeRecordings()]);
+			history?.closeAll();
+			// Also stops a PTZ movement.
+			invalidateCameraSources();
+		},
+		async arrive() {
+			await remote?.apply();
+			// Another choice of cameras and shortcuts.
+			floating?.start();
+			if (serverMode.active()) {
+				await go2rtcService.stop();
+				serverMode.connect();
+			} else {
+				await go2rtcService.start(listResolvedCameras()).catch((error) => logError("go2rtc", error));
+				learnDevices();
+			}
+			for (const { webContents } of BrowserWindow.getAllWindows()) webContents.reload();
+		},
+	});
+	serveCommands(serverMode.forward, SERVER_CHANNELS);
 	registerUpdates(shutdown);
 
 	gpuMonitor.start(
@@ -245,7 +283,7 @@ async function shutdown(): Promise<void> {
 	// The clip still has to write its index.
 	await Promise.all([stopClip(), closeRecordings()]);
 	await stopCameraOperations();
-	await go2rtcService.stop();
+	await Promise.all([go2rtcService.stop(), serverMode.disconnect()]);
 	flushLog();
 }
 

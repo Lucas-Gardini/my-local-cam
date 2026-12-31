@@ -94,6 +94,7 @@ class Go2rtcService {
 	private desired: ResolvedCamera[] = [];
 	private applied = new Map<string, string>();
 	private schemes = new Set<string>();
+	private extras = new Set<string>();
 	private retry?: ReturnType<typeof setTimeout>;
 	private attempts = 0;
 	private readySince = 0;
@@ -110,6 +111,11 @@ class Go2rtcService {
 	}
 	getPid() {
 		return this.child?.pid;
+	}
+
+	/** A camera registered now, or a stream opened by `openExtra`. */
+	hasStream(name: string): boolean {
+		return this.applied.has(name) || this.extras.has(name);
 	}
 
 	hasScheme(scheme: string): boolean {
@@ -211,6 +217,7 @@ class Go2rtcService {
 		this.message = undefined;
 		this.controller = new AbortController();
 		this.applied.clear();
+		this.extras.clear();
 		try {
 			await deleteLegacyGo2rtcConfig();
 			await checkPort();
@@ -427,10 +434,12 @@ class Go2rtcService {
 				"PUT",
 			);
 			if (!response.ok && (await response.text()).trim() !== NOT_SAVED) throw new Error(t(UNAVAILABLE));
+			this.extras.add(name);
 			return name;
 		});
 	}
 	closeExtra(name: string): Promise<void> {
+		this.extras.delete(name);
 		return this.enqueue(async () => {
 			// A stopped or restarted go2rtc has already forgotten it.
 			if (this.state !== "ready") return;

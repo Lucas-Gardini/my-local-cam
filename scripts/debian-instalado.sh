@@ -68,7 +68,10 @@ mkfs.ext4 -q -E lazy_itable_init=1,lazy_journal_init=1 /teste/hd.img
 mount -o loop /teste/hd.img "$hd"
 mylocalcam-servidor disco adicionar "$hd" || fail "adicionar o disco"
 until_ok "grava no disco" "says 'Portão: gravando em hd'"
-if ss -Hltun | awk '{print $5}' | grep -vE '^(127\.0\.0\.1|\[::1\]|127\.0\.0\.5[34].*):'; then fail "abriu uma porta para a rede"; fi
+# Só a porta dos computadores, que não responde nada sem autorização.
+if ss -Hltun | awk '{print $5}' | grep -vE '^(127\.0\.0\.1|\[::1\]|127\.0\.0\.5[34].*):' | grep -v '^0\.0\.0\.0:8390$'; then fail "abriu outra porta para a rede"; fi
+ss -Hltn | grep -q '0\.0\.0\.0:8390' || fail "a porta dos computadores não abriu"
+mylocalcam-servidor parear | head -1 | grep -qE '^([A-Z2-9]{6}-){7}[A-Z2-9]{2}$' || fail "parear"
 
 sleep 7
 systemctl kill -s SIGKILL --kill-whom=all mylocalcam-servidor

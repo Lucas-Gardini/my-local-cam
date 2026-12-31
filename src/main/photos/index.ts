@@ -2,7 +2,7 @@ import { t } from "@shared/i18n";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { BrowserWindow, dialog, shell } from "electron";
 import { z } from "zod";
-import { listCameras } from "../cameras/cameraRepository";
+import { catalog } from "../catalog";
 import { assertUnlocked, guarded } from "../ipc/guard";
 import { notify } from "../ipc/windowHandlers";
 import { applicationStore } from "../storage/applicationStore";
@@ -23,7 +23,7 @@ export function registerPhotos(): void {
 		const { photoFolder } = applicationStore.getSettings();
 		if (!photoFolder) return { state: "no-folder" };
 		try {
-			const camera = listCameras().find((candidate) => candidate.id === id);
+			const camera = catalog.cameras().find((candidate) => candidate.id === id);
 			await savePhoto(photoFolder, camera?.name ?? "", pictureSchema.parse(png));
 			return { state: "saved" };
 		} catch (error) {

@@ -22,7 +22,7 @@ export function useLayouts(auxiliary = false) {
 	}, [auxiliary]);
 
 	useEffect(() => {
-		void refresh();
+		void refresh().catch(() => {});
 	}, [refresh]);
 
 	const selectLayout = useCallback(

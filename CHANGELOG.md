@@ -6,6 +6,14 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.43.0 — 2026-12-31
+
+- **O app usa o servidor de gravação:** em **Configurações → Onde ficam as câmeras**, cole o código que o servidor mostra e escolha o servidor. A interface é a mesma: ao vivo, PTZ, layouts, fotos, trechos e cadastro passam a funcionar por ele, e o computador não abre mais conexão direta com as câmeras. O topo mostra sempre onde elas estão, e cada grupo das configurações diz se vale no servidor ou só neste computador.
+- **Cadastro inicial:** com o servidor vazio, o app oferece copiar para ele as câmeras e os layouts deste computador. O que está no computador continua guardado, e dá para voltar a usá-lo quando quiser.
+- **Celular e TV pelo servidor:** o acesso por outros aparelhos pode ficar no servidor, e o computador pode ser desligado.
+- **Sem conexão com o servidor:** o app avisa, tenta de novo sozinho e nunca troca de lugar por conta própria.
+- **Servidor:** novos comandos `parear`, `computador listar` e `computador remover`. O servidor agora abre a porta 8390 na rede local, criptografada, e só responde a computadores autorizados.
+
 ## 0.42.0 — 2026-12-31
 
 - **Servidor de gravação para Debian:** um pacote separado grava as câmeras 24 horas por dia em um computador sem monitor. Ele usa as câmeras do backup exportado pelo app, divide o vídeo entre os discos e apaga o mais antigo quando falta espaço. Se um disco falha ou é retirado, as câmeras passam para outro. Depois de uma queda de energia, ele volta sozinho e recupera o arquivo que estava sendo gravado. Nesta versão, o controle é só por comandos, e os vídeos são arquivos MP4 comuns; assistir pelo app vem nas próximas. Veja [como instalar](README.md#servidor-de-gravação). O app continua sem gravar por conta própria.

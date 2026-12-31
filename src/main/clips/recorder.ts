@@ -10,6 +10,7 @@ class WriteError extends Error {}
 export type ClipEnd = "stopped" | "limit" | "lost";
 export interface ClipOptions {
 	url: string;
+	headers?: Record<string, string>;
 	folder: string;
 	camera: string;
 	date?: Date;
@@ -46,7 +47,7 @@ async function createFile(folder: string, camera: string, date: Date): Promise<[
 }
 
 /** Copies the video of go2rtc to a file, as the camera sent it. */
-export function recordClip({ url, folder, camera, date = new Date(), limit, silence }: ClipOptions): Clip {
+export function recordClip({ url, headers, folder, camera, date = new Date(), limit, silence }: ClipOptions): Clip {
 	const connection = new AbortController();
 	let reason: ClipEnd = "lost";
 	const end = (why: ClipEnd) => {
@@ -70,7 +71,7 @@ export function recordClip({ url, folder, camera, date = new Date(), limit, sile
 		let full: NodeJS.Timeout | undefined;
 		try {
 			try {
-				const response = await fetch(url, { signal: connection.signal, redirect: "error" });
+				const response = await fetch(url, { headers, signal: connection.signal, redirect: "error" });
 				if (!response.ok || !response.body) throw new Error(t("A câmera não enviou vídeo."));
 				for await (const part of response.body) {
 					const chunk = Buffer.from(part);

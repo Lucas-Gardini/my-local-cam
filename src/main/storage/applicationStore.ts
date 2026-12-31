@@ -62,7 +62,29 @@ export interface StoredRemote {
 	keepAwake?: RemoteKeepAwake;
 }
 
+/** What points to cameras and layouts, and so means nothing on the other side. */
+interface SideSettings {
+	selectedLayoutId: string | null;
+	floating: StoredFloating;
+	panel?: PanelPreferences;
+	monitors?: SavedMonitor[];
+}
+/** The recording server this computer was paired with. Machine-local, never in a backup. */
+export interface StoredServer {
+	/** Only the user changes it. */
+	active: boolean;
+	name: string;
+	address: string;
+	port: number;
+	certificate: string;
+	/** Encrypted like the cameras. */
+	token: string;
+	/** Of the side that is not in use now. */
+	other?: SideSettings;
+}
+
 interface StoredSchema {
+	server?: StoredServer;
 	remote: StoredRemote;
 	cameras: PersistedCamera[];
 	layouts: CameraLayout[];
@@ -196,6 +218,35 @@ export const applicationStore = {
 	},
 	setRemote(remote: StoredRemote): void {
 		saved().set("remote", remote);
+	},
+	getServer(): StoredServer | undefined {
+		return saved().get("server");
+	},
+	setServer(server: StoredServer | undefined): void {
+		const { server: _previous, ...rest } = saved().store;
+		saved().store = server ? { ...rest, server } : rest;
+	},
+	/** Between the cameras of this computer and the ones of the server, in a single write. */
+	switchSide(active: boolean): void {
+		const server = this.getServer();
+		if (!server || server.active === active) return;
+		const { panel, monitors, ...settings } = this.getSettings();
+		const floating = this.getFloating();
+		const now: SideSettings = { selectedLayoutId: this.getSelectedLayoutId(), floating, ...(panel && { panel }), ...(monitors && { monitors }) };
+		// The first time, everything that points to a camera or a layout starts empty.
+		const next: SideSettings = server.other ?? {
+			selectedLayoutId: null,
+			floating: { ...floating, enabled: false, cameraId: null, skip: [] },
+			...(panel && { panel: { ...panel, layoutId: null } }),
+			...(monitors && { monitors: monitors.map((monitor) => ({ ...monitor, layoutId: null })) }),
+		};
+		saved().store = {
+			...saved().store,
+			server: { ...server, active, other: now },
+			selectedLayoutId: next.selectedLayoutId,
+			floating: next.floating,
+			settings: { ...settings, ...(next.panel && { panel: next.panel }), ...(next.monitors && { monitors: next.monitors }) },
+		};
 	},
 	getFloating(): StoredFloating {
 		return { ...FLOATING_DEFAULTS, ...saved().get("floating") };

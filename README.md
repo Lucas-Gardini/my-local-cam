@@ -55,7 +55,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir, com câmeras escolhidas por aparelho.
 - Opção de deixar as câmeras fora de chamadas e capturas de tela, no Windows.
-- Servidor opcional para Debian, que grava as câmeras 24 horas por dia.
+- Servidor opcional para Debian, que grava as câmeras 24 horas por dia e pode ser controlado pelo app.
 - Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
 
 ## Instalação
@@ -304,18 +304,30 @@ Em **Configurações → Backup automático**, escolha uma senha e uma pasta, de
 
 ## Servidor de gravação
 
-Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem monitor. Ele grava todas as câmeras ativas, na melhor qualidade, e apaga o vídeo mais antigo para gravar o novo. Por enquanto, o controle é por comandos no próprio servidor ou por SSH.
+Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem monitor. Ele grava todas as câmeras ativas, na melhor qualidade, e apaga o vídeo mais antigo para gravar o novo. O app do computador pode trabalhar por ele, com a mesma interface. Os discos são escolhidos por comandos, no próprio servidor ou por SSH.
 
 1. Baixe `MyLocalCam-Servidor-<versão>-amd64.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e instale: `sudo apt install ./MyLocalCam-Servidor-<versão>-amd64.deb`
 2. Monte cada HD em uma pasta dentro de `/srv/mylocalcam`, como `/srv/mylocalcam/hd1`. No `/etc/fstab`, use a opção `nofail`, para o servidor iniciar mesmo sem o HD.
 3. Informe quais discos usar: `sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd1`. Para usar só uma parte do disco do sistema, crie a pasta e acrescente um limite, como `--limite 40GB`.
-4. No app, exporte o backup, copie o arquivo para o servidor e use `sudo mylocalcam-servidor importar <arquivo>`. Depois, apague a cópia: um backup sem senha mostra as senhas das câmeras.
+4. Use `sudo mylocalcam-servidor parear`. No app, abra **Configurações → Onde ficam as câmeras**, cole o código e escolha o servidor. Ele oferece copiar as câmeras e os layouts do computador.
 5. Confira com `sudo mylocalcam-servidor estado`.
+
+Os dois precisam estar na mesma versão ou em versões próximas; se não se entenderem, o app diz qual atualizar.
+
+### O app pelo servidor
+
+- O topo mostra **Servidor** com o nome dele, ou **Este computador**. O app só troca quando você escolhe, e o cadastro de cada lado fica guardado.
+- Câmeras, layouts, celulares autorizados, avisos e histórico ficam no servidor e valem para todos os computadores conectados. Tema, qualidade, câmera flutuante, senha do app e pasta de fotos continuam sendo de cada computador.
+- Para conectar outro computador, use **Conectar outro computador** nas configurações ou `parear` de novo. Quem se conecta controla tudo: remova os que não usa mais.
+- Se o endereço do servidor mudar, use **O endereço mudou**. Não é preciso outro código. Reservar um IP para ele no roteador evita isso.
+- Webcams USB ficam só no computador em que estão ligadas.
 
 | Comando | O que faz |
 |---|---|
 | `estado` | Câmeras, discos, espaço e avisos |
-| `importar <arquivo>` | Lê o backup do app e troca as câmeras do servidor |
+| `parear` | Mostra o código para conectar um computador. Vale 5 minutos e uma vez |
+| `computador listar`, `computador remover <nome>` | Mostra quem está conectado e tira o acesso |
+| `importar <arquivo>` | Lê o backup do app e troca as câmeras do servidor, sem precisar do pareamento |
 | `disco listar`, `disco adicionar <pasta>`, `disco remover <nome>` | Escolhe os discos. Remover mantém os vídeos |
 | `disco reserva <nome>` | Só grava nele quando outro falhar |
 | `camera <nome> --disco <disco>` | Fixa a câmera em um disco. `automático` desfaz |
@@ -326,7 +338,8 @@ Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem
 - Se um disco falhar ou for retirado, as câmeras dele passam para outro, e o `estado` avisa. Um disco que não está montado nunca recebe vídeo.
 - Depois de uma queda de energia, o serviço volta sozinho. O arquivo que estava sendo gravado perde no máximo os últimos segundos.
 - Uma senha recusada pela câmera é tentada de novo só depois de 30 minutos.
-- O serviço não abre nenhuma porta para a rede. Endereços e senhas ficam criptografados, mas a chave está no mesmo disco: quem levar o servidor consegue ler tudo, inclusive os vídeos.
+- O serviço abre a porta 8390 para a rede local. Ela é criptografada, recusa a internet e só responde a computadores autorizados. Não a abra no roteador. A página para celulares e TVs só existe se você ligar o acesso nas configurações.
+- Endereços e senhas ficam criptografados, mas a chave está no mesmo disco: quem levar o servidor consegue ler tudo, inclusive os vídeos.
 - Desinstalar mantém as câmeras e as gravações.
 
 ## Configurações

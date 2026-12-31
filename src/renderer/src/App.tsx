@@ -8,6 +8,8 @@ import { CaptureQuestion } from "./components/CaptureQuestion";
 import { FloatingNotice } from "./components/FloatingNotice";
 import { Opening } from "./components/Opening";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
+import { ServerAway } from "./components/ServerAway";
+import { ServerCopy } from "./components/ServerCopy";
 import { StorageNotice } from "./components/StorageNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
 import { ViewerTools } from "./components/ViewerTools";
@@ -36,6 +38,7 @@ import { useCameras } from "./stores/cameraStore";
 import { useChecks } from "./stores/checkStore";
 import { useRemote } from "./stores/remoteStore";
 import { useLayouts } from "./stores/layoutStore";
+import { ServerContext, useServerState } from "./stores/serverStore";
 import { useSettings } from "./stores/settingsStore";
 
 function toggleFullscreen() {
@@ -125,6 +128,8 @@ function Workspace({
 	const camerasState = useCameras();
 	const layoutsState = useLayouts(auxiliary);
 	const settingsState = useSettings();
+	const server = useServerState();
+	const serverAway = !!server?.active && server.link !== "connected";
 	const checks = useChecks(camerasState.cameras);
 	const remoteWatchers = useRemote()?.devices.filter((device) => device.watching).length ?? 0;
 
@@ -183,8 +188,8 @@ function Workspace({
 				if (kind === "resume") reconnectAll();
 				if (kind === "preferences" || kind === "restore") void silentRefresh();
 				if (kind === "data" || kind === "restore") {
-					void fetchCameras();
-					void fetchLayouts();
+					void fetchCameras().catch(() => {});
+					void fetchLayouts().catch(() => {});
 				}
 			}),
 		[fetchCameras, fetchLayouts, silentRefresh],
@@ -322,6 +327,7 @@ function Workspace({
 	}
 
 	return (
+		<ServerContext.Provider value={server}>
 		<div className="flex h-screen bg-[#050506] text-zinc-100">
 			<Sidebar
 				activePage={page}
@@ -335,6 +341,8 @@ function Workspace({
 				<TopBar
 					auxiliary={auxiliary}
 					activePage={page}
+					server={server}
+					onOpenSettings={auxiliary ? undefined : () => void navigate("settings")}
 					lightened={page === "viewer" && adaptive && settingsState.preferences?.adaptive === "auto"}
 					tools={
 						<ViewerTools
@@ -369,6 +377,7 @@ function Workspace({
 				/>
 
 				{!auxiliary && page !== "settings" && <UpdateNotice />}
+				{!auxiliary && <ServerCopy server={server} />}
 				{!auxiliary && weakStorage && <StorageNotice />}
 				{!auxiliary && page !== "settings" && (
 					<>
@@ -377,7 +386,12 @@ function Workspace({
 					</>
 				)}
 
-				<main className="min-h-0 flex-1 overflow-y-auto bg-[#050506]">
+				<div className="relative flex min-h-0 flex-1 flex-col">
+				{serverAway && page !== "settings" && (
+					<ServerAway server={server} onOpenSettings={auxiliary ? undefined : () => void navigate("settings")} />
+				)}
+				{/* Still there under the notice: what was being typed is not lost. */}
+				<main {...(serverAway && page !== "settings" && { inert: "" })} className="min-h-0 flex-1 overflow-y-auto bg-[#050506]">
 					{page === "viewer" && layoutsState.selected && (
 						<ViewerPage
 							adaptive={adaptive}
@@ -447,6 +461,7 @@ function Workspace({
 						<SettingsPage settingsState={settingsState} layouts={layouts} onShowShortcuts={() => setShortcutsOpen(true)} />
 					)}
 				</main>
+				</div>
 			</div>
 			{!auxiliary && !opening && settingsState.preferences && !settingsState.preferences.updateCheckAnswered && (
 				<UpdateQuestion onAnswer={(updateCheck) => settingsState.updatePreferences({ updateCheck })} />
@@ -468,5 +483,6 @@ function Workspace({
 				{announcement}
 			</span>
 		</div>
+		</ServerContext.Provider>
 	);
 }

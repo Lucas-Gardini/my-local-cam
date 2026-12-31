@@ -2,13 +2,16 @@ import { locale, t } from "@shared/i18n";
 import { AUTO_BACKUP_KEEP, type AutoBackupState } from "@shared/autoBackup";
 import { type FormEvent, useState } from "react";
 import { useUnsaved } from "../lib/unsaved";
+import { useServer } from "../stores/serverStore";
 import { useAutoBackup } from "../stores/autoBackupStore";
+import { Scope } from "./Scope";
 
 const field =
 	"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none";
 
 export function AutoBackupSettings() {
 	const state = useAutoBackup();
+	const server = useServer();
 	const [password, setPassword] = useState("");
 	const [again, setAgain] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -45,10 +48,16 @@ export function AutoBackupSettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Backup automático")}</h2>
+				<Scope />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Uma cópia protegida por senha, no máximo uma vez por dia e só quando algo mudou. Ficam as")}{" "}
 					{AUTO_BACKUP_KEEP} {t("mais novas.")}
 				</p>
+				{server && (
+					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
+						{t("Guarda o cadastro deste computador, e não o do servidor. Para o dele, use Backup e restauração.")}
+					</p>
+				)}
 			</div>
 			{state?.on ? (
 				<div className="flex flex-col gap-3">

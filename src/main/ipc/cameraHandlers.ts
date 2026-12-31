@@ -1,8 +1,8 @@
 import { t } from "@shared/i18n";
-import { guarded as ipcMain } from "./guard";
+import { commands } from "../commands";
 import { z } from "zod";
 import { cameraErrorMessage } from "../cameras/destinations";
-import { notify } from "./windowHandlers";
+import { publish } from "../events";
 import { cancelDiscovery } from "../cameras/discovery";
 import { ptz, ptzCapabilities, ptzGoTo, ptzPositions, ptzSavePosition } from "../cameras/devices";
 import type {
@@ -45,7 +45,7 @@ function parseInput(raw: unknown): CameraInput {
 
 export async function synchronizeCameras() {
 	try {
-		notify("data");
+		publish("data");
 		await syncBridge();
 		learnDevices();
 		return true;
@@ -57,7 +57,7 @@ export async function synchronizeCameras() {
 /** In the background: not knowing a device only means the app cannot offer to look for it. */
 export function learnDevices(): void {
 	void identifyCameras()
-		.then((learned) => learned && notify("data"))
+		.then((learned) => learned && publish("data"))
 		.catch(() => {});
 }
 
@@ -72,15 +72,15 @@ async function mutate(write: () => Promise<string | { id: string; alsoUpdated: n
 }
 
 export function registerCameraHandlers(): void {
-	ipcMain.handle(IPC_CHANNELS.camerasDiscover, async () => {
+	commands.handle(IPC_CHANNELS.camerasDiscover, async () => {
 		const found = await searchDevices();
 		// The search also teaches who the registered cameras are.
-		notify("data");
+		publish("data");
 		return found;
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasCancelDiscovery, () => cancelDiscovery());
-	ipcMain.handle(IPC_CHANNELS.camerasFindAgain, (_event, id: unknown) => findAgain(cameraId.parse(id)));
-	ipcMain.handle(IPC_CHANNELS.camerasConfirmMove, (_event, id: unknown, to: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasCancelDiscovery, () => cancelDiscovery());
+	commands.handle(IPC_CHANNELS.camerasFindAgain, (_caller, id: unknown) => findAgain(cameraId.parse(id)));
+	commands.handle(IPC_CHANNELS.camerasConfirmMove, (_caller, id: unknown, to: unknown) =>
 		mutate(async () => {
 			const key = cameraId.parse(id);
 			return { id: key, alsoUpdated: confirmMove(key, z.string().max(64).parse(to)) };
@@ -92,84 +92,84 @@ export function registerCameraHandlers(): void {
 		if (!entry) throw new Error(t("Câmera não encontrada."));
 		return entry;
 	}
-	ipcMain.handle(IPC_CHANNELS.camerasPtzCapabilities, async (_event, id: unknown) => {
+	commands.handle(IPC_CHANNELS.camerasPtzCapabilities, async (_caller, id: unknown) => {
 		try {
 			return await ptzCapabilities(camera(id));
 		} catch {
 			throw new Error(t("Não foi possível consultar o PTZ."));
 		}
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasPtz, async (_event, id: unknown, move: unknown) => {
+	commands.handle(IPC_CHANNELS.camerasPtz, async (_caller, id: unknown, move: unknown) => {
 		try {
 			await ptz(camera(id), ptzMoveSchema.nullable().parse(move));
 		} catch {
 			throw new Error(t("Falha no comando PTZ."));
 		}
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasPtzPositions, (_event, id: unknown) => ptzPositions(camera(id)));
-	ipcMain.handle(IPC_CHANNELS.camerasPtzGoTo, (_event, id: unknown, token: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasPtzPositions, (_caller, id: unknown) => ptzPositions(camera(id)));
+	commands.handle(IPC_CHANNELS.camerasPtzGoTo, (_caller, id: unknown, token: unknown) =>
 		ptzGoTo(camera(id), z.string().max(256).nullable().parse(token)),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasPtzSavePosition, (_event, id: unknown, name: unknown, replace: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasPtzSavePosition, (_caller, id: unknown, name: unknown, replace: unknown) =>
 		ptzSavePosition(camera(id), ptzPositionNameSchema.parse(name), z.boolean().parse(replace)),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasList, (): CameraViewModel[] => listCameras().map(toViewModel));
-	ipcMain.handle(IPC_CHANNELS.camerasCreate, (_event, input: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasList, (): CameraViewModel[] => listCameras().map(toViewModel));
+	commands.handle(IPC_CHANNELS.camerasCreate, (_caller, input: unknown) =>
 		mutate(async () => (await createCamera(parseInput(input))).id),
 	);
-	ipcMain.handle(
+	commands.handle(
 		IPC_CHANNELS.camerasGetEditable,
-		(_event, id: unknown): CameraEditableFields => getEditableFields(cameraId.parse(id)),
+		(_caller, id: unknown): CameraEditableFields => getEditableFields(cameraId.parse(id)),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasUpdate, (_event, id: unknown, input: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasUpdate, (_caller, id: unknown, input: unknown) =>
 		mutate(async () => {
 			const { camera, alsoUpdated } = await updateDevice(cameraId.parse(id), parseInput(input));
 			return { id: camera.id, alsoUpdated };
 		}),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasSetFitMode, (_event, id: unknown, rawFitMode: unknown) => {
+	commands.handle(IPC_CHANNELS.camerasSetFitMode, (_caller, id: unknown, rawFitMode: unknown) => {
 		const fitMode: CameraFitMode = cameraFitModeSchema.parse(rawFitMode);
 		return toViewModel(setCameraFitMode(cameraId.parse(id), fitMode));
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasSetOrientation, (_event, id: unknown, orientation: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasSetOrientation, (_caller, id: unknown, orientation: unknown) =>
 		toViewModel(setCameraOrientation(cameraId.parse(id), orientationSchema.parse(orientation))),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasReorder, (_event, ids: unknown) => {
+	commands.handle(IPC_CHANNELS.camerasReorder, (_caller, ids: unknown) => {
 		reorderCameras(z.array(cameraId).max(1000).parse(ids));
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasSetEnabled, (_event, id: unknown, enabled: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasSetEnabled, (_caller, id: unknown, enabled: unknown) =>
 		mutate(async () => {
 			const key = cameraId.parse(id);
 			setCameraEnabled(key, z.boolean().parse(enabled));
 			return key;
 		}),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasRemove, (_event, id: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasRemove, (_caller, id: unknown) =>
 		mutate(async () => {
 			const key = cameraId.parse(id);
 			removeCamera(key);
 			return key;
 		}),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasRestore, (_event, id: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasRestore, (_caller, id: unknown) =>
 		mutate(async () => {
 			const key = cameraId.parse(id);
 			restoreCamera(key);
 			return key;
 		}),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasCheck, (_event, id: unknown) => checkCamera(cameraId.parse(id)));
-	ipcMain.handle(IPC_CHANNELS.camerasTest, (_event, input: unknown, id?: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasCheck, (_caller, id: unknown) => checkCamera(cameraId.parse(id)));
+	commands.handle(IPC_CHANNELS.camerasTest, (_caller, input: unknown, id?: unknown) =>
 		testCameraInput(parseInput(input), cameraId.optional().parse(id)),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasUsbCaptureStatus, async (_event, forceRefresh?: unknown) => {
+	commands.handle(IPC_CHANNELS.camerasUsbCaptureStatus, async (_caller, forceRefresh?: unknown) => {
 		const refresh = z.boolean().optional().parse(forceRefresh);
 		const status = await go2rtcService.getUsbCaptureStatus(refresh);
-		if (refresh) notify("data");
+		if (refresh) publish("data");
 		return status;
 	},
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasDvrChannels, async (_event, raw: unknown) => {
+	commands.handle(IPC_CHANNELS.camerasDvrChannels, async (_caller, raw: unknown) => {
 		const input = dvrInputSchema.parse(raw);
 		try {
 			return { ok: true, channels: await listDvrChannels(input) };
@@ -177,11 +177,11 @@ export function registerCameraHandlers(): void {
 			return { ok: false, message: cameraErrorMessage(error) };
 		}
 	});
-	ipcMain.handle(IPC_CHANNELS.camerasTestChannel, (_event, input: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasTestChannel, (_caller, input: unknown) =>
 		testCameraInput(parseInput(input), undefined, true),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasReconnect, (_event, id: unknown) =>
+	commands.handle(IPC_CHANNELS.camerasReconnect, (_caller, id: unknown) =>
 		mutate(async () => (await reconnectCamera(cameraId.parse(id))).id),
 	);
-	ipcMain.handle(IPC_CHANNELS.camerasSync, () => synchronizeCameras());
+	commands.handle(IPC_CHANNELS.camerasSync, () => synchronizeCameras());
 }

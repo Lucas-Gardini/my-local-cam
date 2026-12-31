@@ -2,6 +2,7 @@ import { t } from "@shared/i18n";
 import type { AppPreferences, HideFromCapture, UpdatePreferencesInput } from "@shared/settings.types";
 import { useState } from "react";
 import { Toggle } from "./Toggle";
+import { Scope } from "./Scope";
 
 const windows: { key: keyof HideFromCapture; label: string; hint: string }[] = [
 	{ key: "main", label: t("Ocultar a janela principal"), hint: t("Vale também para as janelas nos outros monitores.") },
@@ -22,6 +23,7 @@ export function CaptureSettings({
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Compartilhamento de tela")}</h2>
+				<Scope />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Deixa as câmeras fora de chamadas, transmissões e capturas de tela.")}
 				</p>

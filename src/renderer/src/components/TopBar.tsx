@@ -15,6 +15,7 @@ import {
 	X,
 } from "lucide-react";
 import type { CameraLayout } from "@shared/layout.types";
+import type { LinkState, ServerState } from "@shared/server.types";
 import type { LayoutPreset } from "../lib/layoutPresets";
 import { LayoutSelector } from "./LayoutSelector";
 import type { AppPage } from "./Sidebar";
@@ -25,6 +26,8 @@ interface TopBarProps {
 	/** The grid went to SD by itself, so the change doesn't look like a camera problem. */
 	lightened?: boolean;
 	activePage: AppPage;
+	server: ServerState | null;
+	onOpenSettings?: () => void;
 	layouts: CameraLayout[];
 	selectedLayoutId: string | null;
 	activePreset: LayoutPreset | null;
@@ -103,11 +106,43 @@ const presets: Array<{ id: LayoutPreset; label: string; Icon: typeof PanelLeft }
 	{ id: "strip", label: t("Tira"), Icon: Columns3 },
 ];
 
+const linkColors: Record<LinkState, string> = {
+	connecting: "bg-amber-400",
+	connected: "bg-emerald-600",
+	lost: "bg-red-500",
+	refused: "bg-red-500",
+	"update-app": "bg-amber-400",
+	"update-server": "bg-amber-400",
+};
+
+/** Where the cameras are, so nobody sets up the wrong place. Without a server there is no doubt. */
+function CameraPlace({ server, onOpen }: { server: ServerState; onOpen?: () => void }) {
+	const { paired, active, link } = server;
+	if (!paired) return null;
+	const text = active ? t("Servidor: {0}", paired.name) : t("Este computador");
+	const lost = active && link !== "connected";
+	return (
+		<button
+			type="button"
+			disabled={!onOpen}
+			onClick={onOpen}
+			title={active ? t("As câmeras na tela são as do servidor") : t("As câmeras na tela são as deste computador")}
+			className="flex min-w-0 max-w-[11rem] items-center gap-1.5 rounded-full border border-zinc-700 px-2.5 py-1 text-xs text-zinc-200 transition-colors enabled:hover:border-zinc-500"
+		>
+			<span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${active && link ? linkColors[link] : "bg-zinc-500"}`} />
+			<span className="truncate">{text}</span>
+			{lost && <span className="sr-only">{t("sem conexão")}</span>}
+		</button>
+	);
+}
+
 export function TopBar({
 	tools,
 	auxiliary,
 	lightened,
 	activePage,
+	server,
+	onOpenSettings,
 	layouts,
 	selectedLayoutId,
 	activePreset,
@@ -172,6 +207,7 @@ export function TopBar({
 						MyLocalCam
 					</span>
 				)}
+				{server && <CameraPlace server={server} onOpen={onOpenSettings} />}
 			</div>
 
 			<div className="no-drag flex items-center gap-2">

@@ -23,18 +23,20 @@ interface Dependencies {
 	read(): StoredDevice[];
 	write(devices: StoredDevice[]): void;
 	now(): number;
+	/** How long the access lasts without use. */
+	validity?: number;
 }
 
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** Which devices may watch. Access lasts 30 days from the last use. */
-export function createAccess({ read, write, now }: Dependencies) {
+export function createAccess({ read, write, now, validity = VALIDITY }: Dependencies) {
 	let current: { code: string; expiresAt: number; failures: number } | null = null;
 	let failures = new Map<string, { count: number; until: number }>();
 
 	function list() {
 		const devices = read();
-		const valid = devices.filter((device) => now() - device.lastSeen <= VALIDITY);
+		const valid = devices.filter((device) => now() - device.lastSeen <= validity);
 		if (valid.length !== devices.length) write(valid);
 		return valid;
 	}

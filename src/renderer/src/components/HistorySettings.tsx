@@ -2,7 +2,9 @@ import { locale, t } from "@shared/i18n";
 import { type CameraFall, type CameraHistory, HISTORY_DAYS } from "@shared/history";
 import type { FailureReason } from "@shared/streamFailure";
 import { useEffect, useState } from "react";
+import { useServer } from "../stores/serverStore";
 import { formatElapsed } from "../lib/outage";
+import { Scope } from "./Scope";
 
 const reasons: Record<FailureReason, string | null> = {
 	authentication: t("senha recusada"),
@@ -20,6 +22,7 @@ function describeFall({ from, to, recovered, reason }: CameraFall) {
 }
 
 export function HistorySettings() {
+	const server = useServer();
 	const [cameras, setCameras] = useState<CameraHistory[] | null>(null);
 	const [message, setMessage] = useState("");
 	useEffect(() => {
@@ -51,8 +54,12 @@ export function HistorySettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Histórico de quedas")}</h2>
+				<Scope server />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
-					{t("Últimos")} {HISTORY_DAYS} {t("dias, só neste computador. O app só sabe de uma queda enquanto o vídeo da câmera está aberto.")}
+					{t("Últimos")} {HISTORY_DAYS}{" "}
+					{server
+						? t("dias, guardados no servidor. Ele acompanha cada câmera enquanto grava.")
+						: t("dias, só neste computador. O app só sabe de uma queda enquanto o vídeo da câmera está aberto.")}
 				</p>
 			</div>
 			<div className="flex flex-col gap-3">

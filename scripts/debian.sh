@@ -15,7 +15,7 @@ trap 'docker rm -f "$name" "$name-servico" >/dev/null 2>&1; rm -f "$output"' EXI
 # Ao mesmo tempo, o serviço inteiro com câmeras e DVR de teste, no Node.js que vai no pacote.
 docker create --name "$name-servico" -w /teste mylocalcam-debian bash -c '
 	chmod +x resources/go2rtc/linux-x64/go2rtc && dpkg-deb -x dist/*.deb /pacote && /pacote/usr/lib/mylocalcam-servidor/node scripts/servidor.cjs' >/dev/null
-tar -c package.json scripts out-server resources/go2rtc/linux-x64 "$deb" | docker cp -q - "$name-servico:/teste"
+tar -c package.json scripts src/shared/pairingCode.ts node_modules/ws out-server resources/go2rtc/linux-x64 "$deb" | docker cp -q - "$name-servico:/teste"
 docker start -a "$name-servico" >"$output" 2>&1 &
 service=$!
 docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp "mylocalcam-debian" >/dev/null

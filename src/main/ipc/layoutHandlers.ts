@@ -1,6 +1,7 @@
 import { t } from "@shared/i18n";
 import { randomUUID } from "node:crypto";
-import { guarded as ipcMain } from "./guard";
+import { z } from "zod";
+import { commands } from "../commands";
 import { validateReferences } from "../storage/references";
 import type { CameraLayout, CameraLayoutTile, CreateLayoutInput } from "@shared/layout.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
@@ -9,6 +10,7 @@ import { applicationStore } from "../storage/applicationStore";
 import { removals } from "../storage/removals";
 import { listCameras } from "../cameras/cameraRepository";
 
+const layoutId = z.string().max(1024);
 const DEFAULT_COLUMNS = 12;
 const DEFAULT_ROW_HEIGHT = 80;
 const DEFAULT_TILE_WIDTH = 6;
@@ -55,20 +57,20 @@ export function ensureDefaultLayout(): CameraLayout {
 }
 
 export function registerLayoutHandlers(): void {
-	ipcMain.handle(IPC_CHANNELS.layoutsList, (): CameraLayout[] => applicationStore.getLayouts());
+	commands.handle(IPC_CHANNELS.layoutsList, (): CameraLayout[] => applicationStore.getLayouts());
 
-	ipcMain.handle(IPC_CHANNELS.layoutsGetSelected, (): CameraLayout | null => {
+	commands.handle(IPC_CHANNELS.layoutsGetSelected, (): CameraLayout | null => {
 		const selectedId = applicationStore.getSelectedLayoutId();
 		const layouts = applicationStore.getLayouts();
 		return layouts.find((layout) => layout.id === selectedId) ?? layouts[0] ?? null;
 	});
 
-	ipcMain.handle(IPC_CHANNELS.layoutsCreate, (_event, rawInput: unknown): CameraLayout => {
+	commands.handle(IPC_CHANNELS.layoutsCreate, (_caller, rawInput: unknown): CameraLayout => {
 		const input = createLayoutInputSchema.parse(rawInput);
 		return createLayout(input);
 	});
 
-	ipcMain.handle(IPC_CHANNELS.layoutsUpdate, (_event, rawLayout: unknown): void => {
+	commands.handle(IPC_CHANNELS.layoutsUpdate, (_caller, rawLayout: unknown): void => {
 		const updated = cameraLayoutSchema.parse(rawLayout);
 		const layouts = applicationStore.getLayouts();
 		const index = layouts.findIndex((layout) => layout.id === updated.id);
@@ -80,19 +82,22 @@ export function registerLayoutHandlers(): void {
 		applicationStore.setLayouts(layouts);
 	});
 
-	ipcMain.handle(IPC_CHANNELS.layoutsRemove, (_event, id: string): void => {
+	commands.handle(IPC_CHANNELS.layoutsRemove, (_caller, rawId: unknown): void => {
+		const id = layoutId.parse(rawId);
 		removals.removeLayout(id);
 		ensureDefaultLayout();
 	});
 
-	ipcMain.handle(IPC_CHANNELS.layoutsRestore, (_event, id: string): boolean => removals.restoreLayout(id));
+	commands.handle(IPC_CHANNELS.layoutsRestore, (_caller, id: unknown): boolean => removals.restoreLayout(layoutId.parse(id)));
 
-	ipcMain.handle(IPC_CHANNELS.layoutsSelect, (_event, id: string): void => {
+	commands.handle(IPC_CHANNELS.layoutsSelect, (_caller, rawId: unknown): void => {
+		const id = layoutId.parse(rawId);
 		validateReferences(listCameras(), applicationStore.getLayouts(), id);
 		applicationStore.setSelectedLayoutId(id);
 	});
 
-	ipcMain.handle(IPC_CHANNELS.layoutsDuplicate, (_event, id: string): CameraLayout => {
+	commands.handle(IPC_CHANNELS.layoutsDuplicate, (_caller, rawId: unknown): CameraLayout => {
+		const id = layoutId.parse(rawId);
 		const source = applicationStore.getLayouts().find((layout) => layout.id === id);
 		if (!source) {
 			throw new Error(t("Layout \"{0}\" não encontrado.", id));

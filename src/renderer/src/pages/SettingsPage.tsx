@@ -1,5 +1,5 @@
 import { t } from "@shared/i18n";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useContext, useRef, useState } from "react";
 import { AlertSettings } from "../components/AlertSettings";
 import { AutoBackupSettings } from "../components/AutoBackupSettings";
 import { CaptureSettings } from "../components/CaptureSettings";
@@ -9,10 +9,13 @@ import { HistorySettings } from "../components/HistorySettings";
 import { LogSettings } from "../components/LogSettings";
 import { PanelSettings } from "../components/PanelSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
+import { Scope } from "../components/Scope";
+import { ServerSettings } from "../components/ServerSettings";
 import { UpdateSettings } from "../components/UpdateSettings";
 import { Toggle } from "../components/Toggle";
 import type { CameraLayout } from "@shared/layout.types";
 import { useUnsaved } from "../lib/unsaved";
+import { ServerContext, useServer } from "../stores/serverStore";
 import type { useSettings } from "../stores/settingsStore";
 
 interface SettingsPageProps {
@@ -23,6 +26,10 @@ interface SettingsPageProps {
 
 export function SettingsPage({ settingsState, layouts, onShowShortcuts }: SettingsPageProps) {
 	const { preferences, updatePreferences, silentRefresh } = settingsState;
+	const place = useContext(ServerContext);
+	const server = useServer();
+	/** What is kept in the server can only be seen and changed with it. */
+	const reachable = !server || server.link === "connected";
 
 	const [currentPassword, setCurrentPassword] = useState("");
 	const [newPassword, setNewPassword] = useState("");
@@ -104,13 +111,18 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 				<div className="eyebrow">{t("Preferências")}</div>
 				<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">{t("Configurações")}</h1>
 				<p className="mt-1.5 text-sm text-zinc-400">
-					{t("Comportamento do app, qualidade das transmissões, backup e desbloqueio. Tudo fica salvo nesta máquina.")}
+					{server
+						? t("Cada grupo diz se vale no servidor ou só neste computador.")
+						: t("Comportamento do app, qualidade das transmissões, backup e desbloqueio. Tudo fica salvo nesta máquina.")}
 				</p>
 			</header>
+
+			{place && <ServerSettings server={place} />}
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">{t("Geral")}</h2>
+					<Scope />
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						{t("Como o MyLocalCam se comporta quando o computador liga.")}
 					</p>
@@ -151,13 +163,16 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 
 			<AutoBackupSettings />
 
-			<AlertSettings alerts={preferences.offlineAlerts} update={updatePreferences} />
+			{reachable && (
+				<>
+					<AlertSettings alerts={preferences.offlineAlerts} update={updatePreferences} />
+					<HistorySettings />
+				</>
+			)}
 
-			<HistorySettings />
+			<FloatingSettings key={String(reachable)} idleLock={!!preferences.idleMinutes} />
 
-			<FloatingSettings idleLock={!!preferences.idleMinutes} />
-
-			<RemoteSettings />
+			{reachable && <RemoteSettings />}
 
 			<CaptureSettings preferences={preferences} update={updatePreferences} />
 
@@ -166,6 +181,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">{t("Segurança")}</h2>
+					<Scope />
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						{t("O app oculta as câmeras e pede a senha quando você volta a usar o computador.")}
 					</p>

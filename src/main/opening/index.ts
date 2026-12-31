@@ -1,7 +1,7 @@
 import { app, type BrowserWindow } from "electron";
 import type { OpenTarget } from "@shared/ipc.types";
 import { z } from "zod";
-import { listCameras } from "../cameras/cameraRepository";
+import { catalog } from "../catalog";
 import { guarded, isLocked, lockListeners } from "../ipc/guard";
 import { applicationStore } from "../storage/applicationStore";
 import { layoutTasks, readTarget, resolveTarget, type Target } from "./target";
@@ -31,7 +31,7 @@ function fillScreen(win: BrowserWindow) {
 /** With a password, the names only stay in the taskbar while the app is unlocked. */
 function updateTaskbar() {
 	const hidden = isLocked() && !!applicationStore.getSettings().unlockPasswordHash;
-	const items = hidden ? [] : layoutTasks(applicationStore.getLayouts(), process.execPath, app.isPackaged ? [] : [app.getAppPath()]);
+	const items = hidden ? [] : layoutTasks(catalog.layouts(), process.execPath, app.isPackaged ? [] : [app.getAppPath()]);
 	app.setJumpList(items.length ? [{ type: "tasks", items }] : null);
 }
 
@@ -45,11 +45,12 @@ export function registerOpening(window: BrowserWindow): void {
 		const target = pending;
 		pending = null;
 		if (target.fullscreen) fillScreen(main);
-		return resolveTarget(target, applicationStore.getLayouts(), listCameras());
+		return resolveTarget(target, catalog.layouts(), catalog.cameras());
 	});
 	// In development it would change the menu of electron.exe itself.
 	if (process.platform !== "win32" || process.env.ELECTRON_RENDERER_URL) return;
 	updateTaskbar();
 	lockListeners.add(updateTaskbar);
 	applicationStore.onLayoutsChange(updateTaskbar);
+	catalog.onChange(updateTaskbar);
 }

@@ -78,15 +78,19 @@ See the [list of tested cameras](docs/cameras-testadas.md) (in Portuguese).
 
 ## Recording server
 
-A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. For now it is controlled by commands, which are in Portuguese, on the server itself or through SSH.
+A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. The desktop app can work through it, with the same interface. The drives are chosen by commands, which are in Portuguese, on the server itself or through SSH.
 
 1. Download `MyLocalCam-Servidor-<version>-amd64.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Servidor-<version>-amd64.deb`.
 2. Mount each drive in a folder inside `/srv/mylocalcam`, with `nofail` in `/etc/fstab`.
 3. Choose the drives: `sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd1`. For part of the system drive, add a limit, such as `--limite 40GB`.
-4. Export the backup in the app, copy it to the server and run `sudo mylocalcam-servidor importar <file>`. Then delete the copy: a backup without a password contains readable credentials.
+4. Run `sudo mylocalcam-servidor parear`. In the app, open **Settings → Where the cameras are**, paste the code and choose the server. It offers to copy the cameras and layouts of the computer.
 5. Check with `sudo mylocalcam-servidor estado`. Without arguments, `mylocalcam-servidor` lists every command.
 
-The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself. It opens no port to the network, and removing the package keeps the cameras and the recordings.
+The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself. 
+
+The top bar always says where the cameras are, and the app never switches by itself. Cameras, layouts, authorized phones, alerts and history are kept in the server and shared by every connected computer. The theme, quality, floating camera, app password and photo folder stay in each computer. Phones and TVs can be served by the server, with the computer off.
+
+The service opens port 8390 to the local network. It is encrypted, refuses the internet and answers only authorized computers. Do not open it in the router. Removing the package keeps the cameras and the recordings.
 
 ## Security
 

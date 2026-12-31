@@ -4,6 +4,7 @@ import { Download, Upload } from "lucide-react";
 import type { AdaptiveMode, AppPreferences, UpdatePreferencesInput } from "@shared/settings.types";
 import { useUnsaved } from "../lib/unsaved";
 import { Toggle } from "./Toggle";
+import { Scope } from "./Scope";
 
 const adaptiveModes: { value: AdaptiveMode; label: string }[] = [
 	{ value: false, label: t("Desligada") },
@@ -51,6 +52,7 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">{t("Aparência")}</h2>
+					<Scope />
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						{t("O painel usa só preto, branco e cinzas. O tema escuro é o padrão.")}
 					</p>
@@ -89,6 +91,7 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">{t("Reprodução")}</h2>
+					<Scope />
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						{t("Qualidade das transmissões exibidas nas câmeras.")}
 					</p>
@@ -186,6 +189,7 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">{t("Fotos e trechos")}</h2>
+					<Scope />
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						{t("Onde ficam as imagens e os trechos de vídeo que você salva.")}
 					</p>
@@ -221,6 +225,7 @@ export function DataSettings({
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>
 					<h2 className="text-sm font-semibold text-zinc-100">{t("Backup e restauração")}</h2>
+					<Scope server />
 					<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 						{t("Use uma senha de pelo menos 10 caracteres para proteger o arquivo. Sem senha, as credenciais ficam legíveis. Para restaurar um arquivo protegido, digite a senha antes de importar.")}
 					</p>

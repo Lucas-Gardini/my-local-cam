@@ -4,8 +4,10 @@ import type { RemoteDevice, RemoteKeepAwake, RemoteState } from "@shared/remote.
 import { cleanRemoteName, remoteHost } from "@shared/remoteName";
 import qrcode from "qrcode-generator";
 import { type FormEvent, useEffect, useState } from "react";
+import { useServer } from "../stores/serverStore";
 import { useRemote } from "../stores/remoteStore";
 import { Toggle } from "./Toggle";
+import { Scope } from "./Scope";
 
 function QrCode({ text }: { text: string }) {
 	const qr = qrcode(0, "M");
@@ -256,11 +258,13 @@ function AddressName({ remote }: { remote: RemoteState }) {
 
 export function RemoteSettings() {
 	const remote = useRemote();
+	const server = useServer();
 	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
 	const [chosen, setChosen] = useState("");
 	const [error, setError] = useState("");
 	useEffect(() => {
-		void window.myLocalCam.cameras.list().then((list) => setCameras(list.filter((c) => c.enabled)));
+		void window.myLocalCam.cameras.list().then((list) => setCameras(list.filter((c) => c.enabled)))
+			.catch(() => {});
 	}, []);
 	if (!remote) return null;
 
@@ -284,6 +288,7 @@ export function RemoteSettings() {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Acesso por outros aparelhos")}</h2>
+				<Scope server />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Veja as câmeras no navegador do celular, da TV ou de outro computador. Só para assistir: ninguém altera nada de fora.")}
 				</p>
@@ -293,7 +298,9 @@ export function RemoteSettings() {
 					<div>
 						<div className="text-sm font-medium text-zinc-100">{t("Permitir acesso")}</div>
 						<p className="mt-0.5 text-xs text-zinc-400">
-							{t("Funciona na rede de casa, com o MyLocalCam aberto e desbloqueado. Se o sistema perguntar, permita só em redes privadas.")}
+							{server
+								? t("Funciona na rede de casa, com o servidor ligado. Este computador pode ficar desligado.")
+								: t("Funciona na rede de casa, com o MyLocalCam aberto e desbloqueado. Se o sistema perguntar, permita só em redes privadas.")}
 						</p>
 					</div>
 					<Toggle
@@ -339,27 +346,29 @@ export function RemoteSettings() {
 							</div>
 						</fieldset>
 
-						<label className="flex items-center justify-between gap-4">
-							<span>
-								<span className="block text-sm font-medium text-zinc-100">{t("Evitar que o computador suspenda")}</span>
-								<span className="mt-0.5 block text-xs text-zinc-400">
-									{t("Só enquanto algum aparelho assiste. A tela ainda pode apagar.")}
+						{!server && (
+							<label className="flex items-center justify-between gap-4">
+								<span>
+									<span className="block text-sm font-medium text-zinc-100">{t("Evitar que o computador suspenda")}</span>
+									<span className="mt-0.5 block text-xs text-zinc-400">
+										{t("Só enquanto algum aparelho assiste. A tela ainda pode apagar.")}
+									</span>
 								</span>
-							</span>
-							<select
-								id="remote-keep-awake"
-								className="shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
-								value={remote.keepAwake}
-								onChange={(event) => {
-									const keepAwake = event.target.value as RemoteKeepAwake;
-									void run(() => api.update({ keepAwake }));
-								}}
-							>
-								<option value="plugged">{t("Só na tomada")}</option>
-								<option value="always">{t("Sempre")}</option>
-								<option value="never">{t("Nunca")}</option>
-							</select>
-						</label>
+								<select
+									id="remote-keep-awake"
+									className="shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+									value={remote.keepAwake}
+									onChange={(event) => {
+										const keepAwake = event.target.value as RemoteKeepAwake;
+										void run(() => api.update({ keepAwake }));
+									}}
+								>
+									<option value="plugged">{t("Só na tomada")}</option>
+									<option value="always">{t("Sempre")}</option>
+									<option value="never">{t("Nunca")}</option>
+								</select>
+							</label>
+						)}
 
 						<AddressName remote={remote} />
 

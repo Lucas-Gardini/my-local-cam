@@ -24,6 +24,7 @@ import type { CameraHistory, CameraReport } from "./history";
 import type { StreamStats } from "./streamStats";
 import type { PlaybackState, RecordingDay } from "./recordings";
 import type { RemoteKeepAwake, RemoteState } from "./remote.types";
+import type { PairedComputers, RecordingSummary, ServerState } from "./server.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
 import type { AppPreferences, CameraQuality, MonitorInfo, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
 
@@ -175,6 +176,26 @@ export interface MyLocalCamApi {
 		revoke(deviceId: string): Promise<void>;
 		/** In `cameraIds`, null means every camera shared with all devices. */
 		changeDevice(deviceId: string, input: { name?: string; cameraIds?: string[] | null }): Promise<void>;
+	};
+
+	/** The recording server, when there is one. */
+	server: {
+		state(): Promise<ServerState>;
+		/** Keeps the server for later: the cameras on screen are still the ones of this computer. */
+		pair(code: string): Promise<{ ok: true } | { ok: false; message: string }>;
+		/** Changes where the cameras are, and reloads every window. */
+		use(server: boolean): Promise<void>;
+		/** The server changed address. */
+		move(address: string): Promise<void>;
+		/** Goes back to this computer first. */
+		forget(): Promise<void>;
+		/** Sends the cameras and layouts of this computer to an empty server. */
+		copy(): Promise<{ ok: true } | { ok: false; message: string }>;
+		computers(): Promise<PairedComputers>;
+		/** Creates a one-time code for another computer. */
+		pairComputer(): Promise<void>;
+		removeComputer(id: string): Promise<void>;
+		recording(): Promise<RecordingSummary>;
 	};
 
 	photos: {
@@ -354,6 +375,17 @@ export const IPC_CHANNELS = {
 	remotePair: "remote:pair",
 	remoteRevoke: "remote:revoke",
 	remoteChangeDevice: "remote:changeDevice",
+
+	serverState: "server:state",
+	serverPair: "server:pair",
+	serverUse: "server:use",
+	serverMove: "server:move",
+	serverForget: "server:forget",
+	serverCopy: "server:copy",
+	computersList: "computers:list",
+	computersPair: "computers:pair",
+	computersRemove: "computers:remove",
+	recordingSummary: "recording:summary",
 
 	photosSave: "photos:save",
 	photosChooseFolder: "photos:chooseFolder",

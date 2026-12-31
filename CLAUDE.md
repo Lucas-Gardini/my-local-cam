@@ -8,7 +8,7 @@ The MVP described in `plan.md` §3–21 is implemented: scaffold, resolvers (RTS
 
 ## What MyLocalCam is
 
-A Windows 11 and Linux desktop app (Electron) for viewing local-network cameras (ONVIF, RTSP, XMEye/DVR-IP) in customizable grid layouts. The app never records by itself (short clips only when the user clicks; see Clips); continuous recording exists only in the separate Debian server (see Recording server), no cloud, no telemetry, no external server (the opt-in remote access below is the only listener on the LAN), no tray icon, no background process after close. Windows autostart is available as an opt-in Settings toggle, off by default.
+A Windows 11 and Linux desktop app (Electron) for viewing local-network cameras (ONVIF, RTSP, XMEye/DVR-IP) in customizable grid layouts. The app never records by itself (short clips only when the user clicks; see Clips); continuous recording exists only in the separate Debian server (see Recording server), no cloud, no telemetry, no external server besides that optional one in the same network (the opt-in remote access below is the only listener of the app on the LAN), no tray icon, no background process after close. Windows autostart is available as an opt-in Settings toggle, off by default.
 
 ## Stack (per `plan.md` §3)
 
@@ -33,13 +33,13 @@ npm run dev              # electron-vite dev
 npm run typecheck        # tsc --noEmit
 npm run lint             # biome
 npm test                 # vitest
-npm run smoke            # real Electron with a private profile and ports; needs a fresh `build`. Runs `telas`, `bloqueio`, `cameras`, `cadastro`, `endereco`, `gravacoes`, `aparelhos`, `flutuante` and `leitura` three at a time, then runs `fala` on its own so the microphone window can keep focus. Network search is answered by fake devices inside the process
+npm run smoke            # real Electron with a private profile and ports; needs a fresh `build`. Runs `telas`, `bloqueio`, `cameras`, `cadastro`, `endereco`, `gravacoes`, `aparelhos`, `flutuante`, `leitura` and `servidor` (needs `build:server`) three at a time, then runs `fala` on its own so the microphone window can keep focus. Network search is answered by fake devices inside the process
 npm run test:installed    # CI only: drives the installed app (it would rewrite this PC's autostart entry)
 npm run build             # electron-vite build
 npm run dist              # typecheck + build + electron-builder --win nsis --x64
 npm run dist:portable     # typecheck + build + electron-builder --win portable --x64
 npm run build:server      # out-server/servidor.mjs, one file for Node 24 and no node_modules
-npm run smoke:server      # the built server with test cameras, a DVR, a kill and a removed disk (about 20 s)
+npm run smoke:server      # the built server with test cameras, a DVR, a kill and a removed disk (about 20 s). On Linux, also a paired PC and a phone
 bash scripts/pacote-servidor.sh && bash scripts/debian.sh   # Linux or Docker: the .deb, installed in a Debian 13 with systemd
 npm run dist:linux        # AppImage + deb + rpm, x64 and arm64 (run on Linux)
 ```
@@ -78,7 +78,14 @@ Three-process Electron split: `src/main`, `src/preload`, `src/renderer`, plus `s
   - `recording/cameraRecorder.ts` keeps one `stream.mp4` of go2rtc per camera and cuts it every 5 minutes at a complete frame. `segmentFile.ts` writes `.gravando.mp4`, and finishing appends the index before changing a single header, so a power cut at any point leaves a file that can be recovered. Never convert the video.
   - `gate.ts`: one refused password holds every camera of that device and user for 30 minutes, and attempts go one at a time until the password is known to work.
   - `disks.ts`: a disk counts only when mounted and with its own identity in `MyLocalCam/disco.json`, or video would fill the system disk. A disk that hangs gives no error, so everything about it has a time limit. `cleanup.ts` deletes only files in the catalog. `indice.jsonl` can always be rebuilt from the files.
-  - Commands go through a Unix socket only root and the service can open. No port is open to the network.
+  - Commands go through a Unix socket only root and the service can open. The network has port 8390 (`door/`) and, when turned on, the remote access; go2rtc stays on loopback.
+- **The app through the server** (`src/main/serverMode`, `src/server/door`): what the pages ask for goes through a neutral registry (`src/main/commands.ts`), used by both entries, with a `Caller` in place of a window. `PLACES` (`places.ts`) says who answers each channel, and a channel without a place does not compile. `events.ts` (`publish`) replaces messages to windows in the shared code. `catalog.ts` gives the cameras and layouts of the side in use to what stays in the computer (photos, clips, floating camera, taskbar): never read `applicationStore.getCameras()` there.
+  - Raise `PROTOCOL` (`wire.ts`) with any change to these commands that the other side would not understand: both sides refuse a different number and the screen says which one to update.
+  - The connection is TLS 1.3 with a self-signed certificate, pinned at pairing: `pair.ts` checks the fingerprint of the code before sending anything. A PC controls everything, does not expire, and is removed on the server.
+  - In this mode the local go2rtc does not run. `tunnel.ts` takes `127.0.0.1:1984` and `:8555`, accepts only the app's own origin, and carries only the video of known streams. No connection goes from the PC to a camera.
+  - The app never changes sides by itself. `switchSide` swaps in one write what points to cameras (selected layout, floating camera, panel, monitors), and never touches the local cameras.
+  - Whoever watches waits in the same password line as the recording (`viewing.ts`, `Admit`).
+  - The smoke part `servidor` runs the built app against the built server, so it needs `build:server` too.
   - The package is made by hand (`scripts/pacote-servidor.sh`, `resources/servidor`) with a pinned Node.js. Removing it must keep the data and the recordings.
 - **Recordings of the DVR** (`src/main/recordings`, XMEye only): `dvr.ts` speaks the part of DVR-IP that go2rtc lacks (file list 1440, playback 1424/1420/1426) and only separates frames, never decodes. `playback.ts` sets the pace and skips ahead when a DVR ignores the start time. `relay.ts` hands it to go2rtc as a `dvrip://` camera on loopback, with a random key per session. The DVR is connected only while someone watches, and one refused password goes to `passwordGuard`. Times are the DVR's own clock, never converted. File names and addresses stay in the main process. Go2rtc cannot ask ONVIF Profile G for a start time, so ONVIF has no recordings yet.
 - **Update notice** (`src/main/updates`) makes the app's only internet requests. The only one without a click is the redirect of GitHub's `releases/latest` page, with a fixed `User-Agent`. Do not use the API: it allows 60 requests an hour per IP. On by default, but `settings.updateCheck` stays absent until the user answers `UpdateQuestion`, and nothing is requested before that. Only the version number is read from the answer; the link is built by the app. Automatic failures stay silent.

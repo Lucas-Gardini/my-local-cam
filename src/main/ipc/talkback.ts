@@ -2,14 +2,12 @@ import { t } from "@shared/i18n";
 import { BrowserWindow, type Session, type WebContents } from "electron";
 import { z } from "zod";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
-import { go2rtcService } from "../bridge/go2rtcService";
-import { listResolvedCameras } from "../cameras/cameraRepository";
 import { guarded, isLocked, isTrusted, lockListeners } from "./guard";
 
 let microphoneUntil = new WeakMap<WebContents, number>();
-const temporaryStreams = new Map<string, { owner: WebContents; close: () => void }>();
 
-export function registerTalkback(session: Session) {
+/** Who may use the microphone. The video itself is in `talkbackStreams.ts`. */
+export function registerMicrophone(session: Session) {
 	const trusted = (contents: WebContents | null, main: boolean) =>
 		contents !== null && main && !contents.isDestroyed() && isTrusted(contents);
 	const allowMicrophone = (contents: WebContents, url: string | undefined) =>
@@ -42,54 +40,7 @@ export function registerTalkback(session: Session) {
 		} else microphoneUntil.delete(sender);
 	});
 
-	guarded.handle(C.talkbackOpen, async ({ sender }, rawId: unknown, rawQuality: unknown) => {
-		const id = z.string().max(1024).parse(rawId);
-		const high = z.enum(["low", "high"]).parse(rawQuality) === "high";
-		const camera = listResolvedCameras().find((item) => item.id === id);
-		if (!camera) return null;
-		const source = high ? camera.highSource : camera.lowSource;
-		if (/^(rtsp|tapo):\/\//i.test(source)) return high ? camera.highStreamName : camera.lowStreamName;
-		if (!/^dvrip:\/\//i.test(source)) return null;
-
-		// The ordinary DVR source has receive tracks only. Its own talk connection
-		// is derived from saved credentials here and stays inside the bridge.
-		const target = new URL(source);
-		// DVR-IP talk goes to the recorder itself. go2rtc's talk command
-		// does not select a channel, so do not attribute it to other inputs.
-		if ((target.searchParams.get("channel") ?? "0") !== "0") return null;
-		target.search = "?backchannel=1";
-		const name = await go2rtcService.openExtra(target.toString());
-		if (sender.isDestroyed() || isLocked()) {
-			await go2rtcService.closeExtra(name);
-			return null;
-		}
-		for (const item of temporaryStreams.values()) {
-			if (item.owner === sender) item.close();
-		}
-		const close = () => {
-			temporaryStreams.delete(name);
-			sender.removeListener("destroyed", close);
-			sender.removeListener("render-process-gone", close);
-			sender.removeListener("did-start-navigation", closeOnNavigate);
-			void go2rtcService.closeExtra(name);
-		};
-		const closeOnNavigate = (_event: unknown, _url: string, inPlace: boolean, isMainFrame: boolean) => {
-			if (isMainFrame && !inPlace) close();
-		};
-		temporaryStreams.set(name, { owner: sender, close });
-		sender.once("destroyed", close);
-		sender.once("render-process-gone", close);
-		sender.on("did-start-navigation", closeOnNavigate);
-		return name;
-	});
-
-	guarded.handle(C.talkbackClose, ({ sender }, rawName: unknown) => {
-		const item = temporaryStreams.get(z.string().max(128).parse(rawName));
-		if (item?.owner === sender) item.close();
-	});
 	lockListeners.add(() => {
-		if (!isLocked()) return;
-		microphoneUntil = new WeakMap();
-		for (const { close } of temporaryStreams.values()) close();
+		if (isLocked()) microphoneUntil = new WeakMap();
 	});
 }

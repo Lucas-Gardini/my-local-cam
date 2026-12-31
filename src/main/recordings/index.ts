@@ -1,11 +1,11 @@
 import { t } from "@shared/i18n";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { DAY, type PlaybackState, type RecordingDay } from "@shared/recordings";
-import type { WebContents } from "electron";
 import { z } from "zod";
 import { go2rtcService } from "../bridge/go2rtcService";
 import { recordingSource } from "../cameras/cameraRepository";
-import { assertUnlocked, guarded } from "../ipc/guard";
+import { type Caller, commands } from "../commands";
+import { assertUnlocked } from "../ipc/lock";
 import { DvrError, listFiles } from "./dvr";
 import { Playback } from "./playback";
 import { type Relay, startRelay } from "./relay";
@@ -17,8 +17,8 @@ const timeSchema = z.number().min(0).max(DAY);
 interface Session {
 	midnight: number;
 	playback: Playback;
-	owner: WebContents;
-	leave(): void;
+	/** Stops waiting for the page to go away. */
+	forget(): void;
 	/** Opened with the first `play`. */
 	video?: Promise<{ relay: Relay; name: string; bridge: number | undefined }>;
 }
@@ -32,11 +32,7 @@ export async function closeRecordings(): Promise<void> {
 	const closing = session;
 	session = null;
 	if (!closing) return;
-	if (!closing.owner.isDestroyed()) {
-		closing.owner.off("destroyed", closing.leave);
-		closing.owner.off("render-process-gone", closing.leave);
-		closing.owner.off("did-start-loading", closing.leave);
-	}
+	closing.forget();
 	closing.playback.close();
 	const video = await closing.video?.catch(() => null);
 	video?.relay.close();
@@ -54,7 +50,7 @@ async function openVideo(playback: Playback) {
 }
 
 export function registerRecordings(): void {
-	guarded.handle(IPC_CHANNELS.recordingsList, async (event, id: unknown, rawDay: unknown): Promise<RecordingDay> => {
+	commands.handle(IPC_CHANNELS.recordingsList, async (caller: Caller, id: unknown, rawDay: unknown): Promise<RecordingDay> => {
 		const midnight = parseTime(`${daySchema.parse(rawDay)} 00:00:00`);
 		await closeRecordings();
 		const current = generation;
@@ -63,12 +59,9 @@ export function registerRecordings(): void {
 			const end = midnight + DAY;
 			const files = (await listFiles(target, channel, midnight, end - 1)).map((file) => ({ ...file, to: Math.min(file.to, end) }));
 			assertUnlocked();
-			if (current !== generation || event.sender.isDestroyed()) throw new Error(t("Operação cancelada."));
-			const leave = () => void closeRecordings();
-			session = { midnight, playback: new Playback(target, files), owner: event.sender, leave };
-			event.sender.once("destroyed", leave);
-			event.sender.once("render-process-gone", leave);
-			event.sender.once("did-start-loading", leave);
+			if (current !== generation || caller.gone()) throw new Error(t("Operação cancelada."));
+			const forget = caller.onGone(() => void closeRecordings());
+			session = { midnight, playback: new Playback(target, files), forget };
 			return {
 				ok: true,
 				segments: files.map(({ from, to, event }) => ({
@@ -85,7 +78,7 @@ export function registerRecordings(): void {
 			};
 		}
 	});
-	guarded.handle(IPC_CHANNELS.recordingsPlay, async (_event, at: unknown) => {
+	commands.handle(IPC_CHANNELS.recordingsPlay, async (_caller, at: unknown) => {
 		const playing = session;
 		if (!playing) throw new Error(t("Escolha o dia de novo."));
 		playing.playback.play(playing.midnight + timeSchema.parse(at));
@@ -103,11 +96,11 @@ export function registerRecordings(): void {
 			throw new Error(t("O serviço de vídeo não está disponível."));
 		}
 	});
-	guarded.handle(IPC_CHANNELS.recordingsPause, () => session?.playback.pause());
-	guarded.handle(IPC_CHANNELS.recordingsState, (): PlaybackState | null => {
+	commands.handle(IPC_CHANNELS.recordingsPause, () => session?.playback.pause());
+	commands.handle(IPC_CHANNELS.recordingsState, (): PlaybackState | null => {
 		if (!session) return null;
 		const state = session.playback.state();
 		return { ...state, at: Math.min(DAY, Math.max(0, state.at - session.midnight)) };
 	});
-	guarded.handle(IPC_CHANNELS.recordingsClose, () => closeRecordings());
+	commands.handle(IPC_CHANNELS.recordingsClose, () => closeRecordings());
 }

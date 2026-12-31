@@ -78,6 +78,9 @@ vi.mock("../src/main/ipc/guard", () => ({
 	assertUnlocked: vi.fn(),
 	guarded: { handle: (key: string, f: unknown) => handlers.set(key, f) },
 }));
+vi.mock("../src/main/commands", () => ({
+	commands: { handle: (key: string, f: unknown) => handlers.set(key, f) },
+}));
 vi.mock("electron", () => ({
 	ipcMain: { handle: (key: string, f: unknown) => handlers.set(key, f) },
 }));

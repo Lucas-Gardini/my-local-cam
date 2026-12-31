@@ -1,4 +1,5 @@
 import path from "node:path";
+import { SERVER_PORT } from "../main/wire";
 import { runCommand } from "./cli";
 import { type Places, startService } from "./service";
 
@@ -8,6 +9,8 @@ const places: Places = {
 	data,
 	resources: env.MYLOCALCAM_RECURSOS ?? path.join(import.meta.dirname, "recursos"),
 	disks: env.MYLOCALCAM_DISCOS ?? "/srv/mylocalcam",
+	address: env.MYLOCALCAM_ENDERECO,
+	port: Number(env.MYLOCALCAM_PORTA) || SERVER_PORT,
 	control: env.MYLOCALCAM_CONTROLE ?? "/run/mylocalcam/controle.sock",
 };
 

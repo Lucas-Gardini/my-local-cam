@@ -5,26 +5,35 @@ import { getPreferences } from "../settings/settingsService";
 import { createOfflineAlerts, INTERVAL } from "./offlineAlerts";
 import { answers } from "./reach";
 
+// Without a reference, the notification can be collected and its click lost.
+let shown: Notification | null = null;
+let open: () => void = () => {};
+
+/** From this computer, or from the recording server. */
+export function showNotice(title: string, body: string): void {
+	if (!Notification.isSupported()) return;
+	shown = new Notification({ title, body });
+	shown.on("click", open);
+	shown.show();
+}
+
 /** Also with the window minimized, when no video is open. Returns the function that stops it. */
-export function startOfflineAlerts(window: () => BrowserWindow | null) {
-	// Without a reference, the notification can be collected and its click lost.
-	let shown: Notification | null = null;
+export function startOfflineAlerts(window: () => BrowserWindow | null, elsewhere: () => boolean) {
+	open = () => {
+		const target = window();
+		if (target?.isMinimized()) target.restore();
+		target?.focus();
+	};
 	const alerts = createOfflineAlerts({
+		// The server watches its own cameras, and this computer opens no connection to them.
 		cameras: () =>
-			listCameras().map(({ id, name, enabled, lowQualitySource }) => ({ id, name, enabled, source: lowQualitySource })),
+			elsewhere()
+				? []
+				: listCameras().map(({ id, name, enabled, lowQualitySource }) => ({ id, name, enabled, source: lowQualitySource })),
 		settings: () => getPreferences().offlineAlerts,
 		isLocked,
 		reach: answers,
-		show(title, body) {
-			if (!Notification.isSupported()) return;
-			shown = new Notification({ title, body });
-			shown.on("click", () => {
-				const target = window();
-				if (target?.isMinimized()) target.restore();
-				target?.focus();
-			});
-			shown.show();
-		},
+		show: showNotice,
 	});
 	const timer = setInterval(() => void alerts.tick().catch(() => {}), INTERVAL);
 	timer.unref();

@@ -17,6 +17,8 @@ import {
 	importSettingsBackup,
 	type BackupDialogs,
 	type BackupFiles,
+	createVersionedBackup,
+	type SettingsBackupContents,
 } from "../settings/settingsBackupService";
 import {
 	getPreferences,
@@ -28,6 +30,8 @@ import { checkForUpdates } from "../updates";
 import { applicationStore } from "../storage/applicationStore";
 import { ensureDefaultLayout } from "./layoutHandlers";
 import { syncBridge } from "./bridgeHandlers";
+import { serverMode } from "../serverMode";
+import { INTERNAL } from "../serverMode/places";
 
 const backupFiles: BackupFiles = {
 	read: async (path) => {
@@ -85,6 +89,37 @@ const backupDialogs: BackupDialogs = {
 	},
 };
 
+/** The file is chosen in this computer, and what goes in it is of the server. */
+async function exportFromServer(password?: string): Promise<SettingsExportResult> {
+	try {
+		const contents = await serverMode.call<SettingsBackupContents>(INTERNAL.exportData);
+		const { visual } = applicationStore.exportPlaintext();
+		const store = { ...applicationStore, exportPlaintext: () => ({ ...contents, visual }) };
+		return await exportSettingsBackup(store, backupDialogs, backupFiles, new Date(), password);
+	} catch (error) {
+		return { ok: false, message: (error as Error).message };
+	}
+}
+async function importToServer(password?: string): Promise<SettingsImportResult> {
+	let chosen: SettingsBackupContents | undefined;
+	const store = {
+		...applicationStore,
+		importPlaintext(contents: SettingsBackupContents) {
+			chosen = contents;
+		},
+	};
+	const result = await importSettingsBackup(store, backupDialogs, backupFiles, password);
+	if (!result.ok || !chosen) return result;
+	try {
+		await serverMode.call(INTERNAL.restoreData, JSON.stringify(createVersionedBackup(chosen)));
+		return result;
+	} catch (error) {
+		return { ok: false, message: (error as Error).message };
+	}
+}
+/** What the page sees. The alerts are of the side in use. */
+const shownPreferences = () => ({ ...getPreferences(), ...(serverMode.active() && { offlineAlerts: serverMode.alerts() ?? { cameraIds: [], minutes: 2, back: false } }) });
+
 export function registerSettingsHandlers(): void {
 	// Also while locked: the lock screen needs it.
 	open.on(IPC_CHANNELS.language, (event) => {
@@ -94,6 +129,7 @@ export function registerSettingsHandlers(): void {
 	ipcMain.handle(
 		IPC_CHANNELS.settingsExport,
 		(_event, password): Promise<SettingsExportResult> =>
+			serverMode.active() ? exportFromServer(passwordInput.parse(password)) :
 			exportSettingsBackup(
 				applicationStore,
 				backupDialogs,
@@ -104,6 +140,7 @@ export function registerSettingsHandlers(): void {
 	);
 
 	ipcMain.handle(IPC_CHANNELS.settingsImport, async (_event, password): Promise<SettingsImportResult> => {
+		if (serverMode.active()) return importToServer(passwordInput.parse(password));
 		const result = await importSettingsBackup(
 			applicationStore,
 			backupDialogs,
@@ -123,17 +160,19 @@ export function registerSettingsHandlers(): void {
 		return result;
 	});
 
-	ipcMain.handle(IPC_CHANNELS.settingsGetPreferences, () => getPreferences());
+	ipcMain.handle(IPC_CHANNELS.settingsGetPreferences, () => shownPreferences());
 
-	ipcMain.handle(IPC_CHANNELS.settingsUpdatePreferences, (_event, rawInput: unknown) => {
-		const input = updatePreferencesInputSchema.parse(rawInput);
+	ipcMain.handle(IPC_CHANNELS.settingsUpdatePreferences, async (_event, rawInput: unknown) => {
+		const { offlineAlerts, ...rest } = updatePreferencesInputSchema.parse(rawInput);
 		const before = getLanguage();
-		const updated = updatePreferences(input);
+		if (offlineAlerts && serverMode.active()) await serverMode.setAlerts(offlineAlerts);
+		const input = { ...rest, ...(offlineAlerts && !serverMode.active() && { offlineAlerts }) };
+		updatePreferences(input);
 		notify("preferences");
 		// The pages read the language only once, as they load.
 		if (getLanguage() !== before) for (const window of BrowserWindow.getAllWindows()) window.webContents.reload();
 		if (input.updateCheck) checkForUpdates();
-		return updated;
+		return shownPreferences();
 	});
 
 	ipcMain.handle(
@@ -160,7 +199,8 @@ export function registerSettingsHandlers(): void {
 			unlock();
 			notify("session");
 			// The page opens the videos before go2rtc is up. Without this they would wait for the next attempt.
-			void syncBridge()
+			if (serverMode.active()) serverMode.connect();
+			else void syncBridge()
 				.catch(() => {})
 				.then(() => {
 					if (isLocked()) return;

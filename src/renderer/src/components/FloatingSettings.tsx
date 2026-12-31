@@ -11,6 +11,7 @@ import { formatShortcut, shortcutFromKey } from "@shared/shortcut";
 import { useEffect, useState } from "react";
 import { useFloating } from "../stores/floatingStore";
 import { Toggle } from "./Toggle";
+import { Scope } from "./Scope";
 
 const actions: { name: FloatingShortcut; label: string }[] = [
 	{ name: "toggleShortcut", label: t("Mostrar ou esconder") },
@@ -28,7 +29,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 	const [error, setError] = useState("");
 	const [cameras, setCameras] = useState<CameraViewModel[]>([]);
 	useEffect(() => {
-		void window.myLocalCam.cameras.list().then(setCameras);
+		void window.myLocalCam.cameras.list().then(setCameras, () => {});
 	}, []);
 	if (!floating) return null;
 	const { skip, together } = floating;
@@ -72,6 +73,7 @@ export function FloatingSettings({ idleLock }: { idleLock: boolean }) {
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Câmera flutuante")}</h2>
+				<Scope />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Câmeras no canto da tela, por cima do jogo ou programa em uso. Funciona com jogos em janela sem bordas.")}
 				</p>

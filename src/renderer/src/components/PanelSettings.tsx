@@ -3,6 +3,7 @@ import type { CameraLayout } from "@shared/layout.types";
 import type { AppPreferences, MonitorInfo, PanelPreferences, UpdatePreferencesInput } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { Toggle } from "./Toggle";
+import { Scope } from "./Scope";
 
 interface PanelSettingsProps {
 	preferences: AppPreferences;
@@ -64,6 +65,7 @@ export function PanelSettings({ preferences: { panel, reopenMonitors }, layouts,
 		<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 			<div>
 				<h2 className="text-sm font-semibold text-zinc-100">{t("Painel e monitores")}</h2>
+				<Scope />
 				<p className="mt-1 text-xs leading-relaxed text-zinc-400">
 					{t("Para uma tela dedicada às câmeras. Junto com")} <strong className="font-medium">{t("Iniciar com o sistema")}</strong>{t(", o computador liga direto nas imagens. A rotação de layouts fica no diagnóstico, no topo de Ao vivo.")}
 				</p>

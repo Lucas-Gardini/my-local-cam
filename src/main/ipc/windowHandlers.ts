@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 import pidusage from "pidusage";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
+import { onPublish, publish } from "../events";
 import { guarded, isLocked } from "./guard";
 import { summarizeMemory } from "../appMetrics";
 import { createMainWindow } from "../createWindow";
@@ -15,9 +16,11 @@ import { go2rtcService } from "../bridge/go2rtcService";
 import { logLines } from "../log";
 import { reportExtrasSchema } from "@shared/schemas";
 
-export function notify(kind: string) {
-	for (const w of BrowserWindow.getAllWindows()) w.webContents.send("session:change", kind);
-}
+export const notify = (kind: string) => publish(kind);
+onPublish((kind, except) => {
+	for (const { webContents } of BrowserWindow.getAllWindows())
+		if (String(webContents.id) !== except) webContents.send("session:change", kind);
+});
 function owner(event: IpcMainInvokeEvent) {
 	const win = BrowserWindow.fromWebContents(event.sender);
 	if (!win) throw new Error(t("Janela fechada"));

@@ -4,7 +4,7 @@ import { FLOATING_MIN_SIZE, type FloatingBounds } from "@shared/floating.types";
 import { IPC_CHANNELS } from "@shared/ipc.types";
 import { updateFloatingInputSchema } from "@shared/schemas";
 import { z } from "zod";
-import { listCameras, toViewModel } from "../cameras/cameraRepository";
+import { catalog } from "../catalog";
 import { loadRenderer, webPreferences } from "../createWindow";
 import { guarded, isLocked } from "../ipc/guard";
 import { notify } from "../ipc/windowHandlers";
@@ -89,7 +89,7 @@ export function registerFloatingCamera() {
 	const floating = createFloatingCamera({
 		read: () => applicationStore.getFloating(),
 		write: (value) => applicationStore.setFloating(value),
-		cameras: () => listCameras().map(toViewModel),
+		cameras: catalog.cameras,
 		isLocked,
 		changed: () => {
 			if (!isLocked()) notify("floating");

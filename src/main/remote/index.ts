@@ -6,8 +6,9 @@ import { cleanRemoteName, REMOTE_NAME, remoteHost, remoteNameOf } from "@shared/
 import { z } from "zod";
 import { go2rtcBaseUrl } from "../bridge/go2rtcService";
 import { listCameras, toViewModel } from "../cameras/cameraRepository";
-import { guarded, isLocked } from "../ipc/guard";
-import { notify } from "../ipc/windowHandlers";
+import { commands } from "../commands";
+import { publish } from "../events";
+import { isLocked } from "../ipc/lock";
 import { applicationStore } from "../storage/applicationStore";
 import { createAccess } from "./access";
 import { createAdvertisement } from "./advertisement";
@@ -16,14 +17,15 @@ import { pageAssets } from "./assets";
 import { announceRemote, newRemoteName } from "./mdns";
 import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
 import { createRemoteServer, type RemoteServer } from "./server";
+import type { Admit } from "./upstream";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
 
 /** Opt-in, view-only access for phones, TVs and other computers. go2rtc itself stays on loopback. */
-export function registerRemoteAccess() {
+export function registerRemoteAccess({ suspended = () => false, admit }: { suspended?: () => boolean; admit?: Admit } = {}) {
 	const read = () => applicationStore.getRemote();
 	const changed = () => {
-		if (!isLocked()) notify("remote");
+		if (!isLocked()) publish("remote");
 	};
 	const access = createAccess({
 		read: () => read().devices,
@@ -64,7 +66,7 @@ export function registerRemoteAccess() {
 	/** Starts or stops the server to match the setting, one change at a time. */
 	function apply(): Promise<void> {
 		queue = queue.then(async () => {
-			const on = read().enabled && !disposed;
+			const on = read().enabled && !disposed && !suspended();
 			if (!on && server) {
 				const closing = server;
 				server = null;
@@ -79,6 +81,7 @@ export function registerRemoteAccess() {
 				cameras: (device) => allowedCameras(shared(), device),
 				layouts: (allowed) => remoteLayouts(applicationStore.getLayouts(), allowed),
 				isLocked,
+				admit,
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 				assets: pageAssets,
@@ -124,8 +127,8 @@ export function registerRemoteAccess() {
 		};
 	}
 
-	guarded.handle(IPC_CHANNELS.remoteState, state);
-	guarded.handle(IPC_CHANNELS.remoteUpdate, async (_event, raw: unknown) => {
+	commands.handle(IPC_CHANNELS.remoteState, state);
+	commands.handle(IPC_CHANNELS.remoteUpdate, async (_caller, raw: unknown) => {
 		const input = updateRemoteInputSchema.parse(raw);
 		const current = read();
 		// Cameras added later are shared only if chosen.
@@ -137,23 +140,23 @@ export function registerRemoteAccess() {
 		changed();
 		return state();
 	});
-	guarded.handle(IPC_CHANNELS.remoteRename, async (_event, raw: unknown) => {
+	commands.handle(IPC_CHANNELS.remoteRename, async (_caller, raw: unknown) => {
 		const typed = z.string().max(200).parse(raw);
 		const renamed = await advertisement.rename(typed.trim() ? remoteHost(cleanRemoteName(typed)) : newRemoteName());
 		changed();
 		return renamed;
 	});
-	guarded.handle(IPC_CHANNELS.remotePair, () => {
+	commands.handle(IPC_CHANNELS.remotePair, () => {
 		if (!server) throw new Error(t("Acesso desligado."));
 		access.pair();
 		changed();
 	});
-	guarded.handle(IPC_CHANNELS.remoteRevoke, (_event, id: unknown) => {
+	commands.handle(IPC_CHANNELS.remoteRevoke, (_caller, id: unknown) => {
 		access.revoke(z.string().max(64).parse(id));
 		server?.sweep();
 		changed();
 	});
-	guarded.handle(IPC_CHANNELS.remoteChangeDevice, (_event, rawId: unknown, raw: unknown) => {
+	commands.handle(IPC_CHANNELS.remoteChangeDevice, (_caller, rawId: unknown, raw: unknown) => {
 		const id = z.string().max(64).parse(rawId);
 		const { name, cameraIds } = changeDeviceInputSchema.parse(raw);
 		const current = access.list().find((device) => device.id === id);
@@ -174,6 +177,8 @@ export function registerRemoteAccess() {
 		keepAwake: () => read().keepAwake ?? "plugged",
 		/** Locking the app or removing a camera must end the video at once. */
 		sweep: () => server?.sweep(),
+		/** What `suspended` answers has changed. */
+		apply,
 		dispose() {
 			disposed = true;
 			clearInterval(timer);

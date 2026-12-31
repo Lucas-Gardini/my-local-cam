@@ -1,14 +1,14 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], fala: [39739, 40889] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], servidor: [39334, 39705], fala: [39739, 40889] };
 if (!process.versions.electron) {
 	// More than this at once exhausts the memory of a computer in use.
 	const AT_ONCE = 3;
 	const waiting = Object.keys(PARTS).filter((part) => part !== "fala");
 	let failed = false;
 	const run = (part) => new Promise((resolve) => {
-		const child = spawn(require("electron"), [__filename, part], { stdio: "inherit" });
+		const child = spawn(require("electron"), [__filename, part], { stdio: "inherit", env: { ...process.env, SMOKE_NODE: process.execPath } });
 		child.once("exit", (code) => {
 			failed ||= code !== 0;
 			resolve();
@@ -39,7 +39,7 @@ const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
 const { startDvr } = require("./dvr.cjs");
 const { startOnvif } = require("./onvif.cjs");
-const { AFTER_UNLOCK, answerUpdates, fill, until, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
+const { AFTER_UNLOCK, answerUpdates, definePassword, fill, until, lockByHand, registerCamera, removeCamera, seeVideo, unlockByScreen } = require("./journey.cjs");
 const base = fs.mkdtempSync(path.resolve("node_modules/.mylocalcam-smoke-"));
 app.setPath("userData", base);
 app.setPath("sessionData", base);
@@ -1385,6 +1385,141 @@ async function checkCommand(run, win) {
 	if (windows) assert.deepEqual(taskbar, ["Layout padrão", "Entrada"]);
 	await run('myLocalCam.settings.setUnlockPassword(null, "test-only")');
 }
+/** The app and the recording server as they are built, one against the other. */
+async function checkServer(run, win) {
+	const { startServer } = require("./servidor-teste.cjs");
+	const own = await startCamera();
+	const server = await startServer({ mediaPort: RTC_PORT });
+	try {
+		const list = () => run("myLocalCam.cameras.list().then(l => l.map(c => c.name))");
+		const badge = (text) => until(run, `document.querySelector("header").innerText.includes(${JSON.stringify(text)})`, `O topo não mostra ${text}`, 20_000);
+		const choose = async (index) => {
+			await click(run, "Configurações");
+			await until(run, `document.querySelectorAll("[name=camera-place]").length === 2`, "Ajustes não oferece os dois lugares");
+			await run(`document.querySelectorAll("[name=camera-place]")[${index}].click()`);
+		};
+		const add = (name, url) => run(`myLocalCam.cameras.create({ name: "${name}", xaddrs: "", username: "", password: "", lowQualityUrl: "${url}", highQualityUrl: "${url}" }).then(async (c) => { const l = await myLocalCam.layouts.getSelected(); await myLocalCam.layouts.update({ ...l, tiles: [{ id: "q", cameraId: c.id, x: 0, y: 0, width: 6, height: 5 }] }) })`);
+		await add("Local", own.url);
+		assert.equal(await run(`document.querySelector("header").innerText.includes("Este computador")`), false, "A etiqueta apareceu sem servidor");
+
+		await click(run, "Configurações");
+		await fill(run, "#server-code", server.command("parear").split("\n")[0]);
+		await click(run, "Conectar");
+		await badge("Este computador");
+		assert.deepEqual(await list(), ["Local"], "O app trocou de lugar sozinho");
+		await choose(1);
+		await badge("Servidor: ");
+		await click(run, "Copiar 1 câmera");
+		await until(run, "myLocalCam.cameras.list().then(l => l.length === 1)", "A cópia não chegou ao servidor");
+		assert.match(server.command("estado"), /Local/);
+		await click(run, "Ao vivo");
+		await seeVideo(run, 30_000);
+		assert.equal(await run(`document.querySelector(".camera-card video").srcObject instanceof MediaStream`), true, "O vídeo não veio por WebRTC");
+
+		// Only the server changes.
+		const [{ id }] = await run("myLocalCam.cameras.list()");
+		await run(`myLocalCam.cameras.getEditable("${id}").then(c => myLocalCam.cameras.update("${id}", { ...c, password: "", name: "Renomeada" }))`);
+		assert.match(server.command("estado"), /Renomeada/);
+		await until(run, `document.querySelector(".camera-card").innerText.includes("Renomeada")`, "O nome novo não chegou à tela");
+
+		// A clip goes through the tunnel to a folder of this computer.
+		const folder = path.join(base, "trechos");
+		fs.mkdirSync(folder);
+		dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+		await run("myLocalCam.photos.chooseFolder()");
+		assert.deepEqual(await run(`myLocalCam.clips.start("${id}", "high")`), { state: "recording" });
+		await wait(2500);
+		await run("myLocalCam.clips.stop()");
+		const clips = fs.readdirSync(folder);
+		assert.equal(clips.length, 1, "O trecho não foi salvo");
+		assert.ok(fs.statSync(path.join(folder, clips[0])).size > 20_000, "O trecho está vazio");
+
+		// The floating camera of the server, without touching the one of this computer.
+		const opened = new Promise((resolve) => app.once("browser-window-created", (_, created) => {
+			created.focus = () => {};
+			resolve(created);
+		}));
+		await run("myLocalCam.floating.update({ enabled: true }).then(() => myLocalCam.floating.adjust(true))");
+		const small = await opened;
+		await until((code) => small.webContents.executeJavaScript(code), `document.querySelector("video")?.videoWidth === 320 && document.querySelector(".camera-label").textContent === "Renomeada"`, "A flutuante não mostrou a câmera do servidor", 25_000);
+		await run("myLocalCam.floating.update({ enabled: false })");
+
+		// Locking closes the connection, and the server goes on.
+		await definePassword(run, "test-only");
+		await click(run, "Bloquear agora (Ctrl+Shift+L)");
+		await wait(500);
+		assert.doesNotMatch(server.command("computador", "listar"), /: conectado/, "Bloqueado, o app continuou conectado");
+		await unlockByScreen(run, "test-only");
+		await badge("Servidor: ");
+		await click(run, "Ao vivo");
+		await seeVideo(run, 30_000);
+		await run('myLocalCam.settings.setUnlockPassword(null, "test-only")');
+
+		const found = [];
+		const audit = async (where) => {
+			await wait(400);
+			if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `servidor-${where.replace(/ /g, "-")}.png`), (await win.webContents.capturePage()).toPNG());
+			for (const problem of await run(AUDIT)) found.push(`${where}: ${problem}`);
+		};
+		const readable = async (where) => {
+			for (const [width, height] of [[1280, 800], [960, 516]]) {
+				win.setSize(width, height);
+				for (const theme of ["light", "dark"]) {
+					await run(`myLocalCam.settings.updatePreferences({ theme: "${theme}" })`);
+					await audit(`${where} ${width} ${theme}`);
+				}
+			}
+		};
+		await readable("ao vivo");
+		await click(run, "Configurações");
+		await until(run, `document.body.innerText.includes("Computadores conectados") && document.body.innerText.includes("Vale no servidor")`, "Ajustes não mostra o servidor");
+		await click(run, "Conectar outro computador");
+		await until(run, `document.body.innerText.includes("Copiar código")`, "Sem o código para outro computador");
+		await readable("ajustes");
+		assert.equal(await run(`Boolean(document.querySelector("#remote-keep-awake"))`), false);
+
+		await click(run, "Ao vivo");
+		await server.kill();
+		await until(run, `document.querySelector("main").inert && document.body.innerText.includes("Servidor sem resposta")`, "A queda não apareceu");
+		await readable("sem resposta");
+		await click(run, "Abrir Ajustes");
+		await until(run, `document.body.innerText.includes("O endereço mudou")`, "Sem o servidor, Ajustes não abre");
+		await audit("ajustes sem resposta");
+		await click(run, "Ao vivo");
+		await server.start();
+		await until(run, `!document.querySelector("main").inert`, "O app não voltou sozinho", 30_000);
+		await seeVideo(run, 30_000);
+
+		await run("window.before = true; void myLocalCam.settings.updatePreferences({ language: 'en' }).catch(() => {}); 0");
+		await until(run, `!window.before && document.documentElement.lang === "en-US" && document.querySelector("header")?.innerText.includes("Server: ")`, "O app não passou para inglês", 20_000);
+		await click(run, "Settings");
+		await until(run, `document.body.innerText.includes("Connected computers")`, "Ajustes em inglês não mostra o servidor");
+		assert.deepEqual(await run(LEFTOVERS), [], "Ficou texto em português");
+		await run("window.before = true; void myLocalCam.settings.updatePreferences({ language: 'pt' }).catch(() => {}); 0");
+		await until(run, `!window.before && document.documentElement.lang === "pt-BR"`, "O app não voltou ao português", 20_000);
+		await badge("Servidor: ");
+
+		await run("window.before = true");
+		await choose(0);
+		await until(run, "!window.before", "As janelas não recarregaram", 20_000);
+		await badge("Este computador");
+		assert.deepEqual(await list(), ["Local"], "O cadastro deste computador mudou");
+		assert.equal(await run("myLocalCam.settings.getPreferences().then(p => p.offlineAlerts.cameraIds.length)"), 0);
+		await click(run, "Ao vivo");
+		await seeVideo(run, 30_000);
+
+		server.command("computador", "remover", os.hostname());
+		await choose(1);
+		await until(run, `document.body.innerText.includes("O servidor não reconhece mais este computador")`, "O acesso removido não apareceu", 20_000);
+		await click(run, "Usar este computador");
+		await badge("Este computador");
+		assert.deepEqual(found, [], "Problemas de leitura");
+		assert.doesNotMatch(fs.readFileSync(path.join(base, "mylocalcam.json"), "utf8"), /"token":\s*"[\w-]{43}"/, "O acesso ao servidor ficou legível");
+	} finally {
+		await server.stop();
+		own.stop();
+	}
+}
 /** Every visible text and control of the page. Over a video the background is unknown, so there only the size counts. */
 const AUDIT = `(() => {
 	const rgba = (text) => { const [r, g, b, a = 1] = text.match(/[\\d.]+/g).map(Number); return [r, g, b, a] }
@@ -1419,22 +1554,22 @@ const AUDIT = `(() => {
 	if (document.documentElement.scrollWidth > innerWidth + 1) problems.add("a página passou da largura")
 	return [...problems]
 })()`;
+const LEFTOVERS = `(() => {
+	const texts = [...document.querySelectorAll("body *")].flatMap(n => [
+		...[...n.childNodes].filter(c => c.nodeType === 3).map(c => c.data), n.title, n.ariaLabel, n.placeholder,
+	]);
+	return [...new Set(texts.filter(x => x && /[À-ÖØ-öø-ú]|\\b(de|para|com|uma?|não|câmeras?)\\b/i.test(x.replace(/Portão|Layout padrão|Português/g, ""))))];
+})()`;
 /** Changing the language reloads the page, and nothing is left in Portuguese. */
 async function checkEnglish(run, win, audit, found) {
 	win.setSize(960, 516);
 	await run("window.before = true; void myLocalCam.settings.updatePreferences({ language: 'en' }).catch(() => {}); 0");
 	await until(run, `!window.before && document.documentElement.lang === "en-US" && Boolean(document.querySelector('[title="Cameras"]'))`, "O app não passou para inglês", 20_000);
-	const leftovers = `(() => {
-		const texts = [...document.querySelectorAll("body *")].flatMap(n => [
-			...[...n.childNodes].filter(c => c.nodeType === 3).map(c => c.data), n.title, n.ariaLabel, n.placeholder,
-		]);
-		return [...new Set(texts.filter(x => x && /[À-ÖØ-öø-ú]|\\b(de|para|com|uma?|não|câmeras?)\\b/i.test(x.replace(/Portão|Layout padrão|Português/g, ""))))];
-	})()`;
 	for (const screen of ["Live", "Cameras", "Settings", "Edit layout"]) {
 		if (screen === "Edit layout") await click(run, "Live");
 		await click(run, screen);
 		await audit(`inglês ${screen}`);
-		assert.deepEqual(await run(leftovers), [], `Ficou texto em português em ${screen}`);
+		assert.deepEqual(await run(LEFTOVERS), [], `Ficou texto em português em ${screen}`);
 	}
 	assert.deepEqual(found, [], "Problemas de leitura em inglês");
 	assert.match(await run("myLocalCam.cameras.create({ name: 'x', xaddrs: 'tapo://', username: '', password: '', lowQualityUrl: '', highQualityUrl: '' }).then(JSON.stringify, String)"), /Could not complete the operation/);
@@ -1535,7 +1670,7 @@ app.once("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading, servidor: checkServer }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {
