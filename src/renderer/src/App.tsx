@@ -6,6 +6,7 @@ import { EmptyLayout } from "./components/EmptyLayout";
 import { BackupNotice } from "./components/BackupNotice";
 import { CaptureQuestion } from "./components/CaptureQuestion";
 import { FloatingNotice } from "./components/FloatingNotice";
+import { Opening } from "./components/Opening";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { StorageNotice } from "./components/StorageNotice";
 import { Sidebar, type AppPage } from "./components/Sidebar";
@@ -22,6 +23,7 @@ import type { CameraLayoutTile } from "@shared/layout.types";
 import { createStatusAnnouncer } from "./lib/statusAnnouncer";
 import { adaptiveNow, type PlayerState, reconnectAll } from "./lib/player";
 import { warmUpVideo } from "./lib/liveVideo";
+import { alreadyOpened, type OpeningSignal, openingSignal, rememberOpening } from "./lib/opening";
 import { announcePhotos, photographAllToFolder } from "./lib/photos";
 import { PhotoNotice } from "./components/PhotoNotice";
 import { keyboardBusy } from "./lib/viewerKeys";
@@ -51,6 +53,12 @@ function lockNow() {
 
 export default function App() {
 	const [session, setSession] = useState<SessionState | null>(null);
+	const [opening, setOpening] = useState(() => !alreadyOpened());
+	const [signals, setSignals] = useState<OpeningSignal[] | null>(null);
+	const finishOpening = useCallback(() => {
+		rememberOpening();
+		setOpening(false);
+	}, []);
 	useEffect(() => {
 		let seq = 0;
 		function read() {
@@ -84,10 +92,32 @@ export default function App() {
 				initialWaitMs={session.unlockWaitMs}
 				onUnlock={() => void window.myLocalCam.session.state().then(setSession)}
 			/>;
-	return <Workspace auxiliary={session.auxiliary} weakStorage={session.weakStorage} />;
+	const covered = opening && !session.auxiliary;
+	return (
+		<>
+			<Workspace
+				auxiliary={session.auxiliary}
+				weakStorage={session.weakStorage}
+				opening={covered}
+				onOpeningSignals={setSignals}
+			/>
+			{covered && <Opening signals={signals} onDone={finishOpening} />}
+		</>
+	);
 }
 
-function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage: boolean }) {
+function Workspace({
+	auxiliary,
+	weakStorage,
+	opening,
+	onOpeningSignals,
+}: {
+	auxiliary: boolean;
+	weakStorage: boolean;
+	/** Under the opening, which waits for the cameras of the layout. */
+	opening: boolean;
+	onOpeningSignals: (signals: OpeningSignal[] | null) => void;
+}) {
 	const [expanded, setExpanded] = useState(false);
 	const [page, setPage] = useState<AppPage>("viewer");
 	const [baseUrl, setBaseUrl] = useState<string | null>(null);
@@ -195,6 +225,20 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 			if (kind === "open") open();
 		});
 	}, [auxiliary, ready]);
+
+	const known = ready && !camerasState.loading && !!layoutsState.selected;
+	const { selected } = layoutsState;
+	useEffect(() => {
+		if (!opening) return;
+		const shown = new Set(selected?.tiles.map((tile) => tile.cameraId));
+		onOpeningSignals(
+			known
+				? cameras
+						.filter(({ id, enabled }) => enabled && shown.has(id))
+						.map((camera) => openingSignal(cameraStatuses[camera.id], !!camera.captureUnavailable))
+				: null,
+		);
+	}, [opening, known, selected, cameras, cameraStatuses, onOpeningSignals]);
 
 	const canLock = !!settingsState.preferences?.hasUnlockPassword;
 	useEffect(() => {
@@ -404,10 +448,11 @@ function Workspace({ auxiliary, weakStorage }: { auxiliary: boolean; weakStorage
 					)}
 				</main>
 			</div>
-			{!auxiliary && settingsState.preferences && !settingsState.preferences.updateCheckAnswered && (
+			{!auxiliary && !opening && settingsState.preferences && !settingsState.preferences.updateCheckAnswered && (
 				<UpdateQuestion onAnswer={(updateCheck) => settingsState.updatePreferences({ updateCheck })} />
 			)}
 			{!auxiliary &&
+				!opening &&
 				settingsState.preferences?.updateCheckAnswered &&
 				settingsState.preferences.captureHideable &&
 				!settingsState.preferences.captureAnswered && (

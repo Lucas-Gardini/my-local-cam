@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.41.0 — 2026-12-31
+
+- **Tela de início:** enquanto as câmeras conectam, a casa do MyLocalCam se desenha em volta de uma lente, com um anel que acende um pedaço para cada câmera pronta. No fim, a lente dispara e se abre para as câmeras já ao vivo. Ela sai quando todas respondem, ou em no máximo 6 segundos, e um clique ou uma tecla pula. Com as animações desligadas no sistema, nada se move.
+
 ## 0.40.1 — 2026-12-31
 
 - **Ampliar sem tela preta:** a câmera passa da grade para a tela inteira, e volta, sem reconectar. Quando a qualidade muda, a imagem anterior continua até a nova chegar. O mesmo vale para o botão SD/HD e para câmeras que se repetem ao trocar de layout.

@@ -170,6 +170,9 @@ export const en = {
 	"O instalador baixado mudou e não foi aberto. Baixe de novo.": "The downloaded installer changed and was not opened. Download it again.",
 	// App and floating camera
 	"MyLocalCam · Preparando câmeras…": "MyLocalCam · Preparing cameras…",
+	"Preparando câmeras": "Preparing cameras",
+	"{0} de {1} câmera": "{0} of {1} camera",
+	"{0} de {1} câmeras": "{0} of {1} cameras",
 	"Nenhuma câmera para mostrar": "No camera to show",
 	"Arraste para mover e puxe as bordas, ou use as setas e Shift + setas.": "Drag to move and pull the edges, or use the arrows and Shift + arrows.",
 	"Concluir": "Done",

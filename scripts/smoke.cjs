@@ -1162,11 +1162,36 @@ async function checkExpand(run) {
 	await until(run, `document.querySelector(".camera-card video") !== window.old && !window.old.isConnected`, "Recarregar manteve a conexão");
 	await seeVideo(run);
 }
-async function checkCameras(run) {
+/** The opening waits for the camera, leaves by itself or by a key, and does not come back on a reload. */
+async function checkOpening(run, win) {
+	const shown = 'document.querySelector(".opening")';
+	const reload = async (again) => {
+		await run(`${again ? "sessionStorage.clear();" : ""} window.before = true; 0`);
+		// The page may not navigate by itself.
+		win.webContents.reload();
+		await until(run, `!window.before && Boolean(document.querySelector(".camera-card"))`, "A página não voltou", 20_000);
+	};
+	await reload(true);
+	assert.equal(await run(`Boolean(${shown})`), true, "A tela de início não apareceu");
+	await until(run, `${shown}?.getAttribute("aria-valuenow") === "1" && ${shown}.querySelector("[data-signal=live]") !== null`, "O anel não acendeu");
+	assert.match(await run(`${shown}.innerText`), /1 de 1 câmera/i);
+	await until(run, `!${shown}`, "A tela de início não saiu", 8000);
+	await seeVideo(run);
+	await reload(false);
+	assert.equal(await run(`Boolean(${shown})`), false, "Recarregar repetiu a tela de início");
+	await reload(true);
+	await run(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, cancelable: true }))`);
+	assert.equal(await run(`${shown}.hasAttribute("data-leaving")`), true, "A tecla não pulou a tela de início");
+	assert.equal(await run(`Boolean(document.querySelector(".fixed .camera-card"))`), false, "A tecla chegou ao app");
+	await until(run, `!${shown}`, "A tela de início não saiu depois da tecla", 3000);
+	await seeVideo(run);
+}
+async function checkCameras(run, win) {
 	camera = await startCamera();
 	await registerCamera(run, camera.url);
 	await seeVideo(run);
 	await checkExpand(run);
+	await checkOpening(run, win);
 	await checkPause(run);
 	await checkPhotos(run);
 	await checkTestPicture(run);

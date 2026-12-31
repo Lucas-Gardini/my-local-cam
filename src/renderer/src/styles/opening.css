@@ -1,0 +1,396 @@
+/* The opening. A light in the dark, the house drawn around it, a lens that opens, and a click of the
+   shutter that goes through the lens to the live cameras. Always dark, in both themes. */
+
+/* The hole in the background and the drawing grow by the same number, so they never come apart. */
+@property --zoom {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 1;
+}
+@property --hole {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 0;
+}
+
+.opening {
+	--green: #34e07c;
+	--lens: calc(64px * var(--fit));
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	overflow: hidden;
+	color: #f4f4f5;
+	user-select: none;
+}
+.opening-back {
+	position: absolute;
+	inset: 0;
+	background: #050506;
+}
+.opening-glow {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(circle at 50% 50%, rgb(52 224 124 / 0.13), transparent 34rem),
+		radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.05), transparent 46rem);
+	opacity: calc(0.25 + var(--progress) * 0.75);
+	transition: opacity 900ms ease-out;
+}
+.opening-stage {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 420px;
+	height: 420px;
+	margin: -210px;
+	transform: scale(calc(var(--fit) * var(--zoom)));
+}
+.opening-art {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+	fill: none;
+}
+
+/* House */
+.opening-house,
+.opening-halo,
+.opening-spark {
+	stroke: #f4f4f5;
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+	/* A little longer than the path, so the ends meet. */
+	stroke-dasharray: 1.01 1.1;
+	stroke-dashoffset: 1.011;
+}
+.opening-halo {
+	stroke-width: 14;
+	stroke-opacity: 0.05;
+}
+.opening-spark {
+	stroke: #fff;
+	stroke-width: 4;
+	stroke-linecap: round;
+	stroke-dasharray: 0.035 1.2;
+	stroke-dashoffset: 0;
+	opacity: 0;
+}
+.opening[data-drawing] :is(.opening-house, .opening-halo) {
+	animation: opening-draw 1150ms cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+.opening[data-drawing] .opening-spark {
+	animation: opening-spark 1150ms cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+@keyframes opening-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+@keyframes opening-spark {
+	0% {
+		opacity: 1;
+		stroke-dashoffset: 0;
+	}
+	85% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		stroke-dashoffset: -0.965;
+	}
+}
+
+/* Lens */
+.opening-glass {
+	position: absolute;
+	left: calc(50% - 64px);
+	top: calc(50% - 64px);
+	width: 128px;
+	height: 128px;
+	overflow: hidden;
+	border-radius: 50%;
+	opacity: 0;
+	background:
+		radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.32), transparent 17%),
+		radial-gradient(circle at 68% 76%, rgb(96 150 255 / 0.2), transparent 32%),
+		radial-gradient(circle at 50% 50%, #000 0 24%, #101418 25% 27%, #07090b 28% 44%, #161a1f 45% 47%, #090b0d 48% 66%, #1b1e23 70%);
+}
+.opening[data-drawing] .opening-glass {
+	animation:
+		opening-in 1ms 420ms forwards,
+		opening-breathe 3.2s 1.3s ease-in-out infinite;
+}
+.opening-glint {
+	position: absolute;
+	inset: -40%;
+	background: linear-gradient(105deg, transparent 44%, rgb(255 255 255 / 0.2) 50%, transparent 56%);
+	transform: translateX(-70%);
+}
+.opening[data-drawing] .opening-glint {
+	animation: opening-glint 2.6s 1.2s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+.opening-rim {
+	stroke: #d4d4d8;
+	stroke-width: 2;
+	opacity: 0;
+}
+.opening-rim-outer {
+	stroke: #3f3f46;
+	stroke-width: 1;
+}
+.opening[data-drawing] .opening-rim {
+	animation: opening-in 500ms 250ms ease-out forwards;
+}
+.opening-iris {
+	opacity: 0;
+}
+.opening[data-drawing] .opening-iris {
+	animation:
+		opening-in 260ms 250ms forwards,
+		opening-twist 900ms 480ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+.opening-blade {
+	fill: url(#opening-blade);
+	stroke: #55555e;
+	stroke-width: 0.8;
+}
+.opening[data-drawing] .opening-blade {
+	animation: opening-blade 900ms 480ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+@keyframes opening-in {
+	to {
+		opacity: 1;
+	}
+}
+@keyframes opening-breathe {
+	50% {
+		transform: scale(1.045);
+	}
+}
+@keyframes opening-glint {
+	45%,
+	100% {
+		transform: translateX(70%);
+	}
+}
+@keyframes opening-blade {
+	from {
+		transform: none;
+	}
+	to {
+		transform: translate(var(--x), var(--y));
+	}
+}
+@keyframes opening-twist {
+	from {
+		transform: rotate(-70deg);
+	}
+	to {
+		transform: none;
+	}
+}
+
+/* The light: the first thing on screen, while the page is still busy. */
+.opening-led {
+	position: absolute;
+	left: calc(50% + 19px);
+	top: calc(50% - 33px);
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--green);
+	box-shadow:
+		0 0 8px 1px rgb(52 224 124 / 0.8),
+		0 0 30px 6px rgb(52 224 124 / 0.35);
+	will-change: opacity, transform;
+	animation: opening-led 1.4s ease-in-out infinite;
+}
+@keyframes opening-led {
+	50% {
+		opacity: 0.4;
+		transform: scale(0.8);
+	}
+}
+
+/* One segment for each camera */
+.opening-ring path {
+	stroke: #a1a1aa;
+	stroke-width: 4;
+	stroke-linecap: butt;
+	stroke-opacity: 0.3;
+	opacity: 0;
+	transition:
+		stroke 350ms ease-out,
+		stroke-opacity 350ms ease-out,
+		stroke-width 700ms cubic-bezier(0.2, 2.4, 0.4, 1);
+}
+.opening[data-drawing] .opening-ring path {
+	animation: opening-in 400ms ease-out forwards;
+}
+.opening-ring path[data-signal="live"] {
+	stroke: var(--green);
+	stroke-opacity: 1;
+	stroke-width: 6;
+	filter: drop-shadow(0 0 5px rgb(52 224 124 / 0.75));
+}
+.opening-ring path[data-signal="failed"] {
+	stroke-opacity: 0.12;
+}
+
+/* Words */
+.opening-text {
+	position: absolute;
+	inset-inline: 0;
+	top: calc(50% + 172px * var(--fit));
+	text-align: center;
+}
+.opening-name {
+	font-size: calc(1.125rem + 0.375rem * var(--fit));
+	font-weight: 600;
+	letter-spacing: -0.02em;
+}
+.opening-name span {
+	display: inline-block;
+	opacity: 0;
+}
+.opening[data-drawing] .opening-name span {
+	animation: opening-letter 600ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes opening-letter {
+	from {
+		opacity: 0;
+		transform: translateY(0.7em);
+		filter: blur(6px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+		filter: none;
+	}
+}
+.opening-count {
+	min-height: 1.25rem;
+	margin-top: 0.375rem;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: #a1a1aa;
+	opacity: 0;
+}
+.opening[data-drawing] .opening-count {
+	animation: opening-in 500ms 900ms ease-out forwards;
+}
+html[data-theme="light"] .opening :is(.text-zinc-200, .text-zinc-300, .text-zinc-400) {
+	color: #d4d4d8;
+}
+
+/* The way out: the shutter closes (0 to 200 ms), opens onto the cameras (240 to 600) and the
+   window goes through the lens (460 to 1350). */
+.opening[data-leaving] {
+	pointer-events: none;
+	animation:
+		opening-hole 1ms 210ms forwards,
+		opening-through 890ms 460ms cubic-bezier(0.7, 0, 0.6, 1) forwards;
+}
+.opening[data-leaving] .opening-back {
+	mask-image: radial-gradient(
+		circle at 50% 50%,
+		transparent calc(var(--lens) * var(--zoom) * var(--hole)),
+		#000 calc(var(--lens) * var(--zoom) * var(--hole) + 1px)
+	);
+}
+.opening[data-leaving] .opening-glass {
+	opacity: 1;
+	animation: opening-out 1ms 210ms forwards;
+}
+.opening[data-leaving] .opening-iris {
+	opacity: 1;
+	animation: opening-shutter-twist 600ms both;
+}
+.opening[data-leaving] .opening-blade {
+	animation: opening-shutter 600ms both;
+}
+.opening[data-leaving] .opening-led {
+	animation: opening-flash 460ms ease-out forwards;
+}
+.opening[data-leaving] .opening-text,
+.opening[data-leaving] .drag-region {
+	opacity: 0;
+	transition: opacity 260ms ease-out;
+}
+.opening[data-leaving] .opening-art {
+	animation: opening-out 420ms 860ms ease-in forwards;
+}
+@keyframes opening-hole {
+	to {
+		--hole: 1;
+	}
+}
+@keyframes opening-through {
+	to {
+		--zoom: var(--far);
+	}
+}
+@keyframes opening-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes opening-shutter {
+	0% {
+		transform: translate(var(--x), var(--y));
+		animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+	}
+	33%,
+	40% {
+		transform: none;
+		animation-timing-function: cubic-bezier(0.2, 0.6, 0.2, 1);
+	}
+	100% {
+		transform: translate(var(--x), var(--y));
+	}
+}
+@keyframes opening-shutter-twist {
+	0% {
+		transform: none;
+	}
+	33%,
+	40% {
+		transform: rotate(-60deg);
+	}
+	100% {
+		transform: none;
+	}
+}
+@keyframes opening-flash {
+	25% {
+		opacity: 1;
+		transform: scale(2.4);
+	}
+	50%,
+	100% {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+}
+
+/* Nothing moves: the finished drawing, then a fade. */
+@media (prefers-reduced-motion: reduce) {
+	.opening *,
+	.opening[data-leaving] {
+		animation: none !important;
+	}
+	.opening :is(.opening-house, .opening-halo) {
+		stroke-dashoffset: 0;
+	}
+	.opening :is(.opening-glass, .opening-rim, .opening-ring path, .opening-name span, .opening-count) {
+		opacity: 1;
+	}
+	.opening[data-leaving] {
+		opacity: 0;
+		transition: opacity 280ms ease-out;
+	}
+}
