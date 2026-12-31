@@ -1102,7 +1102,8 @@ async function checkMeasures(run) {
 	await until(run, String.raw`/[1-9]\d* fps · [\d,]+ Mbps · H\.264 · (WebRTC|MSE)/.test(document.querySelector("dialog[open]").innerText)`, "Sem as medidas do vídeo");
 	await run('document.querySelector("dialog[open] label input").click()');
 	await click(run, "Salvar relatório");
-	for (let i = 0; i < 25 && !fs.existsSync(file); i++) await wait(200);
+	// Measuring go2rtc starts a PowerShell, which takes long in a busy computer.
+	for (let i = 0; i < 150 && !fs.existsSync(file); i++) await wait(200);
 	await wait(200);
 	const text = fs.readFileSync(file, "utf8");
 	const { streams, log } = JSON.parse(text);
