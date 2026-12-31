@@ -4,7 +4,7 @@ import { t } from "@shared/i18n";
  * but many players show no duration and cannot seek. When the clip ends, `finish` describes the
  * same bytes with one ordinary index at the end of the file. The video itself is never touched.
  */
-interface Sample {
+export interface Sample {
 	offset: number;
 	size: number;
 	duration: number;
@@ -53,6 +53,83 @@ function numbers(values: number[]): Buffer {
 /** Full box: version and flags, the count, and the entries. */
 const table = (type: string, values: number[], width = 1) => make(type, numbers([0, values.length / width, ...values]));
 
+/** What each track brings in a `moof` that starts at `at`. */
+export function readFragment(moof: Buffer, from: number): [number, Sample[]][] {
+	const found: [number, Sample[]][] = [];
+	const [root] = boxes(moof, 0, moof.length);
+	for (const traf of boxes(moof, root.body, root.to)) {
+		if (traf.type !== "traf") continue;
+		const tfhd = child(moof, traf, "tfhd");
+		if (!tfhd) continue;
+		const options = moof.readUInt32BE(tfhd.body);
+		const id = moof.readUInt32BE(tfhd.body + 4);
+		let at = tfhd.body + 8;
+		const optional = (flag: number) => {
+			if (!(options & flag)) return 0;
+			at += 4;
+			return moof.readUInt32BE(at - 4);
+		};
+		if (options & 1) at += 8;
+		optional(2);
+		const duration = optional(8);
+		const size = optional(0x10);
+		const flags = optional(0x20);
+		const samples: Sample[] = [];
+		let offset = 0;
+		for (const trun of boxes(moof, traf.body, traf.to)) {
+			if (trun.type !== "trun") continue;
+			const has = moof.readUInt32BE(trun.body);
+			const count = moof.readUInt32BE(trun.body + 4);
+			let place = trun.body + 8;
+			const next = () => {
+				place += 4;
+				return moof.readUInt32BE(place - 4);
+			};
+			if (has & 1) offset = from + next();
+			const first = has & 4 ? next() : null;
+			for (let index = 0; index < count; index++) {
+				const sample = { offset, duration: has & 0x100 ? next() : duration, size: has & 0x200 ? next() : size };
+				const own = has & 0x400 ? next() : index === 0 && first !== null ? first : flags;
+				samples.push({ ...sample, key: !(own & 0x10000), shift: has & 0x800 ? next() : 0 });
+				offset += sample.size;
+			}
+		}
+		found.push([id, samples]);
+	}
+	return found;
+}
+
+export interface TrackInfo {
+	id: number;
+	video: boolean;
+	/** The four letters of the format, as `avc1`. */
+	codec: string;
+}
+export function readTracks(moov: Buffer): TrackInfo[] {
+	const [root] = boxes(moov, 0, moov.length);
+	return boxes(moov, root.body, root.to).flatMap((trak) => {
+		if (trak.type !== "trak") return [];
+		const tkhd = child(moov, trak, "tkhd");
+		const mdia = child(moov, trak, "mdia");
+		const hdlr = mdia && child(moov, mdia, "hdlr");
+		const minf = mdia && child(moov, mdia, "minf");
+		const stbl = minf && child(moov, minf, "stbl");
+		const stsd = stbl && child(moov, stbl, "stsd");
+		if (!tkhd || !hdlr || !stsd) return [];
+		return [{
+			id: moov.readUInt32BE(tkhd.body + 12),
+			video: moov.toString("latin1", hdlr.body + 8, hdlr.body + 12) === "vide",
+			codec: moov.toString("latin1", stsd.body + 12, stsd.body + 16),
+		}];
+	});
+}
+export function readDuration(moov: Buffer): number {
+	const [root] = boxes(moov, 0, moov.length);
+	const mvhd = child(moov, root, "mvhd");
+	if (!mvhd) throw new Error(t("MP4 inválido."));
+	return moov.readUInt32BE(mvhd.body + 16) / moov.readUInt32BE(mvhd.body + 12);
+}
+
 export class Mp4Index {
 	/** How far the file has been read, and up to where every frame is whole. */
 	private end = 0;
@@ -97,7 +174,7 @@ export class Mp4Index {
 				this.moovAt = this.end;
 			} else if (type === "moof") {
 				this.fragments.push(this.end);
-				this.readFragment(box);
+				this.pending.push(...readFragment(box, this.end));
 			}
 			this.end += size;
 			data = data.subarray(size);
@@ -114,49 +191,6 @@ export class Mp4Index {
 			else this.tracks.set(id, samples);
 		}
 		this.pending = [];
-	}
-
-	private readFragment(moof: Buffer) {
-		const [root] = boxes(moof, 0, moof.length);
-		for (const traf of boxes(moof, root.body, root.to)) {
-			if (traf.type !== "traf") continue;
-			const tfhd = child(moof, traf, "tfhd");
-			if (!tfhd) continue;
-			const options = moof.readUInt32BE(tfhd.body);
-			const id = moof.readUInt32BE(tfhd.body + 4);
-			let at = tfhd.body + 8;
-			const optional = (flag: number) => {
-				if (!(options & flag)) return 0;
-				at += 4;
-				return moof.readUInt32BE(at - 4);
-			};
-			if (options & 1) at += 8;
-			optional(2);
-			const duration = optional(8);
-			const size = optional(0x10);
-			const flags = optional(0x20);
-			const samples: Sample[] = [];
-			let offset = 0;
-			for (const trun of boxes(moof, traf.body, traf.to)) {
-				if (trun.type !== "trun") continue;
-				const has = moof.readUInt32BE(trun.body);
-				const count = moof.readUInt32BE(trun.body + 4);
-				let place = trun.body + 8;
-				const next = () => {
-					place += 4;
-					return moof.readUInt32BE(place - 4);
-				};
-				if (has & 1) offset = this.end + next();
-				const first = has & 4 ? next() : null;
-				for (let index = 0; index < count; index++) {
-					const sample = { offset, duration: has & 0x100 ? next() : duration, size: has & 0x200 ? next() : size };
-					const own = has & 0x400 ? next() : index === 0 && first !== null ? first : flags;
-					samples.push({ ...sample, key: !(own & 0x10000), shift: has & 0x800 ? next() : 0 });
-					offset += sample.size;
-				}
-			}
-			this.pending.push([id, samples]);
-		}
 	}
 
 	/** What to write, in order. Cutting it short at any point leaves a file that still plays. */

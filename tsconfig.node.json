@@ -1,9 +1,9 @@
 {
-	"include": ["electron.vite.config.*", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"],
+	"include": ["electron.vite.config.*", "vite.server.config.ts", "src/main/**/*", "src/server/**/*", "src/preload/**/*", "src/shared/**/*"],
 	"compilerOptions": {
 		"composite": true,
 		"target": "ES2022",
-		"lib": ["ES2022"],
+		"lib": ["ES2023"],
 		"module": "ESNext",
 		"moduleResolution": "Bundler",
 		"types": ["electron-vite/node", "node"],

@@ -5,16 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { recordClip } from "../src/main/clips/recorder";
+import { box, read, u32 } from "./support/mp4";
 
-const u32 = (...values: number[]) => {
-	const buffer = Buffer.alloc(values.length * 4);
-	values.forEach((value, index) => buffer.writeUInt32BE(value, index * 4));
-	return buffer;
-};
-const box = (type: string, ...parts: Uint8Array[]) => {
-	const body = Buffer.concat(parts);
-	return Buffer.concat([u32(body.length + 8), Buffer.from(type), body]);
-};
 const track = (id: number, scale: number) =>
 	box("trak", box("tkhd", u32(3, 0, 0, id, 0, 0), Buffer.alloc(60)),
 		box("mdia", box("mdhd", u32(0, 0, 0, scale, 0, 0)), box("hdlr", Buffer.alloc(24)),
@@ -39,39 +31,6 @@ const video = [
 	fragment(2, 800, 800, "som-dois"),
 	fragment(1, 18_000, 18_000, "quadro-3"),
 ];
-
-/** Reads the finished file the way a player does: only through the tables of the `moov`. */
-function read(file: Buffer) {
-	const boxes = (from: number, to: number) => {
-		const found: { type: string; from: number; to: number }[] = [];
-		for (let at = from; at < to; at += file.readUInt32BE(at))
-			found.push({ type: file.toString("latin1", at + 4, at + 8), from: at + 8, to: at + file.readUInt32BE(at) });
-		return found;
-	};
-	const top = boxes(0, file.length);
-	const inside = (parent: { from: number; to: number }, ...names: string[]) =>
-		names.reduce((at, name) => boxes(at.from, at.to).find(({ type }) => type === name) ?? expect.fail(name), parent);
-	const moov = inside({ from: 0, to: file.length }, "moov");
-	const list = (at: { from: number; to: number }, skip: number) =>
-		Array.from({ length: (at.to - at.from - skip) / 4 }, (_, index) => file.readUInt32BE(at.from + skip + index * 4));
-	return {
-		top: top.map(({ type }) => type),
-		movie: file.readUInt32BE(inside(moov, "mvhd").from + 16),
-		inner: boxes(moov.from, moov.to).map(({ type }) => type),
-		tracks: boxes(moov.from, moov.to).filter(({ type }) => type === "trak").map((trak) => {
-			const table = inside(trak, "mdia", "minf", "stbl");
-			const sizes = list(inside(table, "stsz"), 12);
-			const names = boxes(table.from, table.to).map(({ type }) => type);
-			return {
-				format: file.toString("latin1", inside(table, "stsd").from, inside(table, "stsd").to),
-				samples: list(inside(table, "stco"), 8).map((at, index) => file.toString("latin1", at, at + sizes[index])),
-				times: list(inside(table, "stts"), 8),
-				keys: names.includes("stss") ? list(inside(table, "stss"), 8) : null,
-				duration: file.readUInt32BE(inside(trak, "mdia", "mdhd").from + 16),
-			};
-		}),
-	};
-}
 
 let folder: string;
 let server: Server;

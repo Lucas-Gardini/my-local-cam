@@ -1,0 +1,251 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rm, lstat, statfs, open } from "node:fs/promises";
+import path from "node:path";
+import { type Catalog, openCatalog } from "./catalog";
+import { floorOf, GB } from "./cleanup";
+import type { DiskSettings } from "./settings";
+
+export const FOLDER = "MyLocalCam";
+const IDENTITY = "disco.json";
+const PROBE = ".teste";
+
+/** The mounted folders, as Linux lists them in `/proc/self/mountinfo`. */
+export const mountPoints = (text: string) =>
+	text
+		.split("\n")
+		.map((line) => line.split(" ")[4])
+		.filter(Boolean)
+		.map((folder) => folder.replace(/\\(\d{3})/g, (_, code) => String.fromCharCode(Number.parseInt(code, 8))));
+
+export interface Space {
+	free: number;
+	total: number;
+}
+/** Without this list, as in Windows, every disk needs a limit. */
+export const readMounts = async () => mountPoints(await readFile("/proc/self/mountinfo", "utf8").catch(() => ""));
+export async function readSpace(folder: string): Promise<Space> {
+	const { bavail, blocks, bsize } = await statfs(folder);
+	return { free: bavail * bsize, total: blocks * bsize };
+}
+
+interface Dependencies {
+	/** The only place where disks may be. */
+	base: string;
+	read(): DiskSettings[];
+	write(disks: DiskSettings[]): void;
+	mounts?(): Promise<string[]>;
+	space?(folder: string): Promise<Space>;
+	log(message: string): void;
+	/** A disk came, went or changed. */
+	changed(): void;
+	/** How long a disk may take to answer. */
+	patience?: number;
+	/** After a failure, for how long it must be left alone. */
+	returnAfter?: number;
+}
+interface State {
+	catalog: Catalog | null;
+	problem: string | null;
+	since: number;
+	failedAt: number;
+	space: Space | null;
+	/** Nothing in it can be deleted, and more room is needed. */
+	stuck: boolean;
+	/** Almost no space left, whoever filled it. */
+	full: boolean;
+	/** Still waiting for a disk that hangs. */
+	busy: Promise<unknown> | null;
+}
+
+export class SlowDisk extends Error {}
+/** A disk that hangs gives no error: it just never answers. */
+export function within<T>(work: Promise<T>, time: number): Promise<T> {
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => reject(new SlowDisk("O disco não respondeu.")), time);
+		work.then(resolve, reject).finally(() => clearTimeout(timer));
+	});
+}
+
+export function createDisks({
+	base,
+	read,
+	write,
+	mounts = readMounts,
+	space = readSpace,
+	log,
+	changed,
+	patience = 10_000,
+	returnAfter = 60_000,
+}: Dependencies) {
+	const states = new Map<string, State>();
+	const stateOf = (name: string): State => {
+		const known = states.get(name);
+		if (known) return known;
+		const fresh: State = { catalog: null, problem: "O disco ainda não foi conferido.", since: Date.now(), failedAt: 0, space: null, stuck: false, full: false, busy: null };
+		states.set(name, fresh);
+		return fresh;
+	};
+	const rootOf = ({ folder }: DiskSettings) => path.join(folder, FOLDER);
+
+	function setProblem(name: string, problem: string) {
+		const state = stateOf(name);
+		const wasWorking = state.problem === null;
+		if (state.problem !== problem) log(`disco ${name}: ${problem}`);
+		if (wasWorking) state.since = Date.now();
+		state.problem = problem;
+		state.catalog = null;
+		if (wasWorking) changed();
+	}
+
+	/** Throws with the reason why nothing should be written there. */
+	async function verify(disk: DiskSettings, tryWriting: boolean): Promise<Space> {
+		if (disk.limit === null && !(await mounts()).includes(disk.folder)) throw new Error("O disco não está montado.");
+		let identity: unknown;
+		try {
+			identity = JSON.parse(await readFile(path.join(rootOf(disk), IDENTITY), "utf8")).id;
+		} catch {
+			throw new Error("O disco está sem a identificação do MyLocalCam.");
+		}
+		if (identity !== disk.id) throw new Error("Há outro disco nesta pasta.");
+		if (tryWriting) {
+			const probe = path.join(rootOf(disk), PROBE);
+			const file = await open(probe, "w");
+			try {
+				await file.write(randomUUID());
+				await file.sync();
+			} catch (error) {
+				// A full disk works, and only the cleaning can help it.
+				if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
+			} finally {
+				await file.close();
+			}
+			await rm(probe, { force: true });
+		}
+		return space(disk.folder);
+	}
+
+	async function inspectOne(disk: DiskSettings): Promise<void> {
+		const state = stateOf(disk.name);
+		if (state.busy) return;
+		if (state.failedAt && Date.now() - state.failedAt < returnAfter) return;
+		const work = verify(disk, state.problem !== null);
+		state.busy = work.catch(() => {});
+		void state.busy.finally(() => {
+			state.busy = null;
+		});
+		try {
+			state.space = await within(work, patience);
+			if (state.problem === null) return;
+			// Opening may take long in a disk full of files, and that is not a failure.
+			state.catalog = await openCatalog(rootOf(disk));
+			if (states.get(disk.name) !== state) return;
+			state.problem = null;
+			state.failedAt = 0;
+			state.since = Date.now();
+			log(`disco ${disk.name}: em uso`);
+			changed();
+		} catch (error) {
+			setProblem(disk.name, (error as Error).message);
+		}
+	}
+	const find = (name: string) => {
+		const disk = read().find((entry) => entry.name === name);
+		if (!disk) throw new Error(`Não há disco com o nome ${name}.`);
+		return disk;
+	};
+	/** Throws with what is wrong with the folder. Creates nothing. */
+	async function examine(typed: string, limit: number | null) {
+		const folder = path.resolve(typed);
+		if (path.dirname(folder) !== path.resolve(base)) throw new Error(`O disco precisa estar dentro de ${base}.`);
+		const name = path.basename(folder);
+		if (read().some((disk) => disk.name === name)) throw new Error(`O disco ${name} já está em uso.`);
+		if (!(await lstat(folder).catch(() => null))?.isDirectory()) throw new Error(`A pasta ${folder} não existe.`);
+		if (limit === null && !(await mounts()).includes(folder))
+			throw new Error("Nenhum disco está montado nesta pasta. Para usar parte do disco do sistema, informe --limite, como em --limite 40GB.");
+		const room = await space(folder);
+		if (limit === null && floorOf(room.total) > room.total / 2) throw new Error("Este disco é pequeno demais para gravar.");
+		if (limit !== null && limit > room.total - floorOf(room.total)) throw new Error("O limite é maior do que o disco permite.");
+		return { folder, name, room };
+	}
+
+	return {
+		inspect: async () => void (await Promise.all(read().map(inspectOne))),
+		healthy: () =>
+			new Set(
+				read()
+					.map(({ name }) => name)
+					.filter((name) => states.get(name)?.problem === null && !states.get(name)?.full),
+			),
+		catalog: (name: string) => states.get(name)?.catalog ?? null,
+		/** All that is recorded, wherever it is. */
+		catalogs: () => read().flatMap(({ name }) => states.get(name)?.catalog ?? []),
+		settings: read,
+		/** Heard from who was writing: do not wait for the next inspection. */
+		failed(name: string, error: Error) {
+			const state = stateOf(name);
+			// A file left open in a disk already gone fails later, and says nothing about the disk that comes back.
+			if (state.problem !== null) return;
+			state.failedAt = Date.now();
+			setProblem(name, `Falha ao gravar: ${error.message}`);
+		},
+		/** What the cleaning found. */
+		setRoom(name: string, stuck: boolean, full: boolean) {
+			const state = stateOf(name);
+			const before = state.full;
+			Object.assign(state, { stuck, full });
+			if (before !== full) changed();
+		},
+		space: (disk: DiskSettings) => within(space(disk.folder), patience),
+		describe: () =>
+			read().map((disk) => {
+				const { problem, since, space: room, stuck, full, catalog } = stateOf(disk.name);
+				return { ...disk, problem, since, space: room, stuck, full, used: catalog?.used() ?? 0 };
+			}),
+
+		examine,
+		async add(typed: string, limit: number | null): Promise<DiskSettings> {
+			const { folder, name, room } = await examine(typed, limit);
+			await mkdir(path.join(folder, FOLDER)).catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== "EEXIST") throw error;
+			});
+			const file = path.join(folder, FOLDER, IDENTITY);
+			// A disk that was already used here keeps its video.
+			const known = await readFile(file, "utf8").then((text) => String(JSON.parse(text).id), () => null);
+			const id = known ?? randomUUID();
+			if (read().some((disk) => disk.id === id)) throw new Error("Este disco já está em uso com outro nome.");
+			if (!known) {
+				const handle = await open(file, "w");
+				try {
+					await handle.write(JSON.stringify({ id, name }));
+					await handle.sync();
+				} finally {
+					await handle.close();
+				}
+			}
+			const disk = { id, name, folder, limit, reserve: false, capacity: limit ?? room.total };
+			write([...read(), disk]);
+			states.delete(name);
+			await inspectOne(disk);
+			return disk;
+		},
+		setReserve(name: string, reserve: boolean) {
+			find(name);
+			write(read().map((disk) => (disk.name === name ? { ...disk, reserve } : disk)));
+			changed();
+		},
+		/** The video stays in it. */
+		remove(name: string) {
+			find(name);
+			write(read().filter((disk) => disk.name !== name));
+			states.delete(name);
+			changed();
+		},
+	};
+}
+export type Disks = ReturnType<typeof createDisks>;
+export const parseSize = (text: string): number => {
+	const [, value, unit] = /^(\d+(?:[.,]\d+)?)\s*(GB|TB)$/i.exec(text.trim()) ?? [];
+	const size = Number(value?.replace(",", ".")) * (unit?.toUpperCase() === "TB" ? 1024 * GB : GB);
+	if (!(size >= GB)) throw new Error("Informe o limite em GB, como em 40GB.");
+	return size;
+};

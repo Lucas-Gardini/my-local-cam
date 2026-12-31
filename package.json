@@ -11,12 +11,14 @@
 	"private": true,
 	"scripts": {
 		"smoke": "node scripts/smoke.cjs",
+		"smoke:server": "node scripts/servidor.cjs",
 		"test:installed": "node scripts/installed.cjs",
 		"test": "vitest run",
 		"lint": "biome lint --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=correctness/noConstantCondition --only=suspicious/noDuplicateObjectKeys src tests",
 		"dev": "electron-vite dev",
 		"typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
 		"build": "electron-vite build",
+		"build:server": "vite build --config vite.server.config.ts",
 		"dist": "npm run typecheck && npm run build && electron-builder --win nsis --x64",
 		"dist:portable": "npm run typecheck && npm run build && electron-builder --win portable --x64",
 		"dist:linux": "npm run typecheck && npm run build && electron-builder --linux --x64 --arm64"

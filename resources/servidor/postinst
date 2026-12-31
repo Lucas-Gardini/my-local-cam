@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+	if ! getent passwd mylocalcam >/dev/null; then
+		useradd --system --user-group --home-dir /var/lib/mylocalcam --no-create-home --shell /usr/sbin/nologin mylocalcam
+	fi
+	# Webcams USB.
+	if getent group video >/dev/null; then usermod -a -G video mylocalcam; fi
+	install -d -o mylocalcam -g mylocalcam -m 750 /var/lib/mylocalcam
+	install -d -m 755 /srv/mylocalcam
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload
+		systemctl enable --quiet mylocalcam-servidor.service
+		systemctl restart mylocalcam-servidor.service
+	fi
+fi
