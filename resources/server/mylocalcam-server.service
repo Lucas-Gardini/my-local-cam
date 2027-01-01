@@ -1,15 +1,15 @@
 [Unit]
-Description=MyLocalCam servidor: gravação das câmeras
+Description=MyLocalCam server: camera recording
 Documentation=https://github.com/Lucas-Gardini/my-local-cam
-# Sem esperar pela rede: ele tenta de novo sozinho até as câmeras responderem.
+# Retry cameras without waiting for the network.
 After=local-fs.target
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/lib/mylocalcam-servidor/node /usr/lib/mylocalcam-servidor/servidor.mjs servico
+ExecStart=/usr/lib/mylocalcam-server/node /usr/lib/mylocalcam-server/server.mjs service
 Restart=always
 RestartSec=3
-# Tempo para concluir os arquivos em gravação.
+# Allow active recording files to finish.
 TimeoutStopSec=60
 KillMode=mixed
 User=mylocalcam
@@ -19,12 +19,12 @@ StateDirectory=mylocalcam
 StateDirectoryMode=0750
 RuntimeDirectory=mylocalcam
 RuntimeDirectoryMode=0700
-# Um disco travado ocupa uma linha de trabalho; com só quatro, os outros parariam junto.
+# A hanging disk takes a worker; leave capacity for other disks.
 Environment=UV_THREADPOOL_SIZE=16 NODE_ENV=production
 
 NoNewPrivileges=yes
 CapabilityBoundingSet=
-# O disco pode estar em qualquer pasta. Fora do sistema, valem as permissões do usuário do serviço.
+# Disks may be mounted anywhere outside the protected system directories.
 ProtectSystem=full
 PrivateTmp=yes
 ProtectKernelTunables=yes

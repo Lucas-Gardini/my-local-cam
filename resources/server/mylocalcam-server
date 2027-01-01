@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/lib/mylocalcam-server/node /usr/lib/mylocalcam-server/server.mjs "$@"

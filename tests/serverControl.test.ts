@@ -1,16 +1,22 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as controlApi from "../src/server/control";
 import { ask, openControl } from "../src/server/control";
-import { formatState, parseArguments } from "../src/server/cli";
+import { formatState, parseArguments, runCommand } from "../src/server/cli";
+import { setLanguage } from "../src/shared/i18n";
 import type { ServiceState } from "../src/server/service";
 
 let folder: string;
 beforeEach(() => {
+	setLanguage("en");
 	folder = mkdtempSync(path.join(tmpdir(), "mylocalcam-controle-"));
 });
-afterEach(() => rmSync(folder, { recursive: true }));
+afterEach(() => {
+	setLanguage("pt");
+	rmSync(folder, { recursive: true });
+});
 
 it("answers the commands of who runs the server", async () => {
 	const file = path.join(folder, "controle.sock");
@@ -22,20 +28,21 @@ it("answers the commands of who runs the server", async () => {
 	});
 	expect(await ask(file, "soma", [2, 3])).toBe(5);
 	await expect(ask(file, "erro", [])).rejects.toThrow("Não deu certo.");
-	await expect(ask(file, "constructor", [])).rejects.toThrow(/desconhecido/);
+	await expect(ask(file, "constructor", [])).rejects.toThrow(/Unknown command/);
 	// A power failure leaves the old socket behind.
 	await control.close();
 	const again = await openControl(file, { soma: async () => 1 });
 	expect(await ask(file, "soma", [])).toBe(1);
 	await again.close();
-	await expect(ask(file, "soma", [])).rejects.toThrow(/serviço/);
+	await expect(ask(file, "soma", [])).rejects.toThrow(/service/);
 });
 
 it("reads what was typed", () => {
-	expect(parseArguments(["disco", "adicionar", "/srv/mylocalcam/hd", "--limite", "40GB"])).toEqual({ words: ["disco", "adicionar", "/srv/mylocalcam/hd"], options: { limite: "40GB" } });
-	expect(parseArguments(["importar", "a.json", "--sim"])).toEqual({ words: ["importar", "a.json"], options: { sim: true } });
-	expect(() => parseArguments(["camera", "x", "--disco"])).toThrow(/--disco/);
-	expect(() => parseArguments(["camera", "x", "--errada", "1"])).toThrow(/--errada/);
+	expect(parseArguments(["disk", "add", "/srv/mylocalcam/hd", "--limit", "40GB"])).toEqual({ words: ["disk", "add", "/srv/mylocalcam/hd"], options: { limit: "40GB" } });
+	expect(parseArguments(["import", "a.json", "--yes"])).toEqual({ words: ["import", "a.json"], options: { yes: true } });
+	expect(() => parseArguments(["camera", "x", "--disk"])).toThrow(/--disk/);
+	expect(() => parseArguments(["camera", "x", "--invalid", "1"])).toThrow(/--invalid/);
+	expect(() => parseArguments(["camera", "x", "--disk", "--audio", "off"])).toThrow(/--disk/);
 });
 
 it("shows the state for a person to read", () => {
@@ -46,7 +53,7 @@ it("shows the state for a person to read", () => {
 		warnings: [{ kind: "camera", name: "Garagem", reason: "unavailable" }],
 		disks: [
 			{ id: "1", name: "hd", folder: "/srv/mylocalcam/hd", limit: null, reserve: false, capacity: 500 * 1024 ** 3, problem: null, since: now, space: { free: 100 * 1024 ** 3, total: 500 * 1024 ** 3 }, stuck: false, full: false, used: 380 * 1024 ** 3 },
-			{ id: "2", name: "velho", folder: "/srv/mylocalcam/velho", limit: null, reserve: true, capacity: 1, problem: "O disco não está montado.", since: now, space: null, stuck: false, full: false, used: 0 },
+			{ id: "2", name: "velho", folder: "/srv/mylocalcam/velho", limit: null, reserve: true, capacity: 1, problem: "The disk is not mounted.", since: now, space: null, stuck: false, full: false, used: 0 },
 		],
 		cameras: [
 			{ id: "p", name: "Portão", status: "recording", since: now, reason: null, until: null, disk: "hd", video: "avc1", audio: "fLaC", lastFailure: { at: now - 3_600_000, reason: "timeout" }, oldest: now - 4.6 * 86_400_000, chosenDisk: null, sound: true },
@@ -54,10 +61,58 @@ it("shows the state for a person to read", () => {
 		],
 	};
 	const text = formatState(state, now);
-	expect(text).toMatch(/Portão.*gravando em hd.*com som.*4 dias/);
-	expect(text).toMatch(/Portão[^]*última falha: 31\/12 11:00, a câmera parou de responder/);
-	expect(text).toMatch(/Garagem.*senha recusada.*12:01/);
-	expect(text).toMatch(/hd.*380 GB.*100 GB livres/);
-	expect(text).toMatch(/velho.*reserva.*não está montado/);
-	expect(text).toMatch(/Atenção[^]*Garagem não está gravando/);
+	expect(text).toMatch(/Portão.*recording on hd.*with audio.*4 days/);
+	expect(text).toMatch(/Portão[^]*last failure: 31\/12 11:00, the camera stopped responding/);
+	expect(text).toMatch(/Garagem.*password rejected.*12:01/);
+	expect(text).toMatch(/hd.*380 GB.*100 GB free/);
+	expect(text).toMatch(/velho.*reserve.*not mounted/);
+	expect(text).toMatch(/Warnings[^]*Garagem is not recording/);
+});
+
+
+it("routes every English CLI command to the local service with the same arguments", async () => {
+	const places = { data: folder, resources: folder, port: 0, control: path.join(folder, "control.sock") };
+	const calls: [string, unknown[]][] = [];
+	const state = { version: "1.2.3", bridge: "ready", warnings: [], disks: [], cameras: [{ name: "Gate" }], computers: [{ name: "My PC", connected: true }] };
+	const results: Record<string, unknown> = { status: state, pair: "PAIR-CODE", import: 1, "disk add": "drive", camera: "Gate" };
+	const send = vi.spyOn(controlApi, "ask").mockImplementation(async <T>(_file: string, name: string, args: unknown[]) => {
+		calls.push([name, args]);
+		return results[name] as T;
+	});
+	try {
+		const run = (...args: string[]) => runCommand(args, places);
+		expect(await run("--help")).toContain("Usage: mylocalcam-server");
+		expect(calls).toHaveLength(0);
+		expect(await run("pair")).toMatch(/^PAIR-CODE/);
+		expect(await run("computer", "list")).toContain("My PC: connected");
+		expect(await run("computer", "remove", "My", "PC")).toContain("My PC removed");
+		const backup = path.join(folder, "backup.json");
+		writeFileSync(backup, "{}");
+		expect(await run("import", backup, "--yes")).toContain("1 camera imported");
+		expect(await run("disk", "list")).toBe("No disks.");
+		expect(await run("disk", "add", folder, "--limit", "40GB")).toContain("drive in use");
+		await run("disk", "reserve", "drive");
+		await run("disk", "reserve", "drive", "--undo");
+		await run("camera", "Gate", "--disk", "drive", "--audio", "on");
+		await run("camera", "Gate", "--disk", "auto", "--audio", "off");
+		await run("camera", "Gate", "--audio", "off");
+		await run("camera", "Gate", "--disk", "drive");
+		await run("disk", "reserve", "HD", "Backup");
+		await run("disk", "remove", "HD", "Backup");
+		await expect(run("disk", "add", folder, "Backup")).rejects.toThrow(/Quote/);
+		expect(calls).toEqual([
+			["pair", []], ["status", []], ["computer remove", ["My PC"]], ["status", []],
+			["import", ["{}", ""]], ["status", []],
+			["disk check", [folder, 40 * 1024 ** 3]], ["disk add", [folder, 40 * 1024 ** 3]],
+			["disk reserve", ["drive", true]], ["disk reserve", ["drive", false]],
+			["camera", ["Gate", "drive", true]], ["camera", ["Gate", null, false]],
+			["camera", ["Gate", false, false]], ["camera", ["Gate", "drive", null]],
+			["disk reserve", ["HD Backup", true]], ["disk remove", ["HD Backup"]],
+		]);
+		await expect(run("camera", "Gate", "--audio", "invalid")).rejects.toThrow(/on or off/);
+		await expect(run("computer", "invalid")).rejects.toThrow(/Unknown computer command/);
+		await expect(run("invalid")).rejects.toThrow(/Unknown command/);
+	} finally {
+		send.mockRestore();
+	}
 });

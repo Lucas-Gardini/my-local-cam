@@ -1,7 +1,7 @@
 {
 	"name": "mylocalcam",
 	"productName": "MyLocalCam",
-	"version": "0.46.0",
+	"version": "0.47.0",
 	"description": "Visualizador local de câmeras ONVIF, RTSP e XMEye",
 	"main": "./out/main/index.js",
 	"type": "module",
@@ -11,7 +11,7 @@
 	"private": true,
 	"scripts": {
 		"smoke": "node scripts/smoke.cjs",
-		"smoke:server": "node scripts/servidor.cjs",
+		"smoke:server": "node scripts/server.cjs",
 		"test:installed": "node scripts/installed.cjs",
 		"test": "vitest run",
 		"lint": "biome lint --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=correctness/noConstantCondition --only=suspicious/noDuplicateObjectKeys src tests",

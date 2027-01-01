@@ -14,6 +14,6 @@ export default defineConfig({
 		target: "node24",
 		outDir: "out-server",
 		emptyOutDir: true,
-		rollupOptions: { output: { entryFileNames: "servidor.mjs", format: "es" } },
+		rollupOptions: { output: { entryFileNames: "server.mjs", format: "es" } },
 	},
 });

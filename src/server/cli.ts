@@ -1,3 +1,4 @@
+import { setLanguage } from "@shared/i18n";
 import { describeWarning } from "@shared/recordingWarnings";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
@@ -9,21 +10,21 @@ import { FOLDER, ownFolder, parseSize } from "./recording/disks";
 import type { Places, ServiceState } from "./service";
 import { FAILURES } from "./texts";
 
-const HELP = `Uso: mylocalcam-servidor <comando>
+const HELP = `Usage: mylocalcam-server <command>
 
-  estado                                      câmeras, discos, espaço e avisos
-  importar <arquivo> [--sim]                  lê o backup exportado pelo app
-  parear                                      mostra o código para conectar um computador
-  computador listar
-  computador remover <nome>                   ele deixa de ver e de mudar o servidor
-  disco listar
-  disco adicionar <pasta> [--limite 40GB]     passa a gravar no disco montado nesta pasta
-  disco reserva <nome> [--desfazer]           só grava nele quando outro falhar
-  disco remover <nome>                        deixa de usar; os vídeos continuam no disco
-  camera <nome> [--disco <disco|automático>] [--som <ligado|desligado>]
+  status                                      cameras, disks, available space and warnings
+  import <file> [--yes]                        import a backup exported by the app
+  pair                                        show the code to connect a computer
+  computer list
+  computer remove <name>                      revoke its access to the server
+  disk list
+  disk add <folder> [--limit 40GB]             record on the disk mounted at this folder
+  disk reserve <name> [--undo]                 use only when another disk fails
+  disk remove <name>                          stop using it; keep the recordings on it
+  camera <name> [--disk <disk|auto>] [--audio <on|off>]
 `;
-const FLAGS = ["sim", "desfazer"];
-const VALUES = ["limite", "disco", "som"];
+const FLAGS = ["yes", "undo"];
+const VALUES = ["limit", "disk", "audio"];
 
 export function parseArguments(typed: string[]) {
 	const words: string[] = [];
@@ -36,10 +37,10 @@ export function parseArguments(typed: string[]) {
 		}
 		const name = word.slice(2);
 		if (FLAGS.includes(name)) options[name] = true;
-		else if (!VALUES.includes(name)) throw new Error(`Opção desconhecida: ${word}.`);
+		else if (!VALUES.includes(name)) throw new Error(`Unknown option: ${word}.`);
 		else {
 			const value = typed[++index];
-			if (value === undefined) throw new Error(`Falta o valor de ${word}.`);
+			if (value === undefined || value.startsWith("--")) throw new Error(`Missing value for ${word}.`);
 			options[name] = value;
 		}
 	}
@@ -51,41 +52,41 @@ const clock = (at: number) => `${two(new Date(at).getHours())}:${two(new Date(at
 const date = (at: number) => `${two(new Date(at).getDate())}/${two(new Date(at).getMonth() + 1)} ${clock(at)}`;
 const size = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.round(bytes / 1024 ** 2)} MB` : `${Math.round(bytes / 1024 ** 3)} GB`);
 function kept(oldest: number | null, now: number): string {
-	if (oldest === null) return "nada guardado";
+	if (oldest === null) return "no recordings";
 	const days = Math.floor((now - oldest) / 86_400_000);
-	if (days) return `${days} ${days === 1 ? "dia guardado" : "dias guardados"}`;
+	if (days) return `${days} ${days === 1 ? "day kept" : "days kept"}`;
 	const hours = Math.floor((now - oldest) / 3_600_000);
-	return hours ? `${hours} h guardadas` : "menos de 1 h guardada";
+	return hours ? `${hours} h kept` : "less than 1 h kept";
 }
 
 function cameraLine(camera: ServiceState["cameras"][number], now: number): string {
 	const { name, status, disk, audio, until, reason, oldest, lastFailure } = camera;
 	const doing = {
-		recording: `gravando em ${disk}, ${audio ? "com som" : "sem som"}`,
-		paused: "pausada",
-		opening: "conectando",
-		"no-disk": "sem disco disponível",
-		refused: `senha recusada, nova tentativa às ${clock(until ?? now)}`,
-		failed: `sem gravar: ${reason ? FAILURES[reason] : "sem vídeo"}`,
+		recording: `recording on ${disk}, ${audio ? "with audio" : "without audio"}`,
+		paused: "paused",
+		opening: "connecting",
+		"no-disk": "no disk available",
+		refused: `password rejected, retry at ${clock(until ?? now)}`,
+		failed: `not recording: ${reason ? FAILURES[reason] : "no video"}`,
 	}[status];
-	const failure = lastFailure ? `\n      última falha: ${date(lastFailure.at)}, ${FAILURES[lastFailure.reason]}` : "";
+	const failure = lastFailure ? `\n      last failure: ${date(lastFailure.at)}, ${FAILURES[lastFailure.reason]}` : "";
 	return `  ${name}: ${doing} · ${kept(oldest, now)}${failure}`;
 }
 function diskLine({ name, reserve, limit, problem, space, used }: ServiceState["disks"][number]): string {
-	const kind = [reserve ? "reserva" : "", limit ? `limite de ${size(limit)}` : ""].filter(Boolean).map((text) => ` (${text})`).join("");
-	return `  ${name}${kind}: ${problem ?? `${size(used)} gravados, ${size(space?.free ?? 0)} livres`}`;
+	const kind = [reserve ? "reserve" : "", limit ? `limit of ${size(limit)}` : ""].filter(Boolean).map((text) => ` (${text})`).join("");
+	return `  ${name}${kind}: ${problem ?? `${size(used)} recorded, ${size(space?.free ?? 0)} free`}`;
 }
 export function formatState({ version, bridge, warnings, disks, cameras }: ServiceState, now = Date.now()): string {
 	return [
-		`MyLocalCam servidor ${version}`,
-		...(bridge === "ready" ? [] : ["O serviço de vídeo ainda não está pronto."]),
+		`MyLocalCam server ${version}`,
+		...(bridge === "ready" ? [] : ["The video service is not ready yet."]),
 		"",
-		"Câmeras",
-		...(cameras.length ? cameras.map((camera) => cameraLine(camera, now)) : ["  nenhuma. Use: mylocalcam-servidor importar <arquivo>"]),
+		"Cameras",
+		...(cameras.length ? cameras.map((camera) => cameraLine(camera, now)) : ["  none. Use: mylocalcam-server import <file>"]),
 		"",
-		"Discos",
-		...(disks.length ? disks.map(diskLine) : ["  nenhum. Use: mylocalcam-servidor disco adicionar <pasta>"]),
-		...(warnings.length ? ["", "Atenção", ...warnings.map((warning) => `  ${describeWarning(warning)}`)] : []),
+		"Disks",
+		...(disks.length ? disks.map(diskLine) : ["  none. Use: mylocalcam-server disk add <folder>"]),
+		...(warnings.length ? ["", "Warnings", ...warnings.map((warning) => `  ${describeWarning(warning)}`)] : []),
 	].join("\n");
 }
 
@@ -107,72 +108,78 @@ async function question(text: string, hidden = false): Promise<string> {
 function giveFolder(folder: string, data: string) {
 	if (process.platform !== "linux" || process.getuid?.() !== 0) return;
 	const own = path.join(folder, FOLDER);
-	if (!ownFolder(own)) throw new Error(`Já existe ${own} com outros arquivos. Mude o nome dela ou escolha outra pasta.`);
-	if (!existsSync(own)) mkdirSync(own);
+	if (!ownFolder(own)) throw new Error(`${own} already exists with other files. Rename it or choose another folder.`);
+	if (!existsSync(own)) mkdirSync(own, { mode: 0o750 });
 	const { uid, gid } = statSync(data);
 	const { status } = spawnSync("chown", ["-R", "--no-dereference", `${uid}:${gid}`, own]);
-	if (status !== 0) throw new Error("Não foi possível preparar a pasta do disco. Ele precisa estar em um formato do Linux, como ext4.");
+	if (status !== 0) throw new Error("Could not prepare the disk folder. It must use a Linux filesystem, such as ext4.");
 }
 
 export async function runCommand(typed: string[], places: Places): Promise<string> {
+	// Only the CLI process sets its language; paired clients keep their own language.
+	setLanguage("en");
+	if (!typed.length || (typed.length === 1 && ["help", "--help", "-h"].includes(typed[0]))) return HELP;
 	const { words, options } = parseArguments(typed);
 	const [command, ...rest] = words;
 	const send = <T = unknown>(name: string, ...args: unknown[]) => ask<T>(places.control, name, args);
-	const required = (index: number, what: string) => rest[index] ?? raise(`Informe ${what}.\n\n${HELP}`);
+	const required = (index: number, what: string) => rest[index] ?? raise(`Specify ${what}.\n\n${HELP}`);
 
-	if (command === "estado") return formatState(await send<ServiceState>("estado"));
-	if (command === "importar") {
-		const contents = readFileSync(required(0, "o arquivo do backup"), "utf8");
-		const { cameras } = await send<ServiceState>("estado");
-		if (cameras.length && !options.sim) {
-			const answer = await question(`Substituir as ${cameras.length} câmeras deste servidor? As gravações continuam. [s/N] `);
-			if (!/^s(im)?$/i.test(answer.trim())) return "Nada foi alterado.";
+	if (command === "status") return formatState(await send<ServiceState>("status"));
+	if (command === "import") {
+		const contents = readFileSync(required(0, "the backup file"), "utf8");
+		const { cameras } = await send<ServiceState>("status");
+		if (cameras.length && !options.yes) {
+			const answer = await question(`Replace the ${cameras.length} cameras on this server? Recordings will be kept. [y/N] `);
+			if (!/^y(es)?$/i.test(answer.trim())) return "Nothing was changed.";
 		}
 		const isProtected = contents.includes('"mylocalcam-protected"');
-		const password = isProtected ? await question("Senha do backup: ", true) : "";
-		return `${await send("importar", contents, password)} câmeras importadas.`;
+		const password = isProtected ? await question("Backup password: ", true) : "";
+		const count = await send<number>("import", contents, password);
+		return `${count} ${count === 1 ? "camera" : "cameras"} imported.`;
 	}
-	if (command === "parear")
-		return `${await send("parear")}\n\nNo computador, abra o MyLocalCam em Configurações > Onde ficam as câmeras e cole o código.\nEle vale 5 minutos e uma vez.`;
-	if (command === "computador") {
-		if (rest[0] === "remover") {
-			const name = rest.slice(1).join(" ") || raise("Informe o nome do computador.");
-			await send("computador remover", name);
-			return `Computador ${name} removido.`;
+	if (command === "pair")
+		return `${await send("pair")}\n\nOn your computer, open MyLocalCam in Settings > Where the cameras are and paste the code.\nThe code is valid for 5 minutes and can only be used once.`;
+	if (command === "computer") {
+		if (rest[0] === "remove") {
+			const name = rest.slice(1).join(" ") || raise("Specify the computer name.");
+			await send("computer remove", name);
+			return `Computer ${name} removed.`;
 		}
-		const { computers } = await send<ServiceState>("estado");
-		return computers.map(({ name, connected }) => `  ${name}${connected ? ": conectado" : ""}`).join("\n") || "Nenhum computador conectado ainda. Use: mylocalcam-servidor parear";
+		if (rest[0] !== "list" && rest.length) raise(`Unknown computer command: ${rest[0]}.\n\n${HELP}`);
+		const { computers } = await send<ServiceState>("status");
+		return computers.map(({ name, connected }) => `  ${name}${connected ? ": connected" : ""}`).join("\n") || "No computers connected yet. Use: mylocalcam-server pair";
 	}
 	if (command === "camera") {
-		const disk = options.disco;
-		const sound = options.som;
-		if (disk === undefined && sound === undefined) raise(`Informe --disco ou --som.\n\n${HELP}`);
-		if (sound !== undefined && sound !== "ligado" && sound !== "desligado") raise("Em --som, use ligado ou desligado.");
-		const automatic = /^autom[aá]tico$/i.test(String(disk));
-		const name = await send("camera", rest.join(" ") || raise("Informe o nome da câmera."), automatic ? null : (disk ?? false), sound === undefined ? null : sound === "ligado");
-		return `Câmera ${name} alterada.`;
+		const disk = options.disk;
+		const sound = options.audio;
+		if (disk === undefined && sound === undefined) raise(`Specify --disk or --audio.\n\n${HELP}`);
+		if (sound !== undefined && sound !== "on" && sound !== "off") raise("Use on or off with --audio.");
+		const automatic = /^auto$/i.test(String(disk));
+		const name = await send("camera", rest.join(" ") || raise("Specify the camera name."), automatic ? null : (disk ?? false), sound === undefined ? null : sound === "on");
+		return `Camera ${name} updated.`;
 	}
-	if (command === "disco") {
+	if (command === "disk") {
 		const [action] = rest;
-		if (action === "listar") return (await send<ServiceState>("estado")).disks.map(diskLine).join("\n") || "Nenhum disco.";
-		if (action === "adicionar") {
-			const folder = path.resolve(required(1, "a pasta do disco"));
-			const limit = typeof options.limite === "string" ? parseSize(options.limite) : null;
-			await send("disco conferir", folder, limit);
+		if (action === "list") return (await send<ServiceState>("status")).disks.map(diskLine).join("\n") || "No disks.";
+		if (action === "add") {
+			if (rest.length > 2) raise("Quote the disk folder if its path contains spaces.");
+			const folder = path.resolve(required(1, "the disk folder"));
+			const limit = typeof options.limit === "string" ? parseSize(options.limit) : null;
+			await send("disk check", folder, limit);
 			giveFolder(folder, places.data);
-			return `Disco ${await send("disco adicionar", folder, limit)} em uso.`;
+			return `Disk ${await send("disk add", folder, limit)} in use.`;
 		}
-		const name = required(1, "o nome do disco");
-		if (action === "reserva") {
-			await send("disco reserva", name, !options.desfazer);
-			return options.desfazer ? `Disco ${name} voltou ao uso normal.` : `Disco ${name} só será usado quando outro falhar.`;
+		const name = rest.slice(1).join(" ") || raise("Specify the disk name.");
+		if (action === "reserve") {
+			await send("disk reserve", name, !options.undo);
+			return options.undo ? `Disk ${name} returned to normal use.` : `Disk ${name} will only be used when another fails.`;
 		}
-		if (action === "remover") {
-			await send("disco remover", name);
-			return `Disco ${name} fora de uso. Os vídeos continuam nele.`;
+		if (action === "remove") {
+			await send("disk remove", name);
+			return `Disk ${name} no longer in use. Recordings are kept on it.`;
 		}
 	}
-	return HELP;
+	return raise(`Unknown command: ${words.join(" ")}.\n\n${HELP}`);
 }
 function raise(message: string): never {
 	throw new Error(message);

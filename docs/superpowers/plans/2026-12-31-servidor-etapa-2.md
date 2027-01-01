@@ -1,5 +1,7 @@
 # Servidor, etapa 2: app pelo servidor e celular ao vivo
 
+> Historical document: from v0.47.0, the package and CLI use English names. For current installation and command syntax, see the root README.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Execução nesta sessão, sem subagentes (limite do usuário).
 
 **Goal:** o app do PC trabalha pelo servidor, com a mesma interface, e o celular vê o ao vivo servido por ele.

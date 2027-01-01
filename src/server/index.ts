@@ -4,17 +4,17 @@ import { runCommand } from "./cli";
 import { type Places, startService } from "./service";
 
 const { env } = process;
-const data = env.MYLOCALCAM_DADOS ?? "/var/lib/mylocalcam";
+const data = env.MYLOCALCAM_DATA ?? "/var/lib/mylocalcam";
 const places: Places = {
 	data,
-	resources: env.MYLOCALCAM_RECURSOS ?? path.join(import.meta.dirname, "recursos"),
-	address: env.MYLOCALCAM_ENDERECO,
-	port: Number(env.MYLOCALCAM_PORTA) || SERVER_PORT,
-	control: env.MYLOCALCAM_CONTROLE ?? "/run/mylocalcam/controle.sock",
+	resources: env.MYLOCALCAM_RESOURCES ?? path.join(import.meta.dirname, "resources"),
+	address: env.MYLOCALCAM_ADDRESS,
+	port: Number(env.MYLOCALCAM_PORT) || SERVER_PORT,
+	control: env.MYLOCALCAM_CONTROL ?? "/run/mylocalcam/control.sock",
 };
 
 const typed = process.argv.slice(2);
-if (typed[0] === "servico") {
+if (typed[0] === "service") {
 	const service = await startService(places).catch((error: Error) => {
 		console.error(error.message);
 		process.exit(1);

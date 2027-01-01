@@ -1,5 +1,7 @@
 # Servidor, etapa 3: rever no app
 
+> Historical document: from v0.47.0, the package and CLI use English names. For current installation and command syntax, see the root README.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Execução nesta sessão, sem subagentes (limite do usuário).
 
 **Goal:** no app conectado ao servidor, achar um momento gravado, protegê-lo e salvá-lo, escolher o disco de cada câmera e ser avisado quando algo para de gravar.

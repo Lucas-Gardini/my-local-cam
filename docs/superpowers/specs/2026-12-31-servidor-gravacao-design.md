@@ -1,5 +1,7 @@
 # Servidor de gravação do MyLocalCam
 
+> Historical document: from v0.47.0, the package and CLI use English names. For current installation and command syntax, see the root README.
+
 Proposta para aprovação, 31/12/2026. Base: 0.41.0. Cada item diz se foi **pedido** pelo usuário ou se é uma **proposta** que ele ainda pode mudar.
 
 ## Por que

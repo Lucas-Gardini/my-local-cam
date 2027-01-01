@@ -13,22 +13,22 @@ const node = process.env.SMOKE_NODE ?? process.execPath;
 
 /** `mediaPort` is what go2rtc announces to the page: the port of the tunnel, and not its own. */
 async function startServer({ mediaPort } = {}) {
-	const base = fs.mkdtempSync(path.join(os.tmpdir(), "mylocalcam-servico-"));
+	const base = fs.mkdtempSync(path.join(os.tmpdir(), "mylocalcam-server-"));
 	const [api, rtc, port] = [await freePort(), await freePort(), await freePort()];
 	const env = {
 		...process.env,
-		MYLOCALCAM_DADOS: path.join(base, "dados"),
-		MYLOCALCAM_CONTROLE: path.join(base, "controle.sock"),
-		MYLOCALCAM_RECURSOS: path.join(root, "resources"),
-		MYLOCALCAM_ENDERECO: "127.0.0.1",
-		MYLOCALCAM_PORTA: String(port),
+		MYLOCALCAM_DATA: path.join(base, "data"),
+		MYLOCALCAM_CONTROL: path.join(base, "control.sock"),
+		MYLOCALCAM_RESOURCES: path.join(root, "resources"),
+		MYLOCALCAM_ADDRESS: "127.0.0.1",
+		MYLOCALCAM_PORT: String(port),
 	};
 	const disk = path.join(base, "discos", "teste");
-	fs.mkdirSync(env.MYLOCALCAM_DADOS);
+	fs.mkdirSync(env.MYLOCALCAM_DATA);
 	fs.mkdirSync(disk, { recursive: true });
-	const program = path.join(base, "servidor.mjs");
+	const program = path.join(base, "server.mjs");
 	const code = fs
-		.readFileSync(path.join(root, "out-server/servidor.mjs"), "utf8")
+		.readFileSync(path.join(root, "out-server/server.mjs"), "utf8")
 		.replaceAll("1984", api)
 		.replaceAll("8555", rtc)
 		.replace(/candidates: \[`[^`]+`\]/, `candidates: ["127.0.0.1:${mediaPort ?? rtc}"]`);
@@ -46,12 +46,12 @@ async function startServer({ mediaPort } = {}) {
 		} catch {}
 	}
 	async function start() {
-		state.service = spawn(node, [program, "servico"], { env, stdio: ["ignore", "pipe", "pipe"] });
+		state.service = spawn(node, [program, "service"], { env, stdio: ["ignore", "pipe", "pipe"] });
 		for (const stream of [state.service.stdout, state.service.stderr]) stream.on("data", (text) => (state.output += text));
 		for (let tries = 0; tries < 100; tries++) {
 			await wait(200);
 			try {
-				return command("estado");
+				return command("status");
 			} catch {}
 		}
 		throw new Error(`O serviço não respondeu\n${state.output}`);
@@ -65,7 +65,7 @@ async function startServer({ mediaPort } = {}) {
 	}
 	await start();
 	return {
-		base, disk, data: env.MYLOCALCAM_DADOS, state, command, start, kill,
+		base, disk, data: env.MYLOCALCAM_DATA, state, command, start, kill,
 		async stop() {
 			await kill();
 			await wait(500);
