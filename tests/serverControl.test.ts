@@ -97,7 +97,9 @@ it("routes every English CLI command to the local service with the same argument
 		await run("camera", "Gate", "--disk", "auto", "--audio", "off");
 		await run("camera", "Gate", "--audio", "off");
 		await run("camera", "Gate", "--disk", "drive");
-		await run("disk", "remove", "drive");
+		await run("disk", "reserve", "HD", "Backup");
+		await run("disk", "remove", "HD", "Backup");
+		await expect(run("disk", "add", folder, "Backup")).rejects.toThrow(/Quote/);
 		expect(calls).toEqual([
 			["pair", []], ["status", []], ["computer remove", ["My PC"]], ["status", []],
 			["import", ["{}", ""]], ["status", []],
@@ -105,7 +107,7 @@ it("routes every English CLI command to the local service with the same argument
 			["disk reserve", ["drive", true]], ["disk reserve", ["drive", false]],
 			["camera", ["Gate", "drive", true]], ["camera", ["Gate", null, false]],
 			["camera", ["Gate", false, false]], ["camera", ["Gate", "drive", null]],
-			["disk remove", ["drive"]],
+			["disk reserve", ["HD Backup", true]], ["disk remove", ["HD Backup"]],
 		]);
 		await expect(run("camera", "Gate", "--audio", "invalid")).rejects.toThrow(/on or off/);
 		await expect(run("computer", "invalid")).rejects.toThrow(/Unknown computer command/);

@@ -195,3 +195,18 @@ it("removing or changing a disk keeps its video", async () => {
 	const { id } = JSON.parse(readFileSync(path.join(base, "um/MyLocalCam/disco.json"), "utf8"));
 	expect((await disks.add(path.join(base, "um"), null)).id).toBe(id);
 });
+
+it("keeps a damaged disk identity untouched and out of the recording pool", async () => {
+	const file = path.join(mounted[0], "MyLocalCam", "disco.json");
+	writeFileSync(file, "{}");
+	await expect(open().add(mounted[0], null)).rejects.toThrow(/Invalid disk identity/);
+	expect(saved).toEqual([]);
+	expect(readFileSync(file, "utf8")).toBe("{}");
+});
+
+it("never truncates an existing file when probing disk writability", async () => {
+	const file = path.join(mounted[0], "MyLocalCam", ".teste");
+	writeFileSync(file, "keep");
+	await open().add(mounted[0], null);
+	expect(readFileSync(file, "utf8")).toBe("keep");
+});

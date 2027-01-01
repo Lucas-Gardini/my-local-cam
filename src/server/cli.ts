@@ -109,7 +109,7 @@ function giveFolder(folder: string, data: string) {
 	if (process.platform !== "linux" || process.getuid?.() !== 0) return;
 	const own = path.join(folder, FOLDER);
 	if (!ownFolder(own)) throw new Error(`${own} already exists with other files. Rename it or choose another folder.`);
-	if (!existsSync(own)) mkdirSync(own);
+	if (!existsSync(own)) mkdirSync(own, { mode: 0o750 });
 	const { uid, gid } = statSync(data);
 	const { status } = spawnSync("chown", ["-R", "--no-dereference", `${uid}:${gid}`, own]);
 	if (status !== 0) throw new Error("Could not prepare the disk folder. It must use a Linux filesystem, such as ext4.");
@@ -162,13 +162,14 @@ export async function runCommand(typed: string[], places: Places): Promise<strin
 		const [action] = rest;
 		if (action === "list") return (await send<ServiceState>("status")).disks.map(diskLine).join("\n") || "No disks.";
 		if (action === "add") {
+			if (rest.length > 2) raise("Quote the disk folder if its path contains spaces.");
 			const folder = path.resolve(required(1, "the disk folder"));
 			const limit = typeof options.limit === "string" ? parseSize(options.limit) : null;
 			await send("disk check", folder, limit);
 			giveFolder(folder, places.data);
 			return `Disk ${await send("disk add", folder, limit)} in use.`;
 		}
-		const name = required(1, "the disk name");
+		const name = rest.slice(1).join(" ") || raise("Specify the disk name.");
 		if (action === "reserve") {
 			await send("disk reserve", name, !options.undo);
 			return options.undo ? `Disk ${name} returned to normal use.` : `Disk ${name} will only be used when another fails.`;

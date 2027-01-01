@@ -118,8 +118,8 @@ export function createDisks({
 		}
 		if (identity !== disk.id) throw new Error("There is a different disk in this folder.");
 		if (tryWriting) {
-			const probe = path.join(rootOf(disk), PROBE);
-			const file = await open(probe, "w");
+			const probe = path.join(rootOf(disk), `${PROBE}-${randomUUID()}`);
+			const file = await open(probe, "wx");
 			try {
 				await file.write(randomUUID());
 				await file.sync();
@@ -225,16 +225,21 @@ export function createDisks({
 		examine,
 		async add(typed: string, limit: number | null): Promise<DiskSettings> {
 			const { folder, name, room } = await examine(typed, limit);
-			await mkdir(path.join(folder, FOLDER)).catch((error: NodeJS.ErrnoException) => {
+			await mkdir(path.join(folder, FOLDER), { mode: 0o750 }).catch((error: NodeJS.ErrnoException) => {
 				if (error.code !== "EEXIST") throw error;
 			});
 			const file = path.join(folder, FOLDER, IDENTITY);
 			// A disk that was already used here keeps its video.
-			const known = await readFile(file, "utf8").then((text) => String(JSON.parse(text).id), () => null);
-			const id = known ?? randomUUID();
+			const identity = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT") return null;
+				throw error;
+			});
+			const known: unknown = identity === null ? null : JSON.parse(identity)?.id;
+			if (identity !== null && (typeof known !== "string" || !known.trim())) throw new Error("Invalid disk identity.");
+			const id = typeof known === "string" ? known : randomUUID();
 			if (read().some((disk) => disk.id === id)) throw new Error("This disk is already in use under another name.");
 			if (!known) {
-				const handle = await open(file, "w");
+				const handle = await open(file, "wx");
 				try {
 					await handle.write(JSON.stringify({ id, name }));
 					await handle.sync();
