@@ -36,6 +36,12 @@ export const en = {
 	"Gravações": "Recordings",
 	"Ver o que foi gravado": "See what was recorded",
 	"Horário": "Time",
+	"Gravado das {0} às {1}": "Recorded from {0} to {1}",
+	"Gravado das {0} às {1}, em {2} trechos": "Recorded from {0} to {1}, in {2} pieces",
+	"Afastar": "Zoom out",
+	"Aproximar": "Zoom in",
+	"Dia inteiro": "Whole day",
+	"Só o gravado": "Recorded part",
 	"Continuar": "Play",
 	"Pausar": "Pause",
 	"Há 2 minutos": "2 minutes ago",
@@ -65,6 +71,6 @@ export const en = {
 const english = typeof navigator !== "undefined" && !/^pt/i.test(navigator.language || "pt");
 if (english && typeof document !== "undefined") document.documentElement.lang = "en";
 
-export function t(text, value) {
-	return ((english && en[text]) || text).replace("{0}", () => value);
+export function t(text, ...values) {
+	return ((english && en[text]) || text).replace(/\{(\d)\}/g, (_, index) => values[index]);
 }

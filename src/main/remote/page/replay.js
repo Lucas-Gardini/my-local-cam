@@ -1,6 +1,7 @@
 import { button, element } from "/dom.js";
 import { createReplay } from "/saved-player.js";
 import { t } from "/text.js";
+import * as line from "/timeline.js";
 import { clock, dayOf, shiftDay } from "/view.js";
 
 const DAY = 86400;
@@ -19,7 +20,7 @@ async function ask(camera, day, cut) {
 const stepName = (step) => `${step > 0 ? "+" : "−"}${Math.abs(step) >= 60 ? `${Math.abs(step) / 60} min` : `${Math.abs(step)} s`}`;
 
 /**
- * What the server recorded of one camera. `memory` keeps the day and the time for when the page
+ * What the server recorded of one camera. `memory` keeps the day, the time and the zoom for when the page
  * draws this screen again. `turn` applies the position of the picture.
  */
 export function openReplay(camera, memory, { turn, back, fullscreen }) {
@@ -31,6 +32,8 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 	const timeline = element("div", { className: "timeline", tabIndex: 0, role: "slider", ariaLabel: t("Horário") }, track, needle);
 	timeline.setAttribute("aria-valuemin", "0");
 	timeline.setAttribute("aria-valuemax", String(DAY));
+	const hours = element("div", { className: "hours", ariaHidden: "true" });
+	const summary = element("span", { className: "summary" });
 	const time = element("span", { className: "time", textContent: "--:--:--" });
 	const date = element("span", { className: "date" });
 	let state = null;
@@ -53,6 +56,16 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 	const sound = button(t("Som"), t("Ligar ou desligar o som"), () => replay.mute(!state?.player?.muted));
 	const steps = STEPS.map((step) => button(stepName(step), stepName(step), () => seconds() !== null && go(seconds() + step)));
 	const recent = button(t("Há 2 minutos"), t("Há 2 minutos"), () => replay.play(Math.max(state.day.start, Math.round(replay.now() - JUST_NOW))));
+	/** `memory.view` is null while the timeline goes along with what was recorded. */
+	const view = () => memory.view ?? line.fit(periods, seconds());
+	function look(next) {
+		memory.view = next;
+		if (state) draw();
+	}
+	const approach = (factor) => look(line.zoom(view(), factor, line.focusOf(view(), periods, seconds())));
+	const out = button("−", t("Afastar"), () => approach(2));
+	const closer = button("+", t("Aproximar"), () => approach(0.5));
+	const whole = button(t("Dia inteiro"), t("Dia inteiro"), () => look(line.isWholeDay(view()) ? null : line.WHOLE_DAY));
 	const before = button("‹", t("Dia anterior"), () => change(-1));
 	const after = button("›", t("Próximo dia"), () => change(1));
 
@@ -63,6 +76,7 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 	}
 	function change(step) {
 		memory.at = null;
+		memory.view = null;
 		void open(shiftDay(memory.day, step));
 	}
 	function notice() {
@@ -78,29 +92,63 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 		if (player?.status === "opening") return t("Abrindo a gravação…");
 		return player ? "" : t("Escolha um horário na linha do tempo.");
 	}
-	/** Which pieces are drawn, so that the timeline is not built again at each second. */
-	let drawn = null;
+	/** What was recorded, in seconds of the day, and what is drawn, so that it is not built again at each second. */
+	let periods = [];
+	let read = null;
+	let drawn = "";
+	let last = null;
+	const measure = () => state && draw();
+	function drawTimeline(at) {
+		const shown = view();
+		const width = timeline.clientWidth || 360;
+		const key = [shown.from, shown.to, width, JSON.stringify(periods)].join();
+		if (key === drawn) return;
+		drawn = key;
+		track.replaceChildren(
+			...line.draw(periods, shown, width).map((piece) => {
+				const node = element("span", {});
+				node.style.left = `${piece.left}%`;
+				node.style.width = `${piece.width}%`;
+				return node;
+			}),
+		);
+		hours.replaceChildren(
+			...line.ticks(shown, width).map(({ left, label }) => {
+				const node = element("span", { textContent: label });
+				node.style.left = `${left}%`;
+				return node;
+			}),
+		);
+		const day = line.isWholeDay(shown);
+		const only = day && line.isWholeDay(line.fit(periods, at));
+		whole.textContent = whole.ariaLabel = day && !only ? t("Só o gravado") : t("Dia inteiro");
+		// A disabled button would lose the focus of the remote control.
+		whole.setAttribute("aria-disabled", String(only));
+		out.setAttribute("aria-disabled", String(day));
+		closer.setAttribute("aria-disabled", String(shown.to - shown.from <= 600));
+		const text = line.summary(periods);
+		summary.textContent = !text ? "" : text.pieces > 1 ? t("Gravado das {0} às {1}, em {2} trechos", text.from, text.to, text.pieces) : t("Gravado das {0} às {1}", text.from, text.to);
+	}
 	function draw() {
 		const { day, player } = state;
 		status.textContent = notice();
-		if (day !== drawn) {
-			drawn = day;
-			const periods = day ? [...day.pieces, ...(day.recordingFrom === null ? [] : [{ from: day.recordingFrom, to: replay.now() }])] : [];
-			track.replaceChildren(
-				...periods.map(({ from, to }) => {
-					const [start, end] = [Math.max(from, day.start), Math.min(to, day.end)].map((at) => (at - day.start) / 1000 / DAY);
-					const node = element("span", {});
-					node.style.left = `${start * 100}%`;
-					node.style.width = `${Math.max(0, end - start) * 100}%`;
-					return node;
-				}),
+		if (day !== read) {
+			read = day;
+			const pieces = day ? [...day.pieces, ...(day.recordingFrom === null ? [] : [{ from: day.recordingFrom, to: replay.now() }])] : [];
+			periods = line.periodsOf(
+				pieces
+					.map(({ from, to }) => ({ from: (Math.max(from, day.start) - day.start) / 1000, to: (Math.min(to, day.end) - day.start) / 1000 }))
+					.filter(({ from, to }) => to > from),
 			);
 		}
 		const at = seconds();
 		if (at !== null) memory.at = player.at;
+		if (memory.view) memory.view = line.follow(memory.view, last, at);
+		last = at;
+		drawTimeline(at);
 		time.textContent = at === null ? "--:--:--" : clock(at);
 		needle.hidden = at === null;
-		if (at !== null) needle.style.left = `${(at / DAY) * 100}%`;
+		if (at !== null) needle.style.left = `${line.percent(view(), at)}%`;
 		timeline.setAttribute("aria-valuenow", String(Math.round(at ?? 0)));
 		timeline.setAttribute("aria-valuetext", time.textContent);
 		const running = player?.status === "playing" || player?.status === "opening";
@@ -116,15 +164,19 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 	}
 	timeline.addEventListener("click", (event) => {
 		const { left, width } = timeline.getBoundingClientRect();
-		void go(((event.clientX - left) / width) * DAY);
+		void go(line.timeAt(view(), (event.clientX - left) / width));
 	});
 	timeline.addEventListener("keydown", (event) => {
-		const step = { ArrowLeft: -600, ArrowRight: 600 }[event.key];
-		if (!step) return;
+		const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+		if (!side) return;
+		const step = side * line.arrowStep(view());
 		event.preventDefault();
 		event.stopPropagation();
 		void go((seconds() ?? (state?.day ? (replay.now() - state.day.start) / 1000 : 0)) + step);
 	});
+
+	const release = line.bindGestures(timeline, { view, change: look });
+	addEventListener("resize", measure);
 
 	turn(picture, camera);
 	const node = element(
@@ -135,8 +187,9 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 			"div",
 			{ className: "panel" },
 			element("div", { className: "row" }, button(t("← Voltar"), t("Voltar ao vivo"), back), element("strong", { textContent: camera.name }), before, date, after),
+			element("div", { className: "row" }, summary, out, closer, whole),
 			timeline,
-			element("div", { className: "hours", ariaHidden: "true" }, ...[0, 6, 12, 18, 24].map((hour) => element("span", { textContent: `${String(hour).padStart(2, "0")}h` }))),
+			hours,
 			element("div", { className: "row" }, toggle, time, ...steps, recent, sound, button(t("Tela cheia"), t("Tela cheia"), () => fullscreen(videos.find((video) => video.style.visibility === "visible") ?? videos[0]))),
 		),
 	);
@@ -150,6 +203,8 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 		node,
 		close() {
 			clearInterval(timer);
+			release();
+			removeEventListener("resize", measure);
 			replay.dispose();
 		},
 	};

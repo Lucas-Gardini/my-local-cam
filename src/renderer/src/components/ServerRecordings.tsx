@@ -200,7 +200,7 @@ export function ServerRecordings({
 						{t("Gravado")}
 					</span>
 				</RecordingControls>
-				<Timeline segments={segments} at={at} marked={marked} kept={protections} onSeek={(seconds) => segments.length && go(seconds)} />
+				<Timeline key={day} segments={segments} at={at} marked={marked} kept={protections} onSeek={(seconds) => segments.length && go(seconds)} />
 				<div className="flex min-h-8 flex-wrap items-center gap-2">
 					<button type="button" className={button} disabled={at === null} onClick={() => change("from")}>
 						{t("Marcar início")}

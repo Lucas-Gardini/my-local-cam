@@ -236,7 +236,7 @@ export function RecordingsView({
 							))}
 					</div>
 				</RecordingControls>
-				<Timeline segments={segments} at={at} onSeek={segments.length ? (time) => void play(time) : idle} />
+				<Timeline key={day} segments={segments} at={at} onSeek={segments.length ? (time) => void play(time) : idle} />
 			</footer>
 		</section>
 	);

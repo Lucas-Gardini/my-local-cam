@@ -415,7 +415,7 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 
 ### Rever gravações
 
-- No app, amplie uma câmera e use **Gravações**. Escolha o dia e clique na linha do tempo. Os espaços vazios são períodos sem gravação, e os horários são os do servidor.
+- No app, amplie uma câmera e use **Gravações**. Escolha o dia e clique na linha do tempo. Ela abre nas horas que têm gravação: use os botões de zoom, a roda do mouse ou **Dia inteiro**, e arraste para os lados. Os espaços vazios são períodos sem gravação, e os horários são os do servidor.
 - **Há 2 minutos** mostra o que acabou de acontecer.
 - Use **Marcar início** e **Marcar fim** para escolher um trecho. **Proteger trecho** impede que ele seja apagado; os protegidos ocupam no máximo 25% de cada disco. **Salvar no computador** copia os arquivos inteiros daquele período, de até 5 minutos cada, para a pasta de fotos.
 - Em **Configurações → Gravação contínua** ficam os discos, o disco e o som de cada câmera, e desde quando há vídeo guardado.
