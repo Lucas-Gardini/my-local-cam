@@ -213,6 +213,18 @@ it("reports committed media-pending creation and retries without duplicate", asy
 	expect(cameras).toHaveLength(1);
 });
 
+it("uma senha recusada aponta os outros canais do mesmo aparelho com a mesma senha", async () => {
+	registerCameraHandlers();
+	const channel = { ...input, xaddrs: "xm://10.0.0.5:34567/:0", lowQualityUrl: "", highQualityUrl: "" };
+	const first = await createCamera(channel);
+	const second = await createCamera({ ...channel, xaddrs: "xm://10.0.0.5:34567/:1" });
+	await createCamera({ ...channel, xaddrs: "xm://10.0.0.5:34567/:2", password: "outra" });
+	await createCamera({ ...channel, xaddrs: "xm://10.0.0.6:34567/:0" });
+	probe.mockResolvedValueOnce({ ok: false, reason: "authentication" });
+	const { refused } = await handlers.get("cameras:check")({}, first.id);
+	expect(refused).toEqual([first.id, second.id]);
+});
+
 it("indica a posição de cada câmera que falhou na importação", async () => {
 	const item = {
 		name: "Porta",
@@ -237,7 +249,7 @@ it("verifica a fonte salva sem resolver o cadastro de novo", async () => {
 	expect(probe).toHaveBeenCalledWith("rtsp://ana:key@cam/sd", false);
 	expect(probe).toHaveBeenCalledTimes(1);
 	probe.mockResolvedValueOnce({ ok: false, reason: "authentication" });
-	expect(await check()).toEqual({ ok: false, message: "autenticação recusada" });
+	expect(await check()).toEqual({ ok: false, message: "autenticação recusada", refused: [expect.stringMatching(/^porta-/)] });
 });
 it("não acusa a câmera quando o bridge está fora do ar", async () => {
 	registerCameraHandlers();

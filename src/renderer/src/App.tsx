@@ -132,7 +132,7 @@ function Workspace({
 	const server = useServerState();
 	const serverAway = !!server?.active && server.link !== "connected";
 	const checks = useChecks(camerasState.cameras);
-	const remoteWatchers = useRemote()?.devices.filter((device) => device.watching).length ?? 0;
+	const remoteWatchers = useRemote()?.devices.filter((device) => device.watching) ?? [];
 
 	const handleStatusChange = useCallback((cameraId: string, state: PlayerState | null) => {
 		setCameraStatuses((prev) => trackStatus(prev, cameraId, state));

@@ -24,7 +24,7 @@ if (!process.versions.electron) {
 }
 const part = process.argv.at(-1);
 const [API_PORT, RTC_PORT] = PARTS[part];
-const { app, BrowserWindow, dialog, globalShortcut, powerMonitor, powerSaveBlocker, screen, shell } = require("electron");
+const { app, BrowserWindow, dialog, globalShortcut, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } = require("electron");
 const dgram = require("node:dgram");
 const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
@@ -234,11 +234,16 @@ async function checkRemovals(run) {
 	const text = () => run("document.body.innerText");
 	const before = await data();
 	await click(run, "Câmeras");
-	assert.match(await text(), /Não verificada/i);
-	assert.doesNotMatch(await text(), /Sem sinal/i);
+	const button = (label) => `[...document.querySelectorAll("button")].some(b => !b.disabled && b.textContent.trim() === "${label}")`;
+	await until(run, `/Sem sinal/i.test(document.body.innerText) && ${button("Verificar agora")}`, "Abrir a tela não verificou as câmeras");
+	// Back again, the recent answer is enough.
+	await click(run, "Ao vivo");
+	await run("window.checking = 0; new MutationObserver(() => { if (document.body.innerText.includes('Não verificada')) window.checking++ }).observe(document.body, { childList: true, subtree: true, characterData: true })");
+	await click(run, "Câmeras");
+	assert.match(await text(), /Sem sinal/i, "Reabrir perdeu o resultado");
+	assert.equal(await run("window.checking"), 0, "Reabrir verificou de novo");
 	await click(run, "Verificar agora");
-	for (let i = 0; i < 40 && !/Sem sinal/i.test(await text()); i++) await wait(100);
-	assert.match(await text(), /Sem sinal/i);
+	await until(run, `/Sem sinal/i.test(document.body.innerText) && ${button("Verificar agora")}`, "Verificar agora não terminou");
 	await run('[...document.querySelectorAll("aside li button")].find(b => b.innerText.includes("Portão")).click()');
 	await wait(200);
 	await click(run, "Remover");
@@ -807,6 +812,16 @@ async function checkRecordings(run, win) {
 	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Adicionar todas")`, "O layout vazio não oferece as câmeras");
 	await click(run, "Adicionar todas");
 	await seeVideo(run);
+	// Straight from the grid, without opening the camera in HD.
+	await run('document.querySelector(".camera-card [title=\'Ver o que o DVR gravou\']").focus()');
+	await click(run, "Ver o que o DVR gravou");
+	await until(run, "document.querySelectorAll('[data-segment]').length === 2", "As gravações não abriram pela grade");
+	assert.equal(await run('Boolean(document.querySelector(".fixed .camera-card"))'), false, "Abrir as gravações ampliou a câmera");
+	await save("gravacoes-da-grade.png");
+	await escape(run);
+	await until(run, "!document.querySelector('section[aria-label^=Gravações]') && !document.querySelector('.fixed .camera-card')", "Esc não volta para a grade");
+	assert.equal(await run("document.activeElement?.title"), "Ver o que o DVR gravou", "O foco não voltou ao botão");
+	await seeVideo(run);
 	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`);
 	await until(run, 'document.querySelector(".fixed video")?.videoWidth === 320', "A câmera ampliada não abriu", 20_000);
 
@@ -977,6 +992,22 @@ async function checkDevices(run, win) {
 	await once(viewer, "open");
 	await wait(2300);
 	assert.deepEqual(kinds(), ["prevent-app-suspension"], "O computador pode suspender com alguém assistindo");
+	// Who is watching, one click away.
+	const notice = 'document.querySelector("aside [title=\'Ver quem está assistindo\']")';
+	const names = 'document.querySelector("[aria-label=\'Aparelhos assistindo agora\']")';
+	await until(run, `${notice}?.innerText.includes("1 aparelho assistindo")`, "O aviso de quem assiste não apareceu");
+	await run(`${notice}.click()`);
+	const [{ name: device }] = await run("myLocalCam.remote.state().then(s => s.devices)");
+	await until(run, `${names}?.innerText.includes(${JSON.stringify(device)})`, "A lista não mostra o aparelho");
+	if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, "assistindo.png"), (await win.webContents.capturePage()).toPNG());
+	await escape(run);
+	assert.equal(await run(`Boolean(${names})`), false, "Esc não fechou a lista");
+	assert.equal(await run(`document.activeElement === ${notice}`), true, "O foco não voltou ao aviso");
+	await run(`${notice}.click()`);
+	await until(run, `Boolean(${names})`, "A lista não abriu de novo");
+	await run('document.querySelector("main").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))');
+	await until(run, `!${names}`, "O clique fora não fechou a lista");
+	await run(`${notice}.click()`);
 	powerMonitor.isOnBatteryPower = () => true;
 	await wait(2300);
 	assert.deepEqual(kinds(), [], "Na bateria, o padrão é deixar suspender");
@@ -991,6 +1022,7 @@ async function checkDevices(run, win) {
 	viewer.terminate();
 	await wait(2300);
 	assert.deepEqual(kinds(), [], "O último aparelho saiu e o computador continua preso");
+	assert.equal(await run(`Boolean(${names} || ${notice})`), false, "A lista continua sem ninguém assistindo");
 	await checkRemotePage(run, origin, id, win);
 	await run("myLocalCam.remote.update({ enabled: false })");
 	await click(run, "Ao vivo");
@@ -1190,6 +1222,59 @@ async function checkExpand(run) {
 	await until(run, `document.querySelector(".camera-card video") !== window.old && !window.old.isConnected`, "Recarregar manteve a conexão");
 	await seeVideo(run);
 }
+/** The flat view of a fisheye camera: drawn, moved, kept and photographed as it is on screen. */
+async function checkFisheye(run, win) {
+	const folder = path.join(base, "olho");
+	fs.mkdirSync(folder);
+	dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+	await run("myLocalCam.photos.chooseFolder()");
+	const expanded = async () => {
+		await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`);
+		await until(run, 'document.querySelector(".fixed video")?.videoWidth === 320 && document.querySelector(".fixed .camera-card").innerText.includes("AO VIVO")', "A câmera ampliada não abriu", 20_000);
+	};
+	const flat = 'document.querySelector(".fixed canvas[aria-label$=\'imagem corrigida\']")';
+	const photo = async () => {
+		const had = new Set(fs.readdirSync(folder));
+		await click(run, "Salvar quadro PNG (S)");
+		const fresh = () => fs.readdirSync(folder).find((name) => name.endsWith(".png") && !had.has(name));
+		for (let i = 0; i < 25 && !fresh(); i++) await wait(200);
+		await wait(200);
+		const picture = nativeImage.createFromPath(path.join(folder, fresh()));
+		const pixels = picture.toBitmap();
+		let light = 0;
+		for (let i = 0; i < pixels.length; i += 4) light += pixels[i] + pixels[i + 1] + pixels[i + 2];
+		return { ...picture.getSize(), light: light / pixels.length, pixels };
+	};
+	await expanded();
+	assert.equal(await run(`Boolean(${flat})`), false, "A correção não pode vir ligada");
+	await click(run, "Corrigir imagem olho de peixe");
+	await until(run, `${flat}?.width > 400`, "A vista corrigida não apareceu");
+	await click(run, "Ajustar a lente");
+	await fill(run, "[data-fisheye-panel] select", "wall");
+	if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, "olho-de-peixe.png"), (await win.webContents.capturePage()).toPNG());
+	const before = await photo();
+	assert.deepEqual([before.width, before.height], await run(`[${flat}.width, ${flat}.height]`), "A foto não é a da vista");
+	assert.ok(before.light > 5, "A vista corrigida está preta");
+	await run(`{
+		const target = document.querySelector(".fixed .camera-card > button")
+		target.setPointerCapture = () => {}
+		const send = (type, x) => target.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: 300, bubbles: true }))
+		send("pointerdown", 500); send("pointermove", 300); send("pointerup", 300)
+	}`);
+	await wait(200);
+	const after = await photo();
+	let changed = 0;
+	for (let i = 0; i < after.pixels.length; i += 4) if (Math.abs(after.pixels[i] - before.pixels[i]) > 20) changed++;
+	assert.ok(changed > after.pixels.length / 4 / 50, "Arrastar não moveu a vista");
+	await escape(run);
+	await until(run, '!document.querySelector(".fixed .camera-card")', "A câmera não voltou para a grade");
+	await expanded();
+	await until(run, `${flat}?.width > 400`, "A correção não foi lembrada");
+	await click(run, "Corrigir imagem olho de peixe");
+	assert.equal(await run(`Boolean(${flat})`), false, "A correção não desligou");
+	await run("myLocalCam.photos.forgetFolder()");
+	await escape(run);
+}
 /** The opening waits for the camera, leaves by itself or by a key, and does not come back on a reload. */
 async function checkOpening(run, win) {
 	const shown = 'document.querySelector(".opening")';
@@ -1224,6 +1309,7 @@ async function checkCameras(run, win) {
 	await checkPhotos(run);
 	await checkTestPicture(run);
 	await checkTurn(run);
+	await checkFisheye(run, win);
 	await checkMeasures(run);
 	await checkAlerts(run);
 	await checkFall(run);
@@ -1605,6 +1691,21 @@ async function checkServer(run, win) {
 		};
 		await readable("ao vivo");
 		await checkSaved(run, folder, audit);
+		// A camera that is down: what the server kept of it is still one click away, in the grid.
+		const down = await run(`myLocalCam.cameras.create({ name: "Fora", xaddrs: "", username: "", password: "", lowQualityUrl: "rtsp://127.0.0.1:9/a", highQualityUrl: "" }).then(async (c) => { const l = await myLocalCam.layouts.getSelected(); await myLocalCam.layouts.update({ ...l, tiles: [...l.tiles, { id: "f", cameraId: c.id, x: 6, y: 0, width: 6, height: 5 }] }); return c.id })`);
+		// A page is not told of what it changed by itself.
+		win.webContents.send("session:change", "data");
+		const offline = `[...document.querySelectorAll(".camera-card")].find(c => c.getAttribute("aria-label") === "Fora")?.querySelector(".camera-offline-hatch")`;
+		const open = `[...(${offline}?.querySelectorAll("button") ?? [])].find(b => b.textContent.trim() === "Gravações")`;
+		await until(run, `Boolean(${open})`, "A câmera fora do ar não oferece as gravações", 50_000);
+		await audit("fora do ar");
+		await run(`${open}.click()`);
+		await until(run, `Boolean(document.querySelector('section[aria-label="Gravações de Fora"]'))`, "As gravações da câmera fora do ar não abriram");
+		await escape(run);
+		await until(run, `!document.querySelector("section[aria-label^=Gravações]")`, "Esc não volta para a grade");
+		await run(`myLocalCam.cameras.remove("${down}")`);
+		win.webContents.send("session:change", "data");
+		await until(run, `document.querySelectorAll(".camera-card").length === 1`, "A câmera não saiu da grade");
 		await click(run, "Configurações");
 		await until(run, `document.querySelector('[aria-label="Gravação de cada câmera"]')?.innerText.includes("gravando em teste")`, "Ajustes não mostra a gravação");
 		await run(`(() => { const s = document.querySelector('[aria-label="Disco de Renomeada"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "teste"); s.dispatchEvent(new Event("change", { bubbles: true })) })()`);
@@ -1844,7 +1945,7 @@ app.once("browser-window-created", (_, win) => {
 setTimeout(() => {
 	console.error(`Smoke timeout · ${part}`);
 	app.exit(1);
-}, 100_000).unref();
+}, part === "server" ? 200_000 : 100_000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
 	// Without a window, `quit` would end as a success.

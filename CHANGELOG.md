@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.49.0 — 2027-01-01
+
+- **Gravações direto da grade:** o botão **Gravações** aparece ao passar o mouse sobre a câmera, sem precisar ampliá-la. Com o servidor, também aparece em uma câmera fora do ar.
+- **Câmeras verificadas ao abrir a tela Câmeras**, uma por vez. Um resultado vale por 5 minutos, e sair da tela interrompe o resto. Depois de uma senha recusada, os outros canais do mesmo aparelho não são tentados, e a verificação automática espera 30 minutos. Com o servidor, atualize-o também para isso valer.
+- **Quem está assistindo:** clique no aviso da barra lateral para ver o nome dos aparelhos.
+- **Câmeras olho de peixe:** com a câmera ampliada, **Corrigir imagem olho de peixe** mostra uma vista plana, que você move arrastando e aproxima com a roda do mouse. O app procura o círculo da lente sozinho, e **Ajustar a lente** permite corrigir. Testado com fotos de lentes reais, mas ainda não com uma câmera: conte se funciona na sua.
+
 ## 0.48.0 — 2027-01-01
 
 - **Linha do tempo que mostra gravações curtas:** ela abre aproximada no período gravado, e não mais sempre em 24 horas, onde 5 minutos eram um risco quase invisível. Acima dela aparece o período, como "Gravado das 10:27 às 10:32".

@@ -1,7 +1,8 @@
 import { t } from "@shared/i18n";
 import logo from "../assets/logo.png";
 import type { SignalCount } from "../lib/cameraSignal";
-import { Cctv, Eye, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { Cctv, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { Watchers } from "./Watchers";
 
 export type AppPage = "viewer" | "cameras" | "editor" | "settings";
 
@@ -11,7 +12,7 @@ interface SidebarProps {
 	count: SignalCount;
 	onNavigate: (page: AppPage) => void;
 	/** Other devices watching through the remote access. */
-	remoteWatchers: number;
+	remoteWatchers: { id: string; name: string }[];
 }
 
 export function Sidebar({
@@ -105,19 +106,10 @@ export function Sidebar({
 				)}
 			</nav>
 
-			{remoteWatchers > 0 && (
-				<div
-					role="status"
-					title={t("Outros aparelhos assistindo agora")}
-					className="mt-auto flex w-full flex-col items-center gap-1 px-1 text-center text-xs leading-tight text-zinc-100"
-				>
-					<Eye className="h-4 w-4" aria-hidden />
-					{remoteWatchers === 1 ? t("1 aparelho assistindo") : t("{0} aparelhos assistindo", remoteWatchers)}
-				</div>
-			)}
+			<Watchers devices={remoteWatchers} onOpenSettings={auxiliary ? undefined : () => onNavigate("settings")} />
 
 			<div
-				className={`${remoteWatchers > 0 ? "" : "mt-auto"} flex flex-col items-center gap-1.5 pt-4`}
+				className={`${remoteWatchers.length ? "" : "mt-auto"} flex flex-col items-center gap-1.5 pt-4`}
 				title={t("{0} de {1} câmera(s) ao vivo{2}", onlineCount, totalCount, unverified ? t(" · {0} não verificada(s)", unverified) : "")}
 			>
 				{barCount > 0 && (

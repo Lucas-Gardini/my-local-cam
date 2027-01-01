@@ -398,6 +398,15 @@ export function CamerasPage({
 		}
 	}
 
+	// By itself on opening, and again for what changed after saving. It waits its turn in the same line as a save.
+	const { run: runChecks, stop: stopChecks } = checks;
+	const free = cameras.length > 0 && !saving && !testing;
+	useEffect(() => {
+		if (!free) return;
+		void runChecks(false);
+		return stopChecks;
+	}, [free, runChecks, stopChecks]);
+
 	const editingCamera = cameras.find((c) => c.id === editingId) ?? null;
 	const editingSignal = (editingId && signals[editingId]) || "unverified";
 	const editingCheck = editingCamera ? checks.resultOf(editingCamera) : undefined;
@@ -524,7 +533,7 @@ export function CamerasPage({
 						<button
 							type="button"
 							disabled={checks.checking || saving || testing}
-							onClick={() => void checks.run()}
+							onClick={() => void checks.run(true)}
 							className="settings-secondary flex items-center justify-center gap-1.5"
 						>
 							<RefreshCw className={`h-3.5 w-3.5 ${checks.checking ? "animate-spin motion-reduce:animate-none" : ""}`} />
@@ -548,8 +557,7 @@ export function CamerasPage({
 
 					{!editingId && (
 						<p className="px-1 pt-1 text-xs leading-relaxed text-zinc-400">
-							{t("O status aparece enquanto o vídeo está aberto ou ao clicar em")}{" "}
-							<span className="font-medium text-zinc-300">{t("Verificar agora")}</span>{t(". Use o editor de layout para organizá-las na grade.")}
+							{t("As câmeras são verificadas ao abrir esta tela. Use o editor de layout para organizá-las na grade.")}
 						</p>
 					)}
 				</aside>
