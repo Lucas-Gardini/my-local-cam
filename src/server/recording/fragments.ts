@@ -1,4 +1,4 @@
-import { readFragment, readTracks } from "../../main/clips/mp4";
+import { readFragment, readTracks, useAppleTag } from "../../main/clips/mp4";
 
 export interface Init {
 	/** `ftyp` and `moov`, which every file repeats at its start. */
@@ -51,7 +51,7 @@ export class FragmentReader {
 		if (!this.init) {
 			this.before.push(box);
 			if (type !== "moov") return null;
-			const tracks = readTracks(box);
+			const tracks = readTracks(useAppleTag(box));
 			for (const track of tracks) if (track.video) this.videos.add(track.id);
 			this.init = {
 				data: Buffer.concat(this.before),

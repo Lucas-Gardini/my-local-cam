@@ -105,6 +105,27 @@ export interface TrackInfo {
 	/** The four letters of the format, as `avc1`. */
 	codec: string;
 }
+/** Where the format of each track is, from the outside in. The entry comes after the version and the count. */
+export const TO_FORMAT = ["moov", "trak", "mdia", "minf", "stbl", "stsd"];
+export const FORMAT_TAG = HEADER + 8 + 4;
+/**
+ * go2rtc marks H.265 as `hev1`, which Safari and every player of Apple refuse. The header already has
+ * the parameter sets that `hvc1` asks for, so only these four letters change, in the same place.
+ */
+export const OLD_TAG = "hev1";
+export const APPLE_TAG = "hvc1";
+export function useAppleTag(moov: Buffer): Buffer {
+	const visit = (from: number, to: number, depth: number) => {
+		for (const box of boxes(moov, from, to)) {
+			if (box.type !== TO_FORMAT[depth]) continue;
+			if (depth < TO_FORMAT.length - 1) visit(box.body, box.to, depth + 1);
+			else if (moov.toString("latin1", box.from + FORMAT_TAG, box.from + FORMAT_TAG + 4) === OLD_TAG)
+				moov.write(APPLE_TAG, box.from + FORMAT_TAG, "latin1");
+		}
+	};
+	visit(0, moov.length, 0);
+	return moov;
+}
 export function readTracks(moov: Buffer): TrackInfo[] {
 	const [root] = boxes(moov, 0, moov.length);
 	return boxes(moov, root.body, root.to).flatMap((trak) => {
@@ -170,7 +191,7 @@ export class Mp4Index {
 			if (data.length < size) break;
 			const box = data.subarray(0, size);
 			if (type === "moov") {
-				this.moov = Buffer.from(box);
+				this.moov = useAppleTag(Buffer.from(box));
 				this.moovAt = this.end;
 			} else if (type === "moof") {
 				this.fragments.push(this.end);
