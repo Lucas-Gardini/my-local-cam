@@ -1563,7 +1563,7 @@ async function checkServer(run, win) {
 		await readable("ao vivo");
 		await checkSaved(run, folder, audit);
 		await click(run, "Configurações");
-		await until(run, `document.querySelector('[aria-label="Gravação de cada câmera"]')?.innerText.includes("recording on teste")`, "Ajustes não mostra a gravação");
+		await until(run, `document.querySelector('[aria-label="Gravação de cada câmera"]')?.innerText.includes("gravando em teste")`, "Ajustes não mostra a gravação");
 		await run(`(() => { const s = document.querySelector('[aria-label="Disco de Renomeada"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "teste"); s.dispatchEvent(new Event("change", { bubbles: true })) })()`);
 		await until(run, `myLocalCam.server.places().then(p => p.cameras[0].chosenDisk === "teste")`, "O disco da câmera não mudou");
 		await until(run, `document.body.innerText.includes("Computadores conectados") && document.body.innerText.includes("Vale no servidor")`, "Ajustes não mostra o servidor");
