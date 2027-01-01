@@ -102,8 +102,12 @@ jobs:
       - run: npm run build:server
       - name: Gerar o pacote
         run: bash scripts/pacote-servidor.sh
-      - name: Instalar, gravar, cortar a energia e retirar o disco
-        run: bash scripts/debian.sh
+      - name: Instalar por cima da versão publicada, gravar, cortar a energia e retirar o disco
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern 'MyLocalCam-Servidor-*-amd64.deb' --dir dist/anterior
+          bash scripts/debian.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-package

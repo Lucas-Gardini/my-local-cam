@@ -47,8 +47,19 @@ if [ "${1:-}" = religado ]; then
 	exit
 fi
 
+if [ -d /teste/anterior ]; then
+	apt-get install -y /teste/anterior/*.deb >/dev/null 2>&1 || fail "instalação da versão anterior"
+	until_ok "a versão anterior inicia" "says nenhuma"
+	old=$(dpkg-query -W -f '${Version}' mylocalcam-servidor)
+	key=$(sha256sum /var/lib/mylocalcam/chave)
+fi
 apt-get install -y /teste/dist/*.deb >/dev/null 2>&1 || fail "instalação"
 until_ok "o serviço inicia ao instalar" "says nenhuma"
+if [ -n "${old:-}" ]; then
+	[ "$(sha256sum /var/lib/mylocalcam/chave)" = "$key" ] || fail "a atualização trocou a chave dos dados"
+	[ "$(readlink -f /proc/"$(systemctl show -p MainPID --value mylocalcam-servidor)"/exe)" = "$node" ] || fail "o serviço ainda roda o programa antigo"
+	echo "ok: atualiza de $old para $(dpkg-query -W -f '${Version}' mylocalcam-servidor)"
+fi
 [ "$(ps -o user= -p "$(systemctl show -p MainPID --value mylocalcam-servidor)")" = mylocalca+ ] ||
 	[ "$(stat -c %U /proc/"$(systemctl show -p MainPID --value mylocalcam-servidor)")" = mylocalcam ] || fail "não roda com usuário próprio"
 systemctl is-enabled -q mylocalcam-servidor || fail "não inicia com o sistema"

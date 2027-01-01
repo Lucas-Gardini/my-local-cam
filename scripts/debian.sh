@@ -1,5 +1,6 @@
 #!/bin/bash
 # Instala o pacote do servidor em um Debian 13 com systemd, dentro do Docker, e grava uma câmera de teste.
+# Com um pacote em dist/anterior, começa por ele e atualiza, como no servidor de quem já usa.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 deb=$(ls dist/MyLocalCam-Servidor-*-amd64.deb | tail -1)
@@ -23,6 +24,7 @@ docker exec "$name" mkdir -p /teste/dist /teste/resources/go2rtc
 docker cp -q scripts "$name:/teste/scripts"
 docker cp -q resources/go2rtc/linux-x64 "$name:/teste/resources/go2rtc/linux-x64"
 docker cp -q "$deb" "$name:/teste/dist/"
+if [ -d dist/anterior ]; then docker cp -q dist/anterior "$name:/teste/anterior"; fi
 docker exec "$name" bash /teste/scripts/debian-instalado.sh
 # Como em uma queda de energia: a máquina para sem avisar e liga de novo.
 docker kill "$name" >/dev/null
