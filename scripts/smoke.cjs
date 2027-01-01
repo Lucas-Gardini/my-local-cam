@@ -1386,6 +1386,54 @@ async function checkCommand(run, win) {
 	if (windows) assert.deepEqual(taskbar, ["Layout padrão", "Entrada"]);
 	await run('myLocalCam.settings.setUnlockPassword(null, "test-only")');
 }
+/** Watches, protects and saves what the server has just recorded. */
+async function checkSaved(run, folder, audit) {
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`);
+	await until(run, 'document.querySelector(".fixed video")?.videoWidth === 320', "A câmera ampliada não abriu", 20_000);
+	await click(run, "Ver o que foi gravado");
+	await until(run, `document.querySelectorAll("[data-segment]").length > 0`, "A linha do tempo está vazia", 20_000);
+	await audit("gravações paradas");
+	await click(run, "Há 2 minutos");
+	const shown = `[...document.querySelectorAll("section video")].find(v => v.style.visibility === "visible")`;
+	await until(run, `${shown}?.videoWidth === 320 && ${shown}.currentTime > 0.5`, "A gravação de agora há pouco não abriu", 25_000);
+	const at = () => run('document.querySelector("[data-recording-at]").textContent');
+	const before = await at();
+	await click(run, "Marcar início");
+	await until(run, `document.querySelector("[data-recording-at]").textContent > "${before}"`, "O horário da gravação não anda");
+	await wait(1500);
+	await click(run, "Pausar");
+	const paused = await at();
+	await wait(700);
+	assert.equal(await at(), paused, "Pausar não parou a gravação");
+	await click(run, "Marcar fim");
+	await click(run, "Proteger trecho");
+	await until(run, `Boolean(document.querySelector('[aria-label="Trechos protegidos"] li') && document.querySelector("[data-kept]"))`, "O trecho protegido não apareceu");
+	await audit("gravações");
+	const had = new Set(fs.readdirSync(folder));
+	await click(run, "Salvar no computador");
+	await until(run, `/vídeos? salvos? no computador/i.test(document.body.innerText)`, "O fim da cópia não foi avisado", 20_000);
+	const saved = fs.readdirSync(folder).filter((name) => !had.has(name));
+	assert.ok(saved.length >= 1 && saved.every((name) => /^Renomeada .*\.mp4$/.test(name)), `Arquivos salvos: ${saved}`);
+	assert.ok(fs.statSync(path.join(folder, saved[0])).size > 20_000, "O vídeo salvo está vazio");
+	await click(run, "Retirar proteção");
+	await until(run, `!document.querySelector("[data-kept]")`, "A proteção não saiu");
+	// The present is the end, until the user asks for what has been recorded since.
+	await click(run, "Continuar");
+	await until(run, `document.body.innerText.includes("Você chegou ao momento atual.")`, "O fim da gravação não apareceu", 30_000);
+	await wait(10_500);
+	await click(run, "Continuar");
+	await until(run, `${shown}?.videoWidth === 320 && ${shown}.currentTime > 0.3 && !document.body.innerText.includes("momento atual")`, "O que veio depois não abriu", 20_000);
+	// From one file to the next.
+	const [first] = await run(`myLocalCam.cameras.list().then(async ([{ id }]) => (await myLocalCam.saved.day(id, document.querySelector("#recording-day").value)).pieces)`);
+	const end = new Date(first.to - 3000);
+	await fill(run, "#recording-time", [end.getHours(), end.getMinutes(), end.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":"));
+	await click(run, "Ir");
+	await until(run, `${shown}.dataset.file === "${first.file}" && ${shown}.currentTime > 1`, "A gravação não foi para o horário escolhido");
+	await until(run, `${shown}.dataset.file !== "${first.file}" && ${shown}.videoWidth === 320 && ${shown}.currentTime > 0.3`, "A gravação parou entre dois arquivos", 20_000);
+	await click(run, "Voltar ao vivo");
+	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+	await until(run, `!document.querySelector(".fixed video")`, "A câmera ampliada não fechou");
+}
 /** The app and the recording server as they are built, one against the other. */
 async function checkServer(run, win) {
 	const { startServer } = require("./servidor-teste.cjs");
@@ -1413,6 +1461,7 @@ async function checkServer(run, win) {
 		await click(run, "Copiar 1 câmera");
 		await until(run, "myLocalCam.cameras.list().then(l => l.length === 1)", "A cópia não chegou ao servidor");
 		assert.match(server.command("estado"), /Local/);
+		server.command("disco", "adicionar", server.disk, "--limite", "2GB");
 		await click(run, "Ao vivo");
 		await seeVideo(run, 30_000);
 		assert.equal(await run(`document.querySelector(".camera-card video").srcObject instanceof MediaStream`), true, "O vídeo não veio por WebRTC");
@@ -1472,7 +1521,11 @@ async function checkServer(run, win) {
 			}
 		};
 		await readable("ao vivo");
+		await checkSaved(run, folder, audit);
 		await click(run, "Configurações");
+		await until(run, `document.querySelector('[aria-label="Gravação de cada câmera"]')?.innerText.includes("gravando em teste")`, "Ajustes não mostra a gravação");
+		await run(`(() => { const s = document.querySelector('[aria-label="Disco de Renomeada"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "teste"); s.dispatchEvent(new Event("change", { bubbles: true })) })()`);
+		await until(run, `myLocalCam.server.places().then(p => p.cameras[0].chosenDisk === "teste")`, "O disco da câmera não mudou");
 		await until(run, `document.body.innerText.includes("Computadores conectados") && document.body.innerText.includes("Vale no servidor")`, "Ajustes não mostra o servidor");
 		await click(run, "Conectar outro computador");
 		await until(run, `document.body.innerText.includes("Copiar código")`, "Sem o código para outro computador");
@@ -1480,6 +1533,12 @@ async function checkServer(run, win) {
 		assert.equal(await run(`Boolean(document.querySelector("#remote-keep-awake"))`), false);
 
 		await click(run, "Ao vivo");
+		const identity = path.join(server.disk, "MyLocalCam/disco.json");
+		fs.renameSync(identity, `${identity}.fora`);
+		await until(run, `document.body.innerText.includes("O disco teste não está em uso")`, "O disco que saiu não virou aviso", 25_000);
+		await audit("aviso");
+		fs.renameSync(`${identity}.fora`, identity);
+		await until(run, `!document.body.innerText.includes("O disco teste não está em uso")`, "O aviso não saiu com a volta do disco", 25_000);
 		await server.kill();
 		await until(run, `document.querySelector("main").inert && document.body.innerText.includes("Servidor sem resposta")`, "A queda não apareceu");
 		await readable("sem resposta");

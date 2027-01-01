@@ -1,3 +1,5 @@
+import type { RecordingWarning } from "./recordingWarnings";
+
 /** `refused`: the server no longer knows this computer. The updates: the two versions do not understand each other. */
 export type LinkState = "connecting" | "connected" | "lost" | "refused" | "update-app" | "update-server";
 
@@ -30,6 +32,33 @@ export interface PairedComputers {
 export interface RecordingSummary {
 	recording: number;
 	cameras: number;
-	/** Ready to show. */
-	warnings: string[];
+	warnings: RecordingWarning[];
+}
+
+export interface DiskView {
+	name: string;
+	reserve: boolean;
+	working: boolean;
+	free: number;
+	total: number;
+	/** Taken by the recordings. */
+	used: number;
+	/** Only the disk of the system has one. */
+	limit: number | null;
+}
+export interface CameraPlace {
+	id: string;
+	name: string;
+	status: "opening" | "recording" | "failed" | "refused" | "no-disk" | "paused";
+	/** Where it records now. */
+	disk: string | null;
+	/** Null lets the server choose. */
+	chosenDisk: string | null;
+	sound: boolean;
+	/** When the oldest video that is still kept was recorded. */
+	oldest: number | null;
+}
+export interface RecordingPlaces {
+	disks: DiskView[];
+	cameras: CameraPlace[];
 }

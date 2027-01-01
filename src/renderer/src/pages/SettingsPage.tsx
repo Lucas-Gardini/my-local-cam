@@ -8,6 +8,7 @@ import { FloatingSettings } from "../components/FloatingSettings";
 import { HistorySettings } from "../components/HistorySettings";
 import { LogSettings } from "../components/LogSettings";
 import { PanelSettings } from "../components/PanelSettings";
+import { RecordingSettings } from "../components/RecordingSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
 import { Scope } from "../components/Scope";
 import { ServerSettings } from "../components/ServerSettings";
@@ -118,6 +119,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			</header>
 
 			{place && <ServerSettings server={place} />}
+			{server && reachable && <RecordingSettings />}
 
 			<section className="grid gap-6 border-t border-zinc-800/90 py-7 md:grid-cols-[240px_1fr]">
 				<div>

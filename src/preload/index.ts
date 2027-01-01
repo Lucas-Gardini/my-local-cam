@@ -96,6 +96,17 @@ const api: MyLocalCamApi = {
 		pairComputer: () => ipcRenderer.invoke(IPC_CHANNELS.computersPair),
 		removeComputer: (id) => ipcRenderer.invoke(IPC_CHANNELS.computersRemove, id),
 		recording: () => ipcRenderer.invoke(IPC_CHANNELS.recordingSummary),
+		places: () => ipcRenderer.invoke(IPC_CHANNELS.recordingPlaces),
+		setCamera: (id, change) => ipcRenderer.invoke(IPC_CHANNELS.recordingSetCamera, id, change),
+	},
+	saved: {
+		day: (cameraId, day) => ipcRenderer.invoke(IPC_CHANNELS.savedDay, cameraId, day),
+		cut: (cameraId) => ipcRenderer.invoke(IPC_CHANNELS.savedCut, cameraId),
+		protect: (cameraId, from, to) => ipcRenderer.invoke(IPC_CHANNELS.savedProtect, cameraId, from, to),
+		unprotect: (id) => ipcRenderer.invoke(IPC_CHANNELS.savedUnprotect, id),
+		download: (cameraId, day, from, to) => ipcRenderer.invoke(IPC_CHANNELS.savedDownload, cameraId, day, from, to),
+		downloadState: () => ipcRenderer.invoke(IPC_CHANNELS.savedDownloadState),
+		cancelDownload: () => ipcRenderer.invoke(IPC_CHANNELS.savedCancelDownload),
 	},
 
 	photos: {

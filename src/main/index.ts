@@ -42,6 +42,8 @@ import { createResume } from "./resume";
 import { serveCommands } from "./ipc/guard";
 import { registerServerMode, serverMode } from "./serverMode";
 import { SERVER_CHANNELS } from "./serverMode/places";
+import { tunnelHeaders } from "./serverMode/tunnel";
+import { registerDownloads, stopDownload } from "./downloads";
 import { x11Relaunch } from "./x11Relaunch";
 
 let mainWindow: BrowserWindow | null = null;
@@ -67,6 +69,7 @@ const sessionLock = createSessionLock({
 		invalidateCameraSources();
 		void go2rtcService.stop();
 		// This computer leaves, and the server goes on recording.
+		void stopDownload();
 		void serverMode.disconnect();
 	},
 });
@@ -159,15 +162,16 @@ async function bootstrap(): Promise<void> {
 	);
 	// The file renderer has an opaque origin. Restrict the exception to our own media sockets.
 	session.defaultSession.webRequest.onBeforeSendHeaders(
-		{ urls: ["ws://127.0.0.1:1984/*"] },
+		{ urls: ["ws://127.0.0.1:1984/*", "http://127.0.0.1:1984/*"] },
 		(request, done) => {
-			if (
-				isLocked() ||
-				!request.webContents ||
-				!isTrusted(request.webContents) ||
-				request.resourceType !== "webSocket" ||
-				new URL(request.url).pathname !== "/api/ws"
-			) {
+			const own = !isLocked() && !!request.webContents && isTrusted(request.webContents);
+			const { pathname } = new URL(request.url);
+			// The recordings of the server, through the tunnel.
+			if (own && serverMode.active() && request.resourceType === "media" && pathname === "/gravacao") {
+				done({ requestHeaders: { ...request.requestHeaders, ...tunnelHeaders } });
+				return;
+			}
+			if (!own || request.resourceType !== "webSocket" || pathname !== "/api/ws") {
 				done({ cancel: true });
 				return;
 			}
@@ -221,10 +225,11 @@ async function bootstrap(): Promise<void> {
 	registerClips();
 	registerRecordings();
 	stopAlerts = startOfflineAlerts(() => mainWindow, serverMode.active);
+	registerDownloads();
 	registerServerMode({
 		async leave() {
 			floating?.hide();
-			await Promise.all([stopClip(), closeRecordings()]);
+			await Promise.all([stopClip(), stopDownload(), closeRecordings()]);
 			history?.closeAll();
 			// Also stops a PTZ movement.
 			invalidateCameraSources();
@@ -281,7 +286,7 @@ async function shutdown(): Promise<void> {
 	lock();
 	await remote?.dispose();
 	// The clip still has to write its index.
-	await Promise.all([stopClip(), closeRecordings()]);
+	await Promise.all([stopClip(), stopDownload(), closeRecordings()]);
 	await stopCameraOperations();
 	await Promise.all([go2rtcService.stop(), serverMode.disconnect()]);
 	flushLog();

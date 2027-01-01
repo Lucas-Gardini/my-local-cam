@@ -1,3 +1,4 @@
+import { describeWarning } from "@shared/recordingWarnings";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -84,7 +85,7 @@ export function formatState({ version, bridge, warnings, disks, cameras }: Servi
 		"",
 		"Discos",
 		...(disks.length ? disks.map(diskLine) : ["  nenhum. Use: mylocalcam-servidor disco adicionar <pasta>"]),
-		...(warnings.length ? ["", "Atenção", ...warnings.map((warning) => `  ${warning}`)] : []),
+		...(warnings.length ? ["", "Atenção", ...warnings.map((warning) => `  ${describeWarning(warning)}`)] : []),
 	].join("\n");
 }
 

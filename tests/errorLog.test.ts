@@ -69,7 +69,7 @@ let folder: string;
 beforeEach(() => {
 	folder = mkdtempSync(path.join(tmpdir(), "mlc-log-"));
 });
-afterEach(() => rmSync(folder, { recursive: true, force: true }));
+afterEach(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
 const create = (maxFile?: number) =>
 	createErrorLog({
 		folder: path.join(folder, "registro"),

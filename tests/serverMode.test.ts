@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttp, request } from "node:http";
 import { type AddressInfo, connect, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,6 +12,7 @@ import { type Caller, createCaller } from "../src/main/commands";
 import { createAccess, type StoredDevice } from "../src/main/remote/access";
 import { createLink, type Link, type Target } from "../src/main/serverMode/link";
 import { pairWith } from "../src/main/serverMode/pair";
+import { saveFiles } from "../src/main/downloads/save";
 import { openTunnel, type Tunnel, tunnelHeaders } from "../src/main/serverMode/tunnel";
 import { type Certificate, openCertificate } from "../src/server/door/certificate";
 import { createDoor, type Door } from "../src/server/door/door";
@@ -46,6 +47,7 @@ async function openDoor(at = 0) {
 		about: { name: "teste", version: "0.0.0" },
 		run: (...args) => run(...args),
 		knows: (stream) => stream.startsWith("camera_"),
+		saved: (camera, file) => (camera === "a" && file === "1.mp4" ? path.join(folder, "1.mp4") : null),
 		admit: createAdmission(locks, () => "aparelho"),
 		bridgeUrl: () => `http://127.0.0.1:${portOf(bridge)}`,
 		webrtcPort: portOf(media),
@@ -213,6 +215,12 @@ it("carries the video only of known cameras, only to the pages of the app", asyn
 	expect(await get("/api/stream.mp4?src=camera_a_high&rotate=90", tunnelHeaders)).toEqual([200, "vídeo /api/stream.mp4?src=camera_a_high&rotate=90"]);
 	expect((await get("/api/stream.mp4?src=camera_a_high"))[0]).toBe(403);
 	expect((await get("/api/streams", tunnelHeaders))[0]).toBe(403);
+	writeFileSync(path.join(folder, "1.mp4"), "0123456789");
+	expect(await get("/gravacao?camera=a&arquivo=1.mp4", tunnelHeaders)).toEqual([200, "0123456789"]);
+	expect(await get("/gravacao?camera=a&arquivo=1.mp4", { ...tunnelHeaders, Range: "bytes=2-4" })).toEqual([206, "234"]);
+	expect((await get("/gravacao?camera=a&arquivo=1.mp4"))[0]).toBe(403);
+	expect((await get("/gravacao?camera=b&arquivo=1.mp4", tunnelHeaders))[0]).toBe(404);
+	expect((await get("/gravacao?camera=a&arquivo=../certificado.json", tunnelHeaders))[0]).toBe(404);
 
 	const rtc = connect(ports.webrtc, "127.0.0.1");
 	rtc.write("stun");
@@ -246,4 +254,26 @@ it("does not repeat to the camera a password it has just refused", async () => {
 	const [reply] = await watch(`ws://127.0.0.1:${ports.api}/api/ws?src=camera_b_low`, own);
 	expect(JSON.parse(reply)).toEqual({ type: "error", value: "mse: wrong user/pass" });
 	expect(heard).toHaveLength(1);
+});
+
+it("copies whole files, without replacing any and without leaving halves", async () => {
+	const { Readable } = await import("node:stream");
+	const out = path.join(folder, "videos");
+	(await import("node:fs")).mkdirSync(out);
+	writeFileSync(path.join(out, "Portão.mp4"), "antigo");
+	const wanted = (name: string, text: string, size = text.length) => ({ name, size, open: async () => Readable.from([Buffer.from(text)]) });
+	const steps: number[][] = [];
+	const save = (files: ReturnType<typeof wanted>[], signal = new AbortController().signal) => saveFiles({ folder: out, files, signal, progress: (...step) => steps.push(step) });
+	await save([wanted("Portão", "novo"), wanted("Sala", "outro")]);
+	expect(readdirSync(out).sort()).toEqual(["Portão (2).mp4", "Portão.mp4", "Sala.mp4"]);
+	expect(readFileSync(path.join(out, "Portão.mp4"), "utf8")).toBe("antigo");
+	expect(steps.at(-1)).toEqual([9, 9]);
+	await expect(save([wanted("Corte", "metade", 100)])).rejects.toThrow(/caiu/);
+	const stop = new AbortController();
+	const endless = { name: "Longo", size: 1e9, open: async () => new Readable({ read() { setTimeout(() => this.push(Buffer.alloc(10)), 5); } }) };
+	const running = save([endless], stop.signal);
+	setTimeout(() => stop.abort(), 50);
+	await expect(running).rejects.toThrow(/cancelada/);
+	expect(readdirSync(out)).toHaveLength(3);
+	await expect(saveFiles({ folder: path.join(folder, "nada"), files: [wanted("x", "x")], signal: new AbortController().signal, progress() {} })).rejects.toThrow(/pasta/);
 });

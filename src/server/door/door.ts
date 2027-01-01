@@ -8,6 +8,7 @@ import { z } from "zod";
 import { type Caller, createCaller } from "../../main/commands";
 import type { Access, StoredDevice } from "../../main/remote/access";
 import { isPrivateAddress } from "../../main/remote/address";
+import { sendFile } from "../../main/remote/sendFile";
 import { type Admit, openUpstream } from "../../main/remote/upstream";
 import { decodeWire, encodeWire, PROTOCOL } from "../../main/wire";
 import type { Certificate } from "./certificate";
@@ -26,6 +27,8 @@ interface Dependencies {
 	/** Of the cameras registered now, or opened by the server itself. */
 	knows(stream: string): boolean;
 	admit: Admit;
+	/** Where a recorded file is. Null if it is not in the catalog of that camera. */
+	saved(camera: string, file: string): string | null;
 	/** `http://` address of the local go2rtc. */
 	bridgeUrl(): string;
 	webrtcPort: number;
@@ -91,6 +94,12 @@ export function createDoor(deps: Dependencies) {
 			deps.changed();
 			response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ token, ...deps.about, protocol: PROTOCOL }));
 			return;
+		}
+		if ((request.method === "GET" || request.method === "HEAD") && url?.pathname === "/gravacao") {
+			if (!authorize(request)) return void response.writeHead(401).end();
+			const file = deps.saved(url.searchParams.get("camera") ?? "", url.searchParams.get("arquivo") ?? "");
+			if (!file) return void response.writeHead(404).end();
+			return sendFile(request, response, file);
 		}
 		if (request.method === "GET" && url?.pathname === "/trecho") {
 			if (!authorize(request)) return void response.writeHead(401).end();

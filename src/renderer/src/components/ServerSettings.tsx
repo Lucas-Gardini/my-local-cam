@@ -1,7 +1,10 @@
 import { locale, t } from "@shared/i18n";
-import type { LinkState, PairedComputers, RecordingSummary, ServerState } from "@shared/server.types";
+import { describeWarning } from "@shared/recordingWarnings";
+import type { LinkState, PairedComputers, ServerState } from "@shared/server.types";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { errorText } from "../lib/errorText";
 import { useUnsaved } from "../lib/unsaved";
+import { useRecordingSummary } from "../stores/serverStore";
 
 const field =
 	"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none";
@@ -141,27 +144,10 @@ export function ServerSettings({ server }: { server: ServerState }) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
-	const [summary, setSummary] = useState<RecordingSummary | null>(null);
 	const connected = link === "connected";
+	const summary = useRecordingSummary(connected);
 	const asking = !paired || connecting || link === "refused";
 	useUnsaved(!!code || address !== null);
-
-	useEffect(() => {
-		setSummary(null);
-		if (!connected) return;
-		let current = true;
-		const read = () =>
-			void window.myLocalCam.server
-				.recording()
-				.then((value) => current && setSummary(value))
-				.catch(() => {});
-		read();
-		const timer = window.setInterval(read, 5000);
-		return () => {
-			current = false;
-			window.clearInterval(timer);
-		};
-	}, [connected]);
 
 	async function run(work: () => Promise<unknown>) {
 		setBusy(true);
@@ -170,9 +156,7 @@ export function ServerSettings({ server }: { server: ServerState }) {
 		try {
 			await work();
 		} catch (problem) {
-			// Electron puts the name of the call before the message.
-			const text = problem instanceof Error ? problem.message.replace(/^Error invoking remote method .*?: (Error: )?/, "") : "";
-			setError(text || t("Não foi possível concluir. Tente novamente."));
+			setError(errorText(problem));
 		} finally {
 			setBusy(false);
 		}
@@ -238,7 +222,7 @@ export function ServerSettings({ server }: { server: ServerState }) {
 
 				{!!summary?.warnings.length && (
 					<ul aria-label={t("Avisos da gravação")} className="flex flex-col gap-1 text-xs text-amber-300">
-						{summary.warnings.map((warning) => (
+						{summary.warnings.map(describeWarning).map((warning) => (
 							<li key={warning}>{warning}</li>
 						))}
 					</ul>

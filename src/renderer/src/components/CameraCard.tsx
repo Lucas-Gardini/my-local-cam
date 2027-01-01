@@ -32,6 +32,7 @@ import { createReveal } from "../lib/reveal";
 import { describeFailure } from "../lib/streamFailure";
 import { useZoom } from "../lib/useZoom";
 import { formatZoom, visibleRect } from "../lib/zoom";
+import { useServer } from "../stores/serverStore";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
 import { CameraStatus } from "./CameraStatus";
@@ -55,7 +56,7 @@ interface CameraCardProps {
 	/** Present only where there is room for the buttons. */
 	onOrientationChange?: (cameraId: string, orientation: Orientation) => Promise<void>;
 	onStatusChange?: (cameraId: string, state: PlayerState | null) => void;
-	/** Present where the recordings of the DVR can be opened. */
+	/** Present where the recordings can be opened. */
 	onRecordings?: () => void;
 	/** Absent where cameras can't be edited. */
 	onEdit?: (cameraId: string) => void;
@@ -101,6 +102,7 @@ export function CameraCard({
 		reason: null,
 		downSince: null,
 	});
+	const server = useServer();
 	const [reload, setReload] = useState(0);
 	const [fitBusy, setFitBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -509,10 +511,10 @@ export function CameraCard({
 							{t("Padrão")}
 						</button>
 					)}
-					{onRecordings && camera.recordings && (
+					{onRecordings && (camera.recordings || server) && (
 						<button
 							type="button"
-							title={t("Ver o que o DVR gravou")}
+							title={server ? t("Ver o que foi gravado") : t("Ver o que o DVR gravou")}
 							onClick={onRecordings}
 							className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:bg-black/75"
 						>

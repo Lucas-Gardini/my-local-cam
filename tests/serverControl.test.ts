@@ -43,7 +43,7 @@ it("shows the state for a person to read", () => {
 	const state: ServiceState = {
 		version: "1.2.3",
 		bridge: "ready",
-		warnings: ["Garagem sem gravar: câmera indisponível."],
+		warnings: [{ kind: "camera", name: "Garagem", reason: "unavailable" }],
 		disks: [
 			{ id: "1", name: "hd", folder: "/srv/mylocalcam/hd", limit: null, reserve: false, capacity: 500 * 1024 ** 3, problem: null, since: now, space: { free: 100 * 1024 ** 3, total: 500 * 1024 ** 3 }, stuck: false, full: false, used: 380 * 1024 ** 3 },
 			{ id: "2", name: "velho", folder: "/srv/mylocalcam/velho", limit: null, reserve: true, capacity: 1, problem: "O disco não está montado.", since: now, space: null, stuck: false, full: false, used: 0 },
@@ -59,5 +59,5 @@ it("shows the state for a person to read", () => {
 	expect(text).toMatch(/Garagem.*senha recusada.*12:01/);
 	expect(text).toMatch(/hd.*380 GB.*100 GB livres/);
 	expect(text).toMatch(/velho.*reserva.*não está montado/);
-	expect(text).toMatch(/Atenção[^]*Garagem sem gravar/);
+	expect(text).toMatch(/Atenção[^]*Garagem não está gravando/);
 });

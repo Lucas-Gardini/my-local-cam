@@ -1,6 +1,7 @@
 import { t } from "@shared/i18n";
 import { useEffect, useState } from "react";
 import { watchClips } from "../lib/clips";
+import { watchDownloads } from "../lib/downloads";
 import { onPhotos, type PhotoResult } from "../lib/photos";
 
 const VISIBLE = 6000;
@@ -18,6 +19,7 @@ export function PhotoNotice() {
 	const [result, setResult] = useState<PhotoResult | null>(null);
 	useEffect(() => onPhotos((next) => setResult({ ...next })), []);
 	useEffect(() => watchClips(), []);
+	useEffect(() => watchDownloads(), []);
 	useEffect(() => {
 		if (!result) return;
 		const timer = window.setTimeout(() => setResult(null), VISIBLE);

@@ -5,7 +5,7 @@ import type { CameraQuality } from "@shared/settings.types";
 import { useEffect, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
 import { LayoutGrid } from "../components/LayoutGrid";
-import { RecordingsView } from "../components/RecordingsView";
+import { Recordings } from "../components/Recordings";
 import { sortTilesByReadingOrder } from "../lib/layoutPresets";
 import { keyboardBusy, viewerAction } from "../lib/viewerKeys";
 import { chooseQuality, type PlayerState } from "../lib/player";
@@ -160,7 +160,7 @@ export function ViewerPage({
 						fullscreen
 					/>
 					{recordings && (
-						<RecordingsView camera={expandedCamera} baseUrl={baseUrl} onClose={() => setRecordings(false)} />
+						<Recordings camera={expandedCamera} baseUrl={baseUrl} onClose={() => setRecordings(false)} />
 					)}
 				</div>
 			)}

@@ -6,6 +6,14 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.44.0 — 2026-12-31
+
+- **Rever pelo app o que o servidor gravou:** amplie uma câmera e use **Gravações**. A linha do tempo mostra o dia, com espaços vazios onde não houve gravação, e o vídeo segue de um arquivo para o outro. **Há 2 minutos** mostra o que acabou de acontecer. Uma câmera de DVR deixa escolher entre o servidor e o próprio DVR.
+- **Proteger e salvar um trecho:** marque o início e o fim. **Proteger trecho** impede que o período seja apagado, até 25% de cada disco. **Salvar no computador** copia os arquivos daquele período, de até 5 minutos cada, para a pasta de fotos.
+- **Gravação contínua nas configurações:** veja os discos e desde quando há vídeo de cada câmera, e escolha o disco e o som dela.
+- **Avisos da gravação:** câmera sem gravar há 2 minutos, disco que saiu ou disco cheio aparecem no topo do app e como notificação do sistema.
+- **Atualize os dois:** o app e o servidor precisam estar nesta versão para conversar. O servidor continua gravando enquanto isso.
+
 ## 0.43.0 — 2026-12-31
 
 - **O app usa o servidor de gravação:** em **Configurações → Onde ficam as câmeras**, cole o código que o servidor mostra e escolha o servidor. A interface é a mesma: ao vivo, PTZ, layouts, fotos, trechos e cadastro passam a funcionar por ele, e o computador não abre mais conexão direta com as câmeras. O topo mostra sempre onde elas estão, e cada grupo das configurações diz se vale no servidor ou só neste computador.

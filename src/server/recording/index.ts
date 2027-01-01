@@ -1,4 +1,4 @@
-import { FAILURES } from "../texts";
+import type { RecordingWarning } from "@shared/recordingWarnings";
 import { createCameraRecorder, type CameraRecorder, type RecorderState } from "./cameraRecorder";
 import type { Segment } from "./catalog";
 import { GB, toDelete } from "./cleanup";
@@ -157,16 +157,16 @@ export function createRecording({ cameras, settings, disks, bridgeUrl, log, isPr
 		segments,
 		describe,
 		gate,
-		/** What needs the attention of a person, ready to show. */
-		warnings(now = Date.now()): string[] {
-			const troubled = disks.describe().flatMap(({ name, problem, full, stuck }) => {
-				if (problem) return [`Disco ${name}: ${problem}`];
-				if (full) return [`Disco ${name}: cheio, e nada nele pode ser apagado.`];
-				return stuck ? [`Disco ${name}: quase cheio, e nada nele pode ser apagado.`] : [];
+		/** The file still being recorded, which is not in the catalog yet. */
+		current: (camera: string) => recorders.get(camera)?.recorder.open() ?? null,
+		warnings(now = Date.now()): RecordingWarning[] {
+			const troubled = disks.describe().flatMap(({ name, problem, full, stuck }): RecordingWarning[] => {
+				if (problem) return [{ kind: "disk", name }];
+				return full || stuck ? [{ kind: "disk-full", name, stopped: full }] : [];
 			});
-			const silent = describe().flatMap(({ name, status, since, reason }) => {
+			const silent = describe().flatMap(({ name, status, since, reason }): RecordingWarning[] => {
 				if (status === "recording" || status === "paused" || now - since < WARN_AFTER) return [];
-				return [`${name} sem gravar: ${status === "no-disk" ? "nenhum disco disponível" : reason ? FAILURES[reason] : "sem vídeo"}.`];
+				return [{ kind: "camera", name, reason: status === "no-disk" ? "no-disk" : reason }];
 			});
 			return [...troubled, ...silent];
 		},

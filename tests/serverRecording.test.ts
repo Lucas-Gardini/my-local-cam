@@ -106,7 +106,7 @@ it("cleans the oldest, and never while there is room", async () => {
 	free = GB / 2;
 	await recording.clean();
 	await expect.poll(status).toEqual({ a: "no-disk null" });
-	expect(recording.warnings().join()).toMatch(/um.*cheio/);
+	expect(recording.warnings()).toContainEqual({ kind: "disk-full", name: "um", stopped: true });
 });
 
 it("warns about what is not being recorded", async () => {
@@ -114,7 +114,7 @@ it("warns about what is not being recorded", async () => {
 	expect(recording.warnings()).toEqual([]);
 	mounted = [];
 	await disks.inspect();
-	expect(recording.warnings()).toEqual([expect.stringMatching(/um.*montado/)]);
+	expect(recording.warnings()).toEqual([{ kind: "disk", name: "um" }]);
 	await expect.poll(status).toEqual({ a: "no-disk null" });
-	expect(recording.warnings(Date.now() + 3 * 60_000)).toContainEqual(expect.stringMatching(/A sem gravar/));
+	expect(recording.warnings(Date.now() + 3 * 60_000)).toContainEqual({ kind: "camera", name: "A", reason: "no-disk" });
 });

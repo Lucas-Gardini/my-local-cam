@@ -2,9 +2,12 @@ import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import type { CameraLayout } from "@shared/layout.types";
-import type { ServerState } from "@shared/server.types";
+import type { RecordingSummary, ServerState } from "@shared/server.types";
 import type { OfflineAlerts } from "@shared/settings.types";
 import { z } from "zod";
+import { request } from "node:https";
+import type { IncomingMessage } from "node:http";
+import { describeWarning } from "@shared/recordingWarnings";
 import { showNotice } from "../alerts";
 import { catalog } from "../catalog";
 import { type Caller, createCaller, runCommand } from "../commands";
@@ -15,7 +18,7 @@ import { logError } from "../log";
 import { isPrivateAddress } from "../remote/address";
 import { createVersionedBackup, type SettingsBackupContents } from "../settings/settingsBackupService";
 import { applicationStore } from "../storage/applicationStore";
-import { createLink, type Link } from "./link";
+import { connection, createLink, type Link, type Target } from "./link";
 import { pairWith } from "./pair";
 import { INTERNAL, placeOf } from "./places";
 import { openTunnel, type Tunnel } from "./tunnel";
@@ -27,10 +30,23 @@ const noticeSchema = z.object({ title: z.string(), body: z.string() });
 let link: Link | null = null;
 let tunnel: Promise<Tunnel | null> | null = null;
 let alerts: OfflineAlerts | null = null;
+let server: Target | null = null;
+/** Already shown by the system, so that each problem is told once. */
+let told = new Set<string>();
 
 const isActive = () => !!applicationStore.getServer()?.active;
 const call = <T>(channel: string, ...args: unknown[]) =>
 	link ? (link.call(channel, app, args) as Promise<T>) : Promise.reject<T>(new Error(t("Servidor sem resposta.")));
+
+/** Something stopped recording, now or while this computer was away. */
+async function tellWarnings(): Promise<void> {
+	const { warnings } = await call<RecordingSummary>(C.recordingSummary).catch(() => ({ warnings: null }));
+	if (!warnings) return;
+	const texts = warnings.map(describeWarning);
+	const news = texts.filter((text) => !told.has(text));
+	told = new Set(texts);
+	if (news.length) showNotice(t("Servidor de gravação"), news.join("\n"));
+}
 
 /** Before the pages hear of a change, what the rest of the app knows must follow it. */
 async function refresh(using: Link | null): Promise<void> {
@@ -49,9 +65,10 @@ async function refresh(using: Link | null): Promise<void> {
 }
 
 function connect(): void {
-	const server = applicationStore.getServer();
-	if (link || !server?.active || isLocked()) return;
-	const target = { ...server, token: host().cipher.decrypt(server.token) };
+	const paired = applicationStore.getServer();
+	if (link || !paired?.active || isLocked()) return;
+	const target = { ...paired, token: host().cipher.decrypt(paired.token) };
+	server = target;
 	catalog.show({ cameras: [], layouts: [] });
 	let fell = false;
 	const current = createLink({
@@ -62,6 +79,7 @@ function connect(): void {
 				const { title, body } = noticeSchema.parse(data);
 				return showNotice(title, body);
 			}
+			if (kind === "recording") void tellWarnings();
 			if (kind === "data" || kind === "restore") await refresh(current);
 			publish(kind, page);
 		},
@@ -78,6 +96,7 @@ function connect(): void {
 			// The videos opened before the fall are dead, even the ones that still look alive.
 			if (fell) publish("resume");
 			fell = false;
+			void tellWarnings();
 		},
 	});
 	link = current;
@@ -121,6 +140,20 @@ export const serverMode = {
 	connect,
 	disconnect,
 	call,
+	/** A file of the server. Ends with the signal. */
+	get(path: string, signal: AbortSignal): Promise<IncomingMessage> {
+		const target = server;
+		if (!link || !target) return Promise.reject(new Error(t("Servidor sem resposta.")));
+		return new Promise((resolve, reject) => {
+			request({ host: target.address, port: target.port, path, signal, ...connection(target) }, (response) => {
+				if (response.statusCode === 200) return resolve(response);
+				response.resume();
+				reject(new Error(t("O servidor não tem mais esse vídeo.")));
+			})
+				.once("error", () => reject(new Error(t("Servidor sem resposta."))))
+				.end();
+		});
+	},
 	/** Null while the cameras of this computer are in use. */
 	alerts: () => (isActive() ? alerts : null),
 	async setAlerts(next: OfflineAlerts): Promise<void> {

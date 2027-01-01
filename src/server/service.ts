@@ -1,11 +1,13 @@
 import path from "node:path";
 import { hostname } from "node:os";
-import { setLanguage } from "@shared/i18n";
+import { setLanguage, t } from "@shared/i18n";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { encodePairing } from "@shared/pairingCode";
-import type { PairedComputers, RecordingSummary } from "@shared/server.types";
+import type { PairedComputers, RecordingPlaces, RecordingSummary } from "@shared/server.types";
 import type { OfflineAlerts } from "@shared/settings.types";
 import { offlineAlertsSchema } from "@shared/schemas";
+import type { RecordingWarning } from "@shared/recordingWarnings";
+import type { Protection } from "@shared/savedRecordings";
 import { createOfflineAlerts, INTERVAL } from "../main/alerts/offlineAlerts";
 import { answers } from "../main/alerts/reach";
 import { invalidateCameraSources, listCameras, toResolvedCamera, listResolvedCameras } from "../main/cameras/cameraRepository";
@@ -39,6 +41,8 @@ import { openJsonStore, readIfAny } from "./files";
 import { openCipher } from "./key";
 import { type CameraRecordingState, createRecording } from "./recording";
 import { createDisks } from "./recording/disks";
+import { createProtections } from "./recording/protections";
+import { createSaved } from "./recording/saved";
 import { openRecordingSettings } from "./recording/settings";
 
 declare const __VERSION__: string;
@@ -50,15 +54,15 @@ export interface Places {
 	/** Where the disks are mounted. */
 	disks: string;
 	control: string;
-	/** Where the computers of the user connect. */
-	/** The only one to listen on. Without it, all of the local network. */
+	/** The only address to listen on. Without it, all of the local network. */
 	address?: string;
+	/** Where the computers of the user connect. */
 	port: number;
 }
 export interface ServiceState {
 	version: string;
 	bridge: string;
-	warnings: string[];
+	warnings: RecordingWarning[];
 	disks: ReturnType<ReturnType<typeof createDisks>["describe"]>;
 	computers: { name: string; connected: boolean }[];
 	cameras: (CameraRecordingState & { chosenDisk: string | null; sound: boolean })[];
@@ -77,11 +81,11 @@ const say = (message: string) => console.log(message);
 
 export async function startService(places: Places) {
 	const file = path.join(places.data, "mylocalcam.json");
-	const saved = JSON.parse(readIfAny(file)?.toString("utf8") ?? "{}") as { cameras?: unknown[] };
+	const stored = JSON.parse(readIfAny(file)?.toString("utf8") ?? "{}") as { cameras?: unknown[] };
 	provideHost({
 		dataFolder: places.data,
 		resourcesFolder: places.resources,
-		cipher: openCipher(path.join(places.data, "chave"), !!saved.cameras?.length),
+		cipher: openCipher(path.join(places.data, "chave"), !!stored.cameras?.length),
 		openStore: (defaults) => openJsonStore(file, defaults),
 	});
 	applicationStore.initialize();
@@ -99,6 +103,12 @@ export async function startService(places: Places) {
 		log: say,
 		changed: () => recording.update(),
 	});
+	const periods = openJsonStore<{ periods: Protection[] }>(path.join(places.data, "protegidos.json"), { periods: [] });
+	const protections = createProtections({
+		read: () => periods.get("periods"),
+		write: (next) => periods.set("periods", next),
+		disks: () => disks.settings().map(({ name, capacity }) => ({ name, capacity, catalog: disks.catalog(name) })),
+	});
 	const recording = createRecording({
 		cameras: () =>
 			listCameras().flatMap((camera) => {
@@ -109,7 +119,9 @@ export async function startService(places: Places) {
 		disks,
 		bridgeUrl: go2rtcBaseUrl,
 		log: say,
+		isProtected: protections.isProtected,
 	});
+	const saved = createSaved({ catalogs: disks.catalogs, protections, current: recording.current, cut: recording.cut });
 
 	async function syncCameras() {
 		await go2rtcService.sync(listResolvedCameras()).catch((error) => logError("go2rtc", error));
@@ -140,6 +152,7 @@ export async function startService(places: Places) {
 		},
 		knows: (stream) => go2rtcService.hasStream(stream),
 		admit,
+		saved: saved.find,
 		bridgeUrl: go2rtcBaseUrl,
 		webrtcPort: WEBRTC_PORT,
 		changed: () => publish("computers"),
@@ -220,6 +233,44 @@ export async function startService(places: Places) {
 		const cameras = recording.describe().filter(({ status }) => status !== "paused");
 		return { recording: cameras.filter(({ status }) => status === "recording").length, cameras: cameras.length, warnings: recording.warnings() };
 	});
+	shared.handle(C.recordingPlaces, (): RecordingPlaces => ({
+		disks: disks.describe().map(({ name, reserve, problem, space, used, limit }) => ({
+			name, reserve, used, limit, working: problem === null, free: space?.free ?? 0, total: space?.total ?? 0,
+		})),
+		cameras: recording.describe().map(({ id, name, status, disk, oldest }) => {
+			const { disk: chosenDisk, sound } = settings.camera(id);
+			return { id, name, status, disk, oldest, chosenDisk, sound };
+		}),
+	}));
+	shared.handle(C.recordingSetCamera, (_caller, id, raw) => {
+		const camera = z.string().max(1024).parse(id);
+		const change = z.strictObject({ disk: z.string().max(200).nullable().optional(), sound: z.boolean().optional() }).parse(raw);
+		if (!listCameras().some((entry) => entry.id === camera)) throw new Error(t("Câmera não encontrada."));
+		if (change.disk && !settings.disks().some(({ name }) => name === change.disk)) throw new Error(t("Esse disco não existe mais."));
+		settings.setCamera(camera, change);
+		recording.update();
+		publish("recording");
+	});
+	const cameraId = z.string().max(1024);
+	const moment = z.number().int().positive();
+	shared.handle(C.savedDay, (_caller, camera, day) => saved.day(cameraId.parse(camera), z.string().regex(/^20\d\d-\d\d-\d\d$/).parse(day)));
+	shared.handle(C.savedCut, (_caller, camera) => saved.cut(cameraId.parse(camera)));
+	shared.handle(C.savedProtect, async (_caller, camera, from, to) => {
+		await saved.protect(cameraId.parse(camera), moment.parse(from), moment.parse(to));
+		publish("saved");
+	});
+	shared.handle(C.savedUnprotect, (_caller, id) => {
+		protections.remove(z.string().max(64).parse(id));
+		publish("saved");
+	});
+	/** Whoever is connected hears of a problem when it begins, and when it ends. */
+	let warned = "[]";
+	function reportWarnings() {
+		const now = JSON.stringify(recording.warnings());
+		if (now === warned) return;
+		warned = now;
+		publish("recording");
+	}
 	shared.handle(C.computersList, async (): Promise<PairedComputers> => ({
 		computers: access.list().map(({ id, name, lastSeen }) => ({ id, name, lastSeen, connected: door.connected(id) })),
 		pairing: await pairingCode(),
@@ -335,6 +386,7 @@ export async function startService(places: Places) {
 	const timers = [
 		setInterval(() => {
 			recording.update();
+			reportWarnings();
 			watchBridge();
 		}, UPDATE),
 		setInterval(() => void disks.inspect(), INSPECT),

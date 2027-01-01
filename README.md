@@ -312,7 +312,7 @@ Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem
 4. Use `sudo mylocalcam-servidor parear`. No app, abra **Configurações → Onde ficam as câmeras**, cole o código e escolha o servidor. Ele oferece copiar as câmeras e os layouts do computador.
 5. Confira com `sudo mylocalcam-servidor estado`.
 
-Os dois precisam estar na mesma versão ou em versões próximas; se não se entenderem, o app diz qual atualizar.
+Mantenha os dois na mesma versão: se não se entenderem, o app diz qual atualizar.
 
 ### O app pelo servidor
 
@@ -321,6 +321,17 @@ Os dois precisam estar na mesma versão ou em versões próximas; se não se ent
 - Para conectar outro computador, use **Conectar outro computador** nas configurações ou `parear` de novo. Quem se conecta controla tudo: remova os que não usa mais.
 - Se o endereço do servidor mudar, use **O endereço mudou**. Não é preciso outro código. Reservar um IP para ele no roteador evita isso.
 - Webcams USB ficam só no computador em que estão ligadas.
+
+### Rever gravações
+
+- No app, amplie uma câmera e use **Gravações**. Escolha o dia e clique na linha do tempo. Os espaços vazios são períodos sem gravação, e os horários são os do servidor.
+- **Há 2 minutos** mostra o que acabou de acontecer.
+- Use **Marcar início** e **Marcar fim** para escolher um trecho. **Proteger trecho** impede que ele seja apagado; os protegidos ocupam no máximo 25% de cada disco. **Salvar no computador** copia os arquivos inteiros daquele período, de até 5 minutos cada, para a pasta de fotos.
+- Em **Configurações → Gravação contínua** ficam os discos, o disco e o som de cada câmera, e desde quando há vídeo guardado.
+- Se uma câmera ficar 2 minutos sem gravar, ou um disco sair ou encher, o app aberto avisa.
+- Uma câmera em H.265 é gravada como veio. Se o computador não mostrar esse formato, o app diz isso, e o trecho pode ser salvo.
+
+### Comandos
 
 | Comando | O que faz |
 |---|---|

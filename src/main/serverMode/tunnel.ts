@@ -9,7 +9,10 @@ import { connection, type Link, type Target } from "./link";
 
 const MAX_BACKLOG = 16 * 1024 * 1024;
 const KEY_HEADER = "x-mylocalcam";
-/** Of this run, for the clips: another program cannot ask for the video by the plain address. */
+/** What a clip and a recording ask for, and where it is in the server. */
+const FILES: Record<string, string> = { "/api/stream.mp4": "/trecho", "/gravacao": "/gravacao" };
+const PASSED = ["content-type", "content-length", "content-range", "accept-ranges"];
+/** Of this run: another program cannot ask for the video by the plain address. The pages get it from the main process. */
 export const tunnelKey = randomBytes(24).toString("base64url");
 export const tunnelHeaders = { [KEY_HEADER]: tunnelKey };
 
@@ -47,12 +50,15 @@ export async function openTunnel(link: Link, target: Target, ports = { api: GO2R
 
 	const http = createHttp((request, response) => {
 		const url = new URL(request.url ?? "", "http://local");
-		if (request.method !== "GET" || url.pathname !== "/api/stream.mp4" || request.headers[KEY_HEADER] !== tunnelKey)
+		const place = Object.hasOwn(FILES, url.pathname) ? FILES[url.pathname] : null;
+		if (request.method !== "GET" || !place || request.headers[KEY_HEADER] !== tunnelKey)
 			return void response.writeHead(403).end();
+		const secured = connection(target);
 		const far = secureRequest(
-			{ host: target.address, port: target.port, path: `/trecho${url.search}`, ...connection(target) },
+			{ host: target.address, port: target.port, path: `${place}${url.search}`, ...secured, headers: { ...secured.headers, ...(request.headers.range && { Range: request.headers.range }) } },
 			(video) => {
-				response.writeHead(video.statusCode ?? 502, { "Content-Type": "video/mp4" });
+				response.writeHead(video.statusCode ?? 502, Object.fromEntries(PASSED.flatMap((name) => (video.headers[name] ? [[name, video.headers[name]]] : []))));
+				video.on("error", () => response.destroy());
 				video.pipe(response);
 			},
 		);

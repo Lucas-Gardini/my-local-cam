@@ -1,28 +1,18 @@
 import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
-import { DAY, type PlaybackState, type RecordingDay, type RecordingSegment } from "@shared/recordings";
-import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PlaybackState, RecordingDay, RecordingSegment } from "@shared/recordings";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPasswordGuard, forgetRefusal } from "../lib/passwordGuard";
 import { type PlayerState, toggleAudio } from "../lib/player";
-import { clock, dayOf, joined, moveDay, nearest, readClock } from "../lib/recordings";
+import { dayOf, joined, nearest } from "../lib/recordings";
 import { CameraPlayer } from "./CameraPlayer";
+import { colors, RecordingControls, RecordingHeader, recordingButton as button, Timeline } from "./RecordingParts";
 
-const STEPS = [-60, -10, 10, 60];
-const colors: Record<RecordingSegment["event"], string> = {
-	continuous: "bg-zinc-500",
-	motion: "bg-amber-400",
-	alarm: "bg-red-400",
-};
 const names: Record<RecordingSegment["event"], string> = {
 	continuous: t("Contínua"),
 	motion: t("Movimento"),
 	alarm: t("Alarme"),
 };
-const button =
-	"rounded-full border border-zinc-700 px-3 py-1.5 text-xs text-zinc-100 transition-colors hover:border-zinc-400 disabled:opacity-35";
-const field =
-	"rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-100 [color-scheme:dark] focus:border-zinc-400 focus:outline-none";
 const idle = () => {};
 
 /** The video has no size for a moment while it changes from MSE to WebRTC. */
@@ -39,52 +29,19 @@ function pictureReady(video: HTMLVideoElement) {
 	});
 }
 
-function Timeline({ segments, at, onSeek }: { segments: RecordingSegment[]; at: number | null; onSeek(at: number): void }) {
-	return (
-		<div>
-			<div
-				role="slider"
-				tabIndex={0}
-				aria-label={t("Horário")}
-				aria-valuemin={0}
-				aria-valuemax={DAY}
-				aria-valuenow={Math.round(at ?? 0)}
-				aria-valuetext={at === null ? t("Nenhum horário") : clock(at)}
-				className="relative h-9 cursor-pointer overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-				onClick={(event) => {
-					const { left, width } = event.currentTarget.getBoundingClientRect();
-					onSeek(((event.clientX - left) / width) * DAY);
-				}}
-				onKeyDown={(event) => {
-					const step = { ArrowLeft: -10, ArrowRight: 10, PageDown: -600, PageUp: 600 }[event.key];
-					if (!step) return;
-					event.preventDefault();
-					onSeek((at ?? 0) + step);
-				}}
-			>
-				{segments.map(({ from, to, event }) => (
-					<span
-						key={`${event}${from}`}
-						data-segment={event}
-						className={`absolute inset-y-1.5 min-w-px ${colors[event]}`}
-						style={{ left: `${(from / DAY) * 100}%`, width: `${((to - from) / DAY) * 100}%` }}
-					/>
-				))}
-				{at !== null && (
-					<span className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_0_1px_black]" style={{ left: `${(at / DAY) * 100}%` }} />
-				)}
-			</div>
-			<div aria-hidden className="mt-1 flex justify-between font-mono text-xs text-zinc-400">
-				{Array.from({ length: 13 }, (_, index) => (
-					<span key={index * 2}>{String(index * 2).padStart(2, "0")}h</span>
-				))}
-			</div>
-		</div>
-	);
-}
-
 /** What the DVR itself recorded. The app only shows it: nothing is copied to this computer. */
-export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraViewModel; baseUrl: string; onClose: () => void }) {
+export function RecordingsView({
+	camera,
+	baseUrl,
+	place,
+	onClose,
+}: {
+	camera: CameraViewModel;
+	baseUrl: string;
+	/** The choice between the server and the DVR. */
+	place?: ReactNode;
+	onClose: () => void;
+}) {
 	const [day, setDay] = useState(() => dayOf(new Date()));
 	const [result, setResult] = useState<RecordingDay | "loading" | "held">("loading");
 	const [stream, setStream] = useState<string | null>(null);
@@ -211,33 +168,9 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 			aria-label={t("Gravações de {0}", camera.name)}
 			className="fixed inset-0 z-[55] flex flex-col bg-zinc-950 text-zinc-100 focus:outline-none"
 		>
-			<header className="flex items-center justify-between gap-4 px-5 py-3">
-				<div className="min-w-0">
-					<p className="eyebrow">{t("Gravações do DVR")}</p>
-					<h2 className="truncate text-sm font-semibold">{camera.name}</h2>
-				</div>
-				<div className="flex items-center gap-1.5">
-					<button type="button" title={t("Dia anterior")} className={button} onClick={() => setDay(moveDay(day, -1))}>
-						<ChevronLeft size={14} />
-					</button>
-					<input
-						type="date"
-						id="recording-day"
-						aria-label={t("Dia")}
-						className={field}
-						value={day}
-						max={today}
-						onChange={({ target }) => /^20\d\d-\d\d-\d\d$/.test(target.value) && setDay(target.value)}
-					/>
-					<button type="button" title={t("Próximo dia")} className={button} disabled={day >= today} onClick={() => setDay(moveDay(day, 1))}>
-						<ChevronRight size={14} />
-					</button>
-					<button type="button" title={t("Voltar ao vivo")} className={`${button} ml-3 flex items-center gap-1.5`} onClick={onClose}>
-						<X size={14} />
-						{t("Ao vivo")}
-					</button>
-				</div>
-			</header>
+			<RecordingHeader title={t("Gravações do DVR")} name={camera.name} day={day} today={today} onDay={setDay} onClose={onClose}>
+				{place}
+			</RecordingHeader>
 
 			<div className="relative min-h-0 flex-1 bg-black">
 				{stream && (
@@ -282,47 +215,16 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 			</div>
 
 			<footer className="space-y-3 px-5 py-4">
-				<div className="flex flex-wrap items-center gap-2">
-					<button
-						type="button"
-						title={running ? t("Pausar") : t("Continuar")}
-						disabled={at === null}
-						onClick={toggle}
-						className="rounded-full bg-white p-2 text-zinc-950 transition-colors hover:bg-zinc-200 disabled:opacity-35"
-					>
-						{running ? <Pause size={15} /> : <Play size={15} />}
-					</button>
-					{STEPS.map((step) => (
-						<button key={step} type="button" className={button} disabled={at === null} onClick={() => at !== null && void play(at + step)}>
-							{step > 0 ? "+" : "−"}
-							{Math.abs(step) === 60 ? "1 min" : "10 s"}
-						</button>
-					))}
-					<span className="min-w-20 px-2 text-center font-mono text-sm tabular-nums" data-recording-at>
-						{at === null ? "--:--:--" : clock(at)}
-					</span>
-					<form
-						className="flex items-center gap-1.5"
-						onSubmit={(event) => {
-							event.preventDefault();
-							const wanted = readClock(String(new FormData(event.currentTarget).get("hora")));
-							if (wanted !== null) void play(wanted);
-						}}
-					>
-						<input type="time" name="hora" id="recording-time" step={1} aria-label={t("Ir para o horário")} className={field} />
-						<button type="submit" className={button} disabled={!segments.length}>
-							{t("Ir")}
-						</button>
-					</form>
-					<button
-						type="button"
-						title={muted ? t("Ativar áudio") : t("Silenciar")}
-						className={button}
-						disabled={!video || !audio}
-						onClick={() => video && toggleAudio(video)}
-					>
-						{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-					</button>
+				<RecordingControls
+					at={at}
+					running={running}
+					empty={!segments.length}
+					muted={muted}
+					audio={!!video && audio}
+					onToggle={toggle}
+					onGo={(time) => void play(time)}
+					onMute={() => video && toggleAudio(video)}
+				>
 					<div className="ml-auto flex gap-3 text-xs text-zinc-400">
 						{(Object.keys(names) as RecordingSegment["event"][])
 							.filter((event) => segments.some((segment) => segment.event === event))
@@ -333,7 +235,7 @@ export function RecordingsView({ camera, baseUrl, onClose }: { camera: CameraVie
 								</span>
 							))}
 					</div>
-				</div>
+				</RecordingControls>
 				<Timeline segments={segments} at={at} onSeek={segments.length ? (time) => void play(time) : idle} />
 			</footer>
 		</section>

@@ -48,7 +48,7 @@ export function ServerAway({
 		}
 	}
 	return (
-		<div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-[#050506] px-6 text-center">
+		<div className="absolute inset-0 z-[58] flex flex-col items-center justify-center gap-4 bg-[#050506] px-6 text-center">
 			<div role="status">
 				<h1 className="text-lg font-semibold text-zinc-100">{title}</h1>
 				{paired && (

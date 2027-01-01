@@ -1,4 +1,4 @@
-import type { ServerState } from "@shared/server.types";
+import type { RecordingSummary, ServerState } from "@shared/server.types";
 import { createContext, useContext, useEffect, useState } from "react";
 
 /** Follows the main process, whose connection falls and comes back on its own. */
@@ -25,6 +25,33 @@ export function useServerState() {
 		};
 	}, []);
 	return state;
+}
+
+const SUMMARY = 5000;
+/** Null without the server. The clock covers what changes without a warning. */
+export function useRecordingSummary(connected: boolean) {
+	const [summary, setSummary] = useState<RecordingSummary | null>(null);
+	useEffect(() => {
+		setSummary(null);
+		if (!connected) return;
+		let current = true;
+		const read = () =>
+			void window.myLocalCam.server
+				.recording()
+				.then((value) => current && setSummary(value))
+				.catch(() => {});
+		read();
+		const timer = window.setInterval(read, SUMMARY);
+		const off = window.myLocalCam.session.onChange((kind) => {
+			if (kind === "recording") read();
+		});
+		return () => {
+			current = false;
+			window.clearInterval(timer);
+			off();
+		};
+	}, [connected]);
+	return summary;
 }
 
 export const ServerContext = createContext<ServerState | null>(null);

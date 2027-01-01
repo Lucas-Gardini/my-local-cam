@@ -24,7 +24,8 @@ import type { CameraHistory, CameraReport } from "./history";
 import type { StreamStats } from "./streamStats";
 import type { PlaybackState, RecordingDay } from "./recordings";
 import type { RemoteKeepAwake, RemoteState } from "./remote.types";
-import type { PairedComputers, RecordingSummary, ServerState } from "./server.types";
+import type { DownloadState, SavedDay } from "./savedRecordings";
+import type { PairedComputers, RecordingPlaces, RecordingSummary, ServerState } from "./server.types";
 import type { CameraLayout, CreateLayoutInput } from "./layout.types";
 import type { AppPreferences, CameraQuality, MonitorInfo, UnlockResult, UpdatePreferencesInput, UpdateState } from "./settings.types";
 
@@ -196,6 +197,20 @@ export interface MyLocalCamApi {
 		pairComputer(): Promise<void>;
 		removeComputer(id: string): Promise<void>;
 		recording(): Promise<RecordingSummary>;
+		places(): Promise<RecordingPlaces>;
+		setCamera(id: string, change: { disk?: string | null; sound?: boolean }): Promise<void>;
+	};
+	/** What the recording server keeps. */
+	saved: {
+		day(cameraId: string, day: string): Promise<SavedDay>;
+		/** Closes the file being recorded, so what has just happened can be seen. */
+		cut(cameraId: string): Promise<void>;
+		protect(cameraId: string, from: number, to: number): Promise<void>;
+		unprotect(id: string): Promise<void>;
+		/** Every file that touches the period, to the folder of photos and clips. */
+		download(cameraId: string, day: string, from: number, to: number): Promise<{ state: "started" | "no-folder" } | { state: "failed"; message: string }>;
+		downloadState(): Promise<DownloadState>;
+		cancelDownload(): Promise<void>;
 	};
 
 	photos: {
@@ -386,6 +401,15 @@ export const IPC_CHANNELS = {
 	computersPair: "computers:pair",
 	computersRemove: "computers:remove",
 	recordingSummary: "recording:summary",
+	recordingPlaces: "recording:places",
+	recordingSetCamera: "recording:setCamera",
+	savedDay: "saved:day",
+	savedCut: "saved:cut",
+	savedProtect: "saved:protect",
+	savedUnprotect: "saved:unprotect",
+	savedDownload: "saved:download",
+	savedDownloadState: "saved:downloadState",
+	savedCancelDownload: "saved:cancelDownload",
 
 	photosSave: "photos:save",
 	photosChooseFolder: "photos:chooseFolder",
