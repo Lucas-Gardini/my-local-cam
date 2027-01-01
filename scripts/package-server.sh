@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build the server package for Debian 13 on Linux after npm run build:server.
 set -euo pipefail
+# Package directories must be traversable by the service even under a private build umask.
+umask 022
 cd "$(dirname "$0")/.."
 
 # Debian 13 ships Node.js 20; the service uses Node.js 24. Use the official checksum.
