@@ -110,6 +110,14 @@ body,
 	background: transparent;
 }
 
+/* What was recorded, on the timeline. */
+.recorded {
+	background-color: #a1a1aa;
+}
+html[data-theme="light"] .recorded {
+	background-color: #71717a;
+}
+
 /* Light theme keeps camera feeds dark while inverting chrome & panels cleanly. */
 html[data-theme="light"] {
 	color-scheme: light;

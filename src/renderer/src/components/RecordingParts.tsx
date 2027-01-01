@@ -1,12 +1,13 @@
 import { t } from "@shared/i18n";
 import { DAY, type RecordingSegment } from "@shared/recordings";
-import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clock, moveDay, readClock } from "../lib/recordings";
+import * as line from "../lib/timeline";
 
 const STEPS = [-60, -10, 10, 60];
 export const colors: Record<RecordingSegment["event"], string> = {
-	continuous: "bg-zinc-500",
+	continuous: "recorded",
 	motion: "bg-amber-400",
 	alarm: "bg-red-400",
 };
@@ -15,10 +16,9 @@ export const recordingButton =
 const field =
 	"rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-100 [color-scheme:dark] focus:border-zinc-400 focus:outline-none";
 
-type Period = { from: number; to: number };
-const place = ({ from, to }: Period) => ({ left: `${(from / DAY) * 100}%`, width: `${((to - from) / DAY) * 100}%` });
+const zoomButton = `${recordingButton} aria-disabled:cursor-default aria-disabled:opacity-35`;
 
-/** One day. Times are seconds since its midnight. */
+/** One day, or the part of it that has something. Times are seconds since its midnight. Use the day as its `key`. */
 export function Timeline({
 	segments,
 	at,
@@ -29,52 +29,147 @@ export function Timeline({
 	segments: RecordingSegment[];
 	at: number | null;
 	/** The period being chosen. */
-	marked?: Period | null;
+	marked?: line.Period | null;
 	/** Protected periods. */
-	kept?: Period[];
+	kept?: line.Period[];
 	onSeek(at: number): void;
 }) {
+	/** Null while it goes along with what was recorded. */
+	const [chosen, setChosen] = useState<line.Period | null>(null);
+	const [width, setWidth] = useState(900);
+	const [pointer, setPointer] = useState<number | null>(null);
+	const bar = useRef<HTMLDivElement>(null);
+	const periods = useMemo(() => line.periodsOf(segments), [segments]);
+	const recorded = line.fit(periods, at);
+	const view = chosen ?? recorded;
+	const whole = line.isWholeDay(view);
+	const current = useRef(view);
+	current.current = view;
+
+	useLayoutEffect(() => {
+		const node = bar.current;
+		if (!node) return;
+		const measure = () => setWidth(node.clientWidth || 900);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(node);
+		const change = (next: line.Period) => {
+			current.current = next;
+			setChosen(next);
+		};
+		const release = line.bindGestures(node, { view: () => current.current, change });
+		return () => {
+			observer.disconnect();
+			release();
+		};
+	}, []);
+	const before = useRef(at);
+	useEffect(() => {
+		const last = before.current;
+		before.current = at;
+		setChosen((view) => view && line.follow(view, last, at));
+	}, [at]);
+
+	const zoom = (factor: number) => setChosen(line.zoom(view, factor, line.focusOf(view, periods, at)));
+	const text = line.summary(periods);
+	const style = ({ left, width }: { left: number; width: number }) => ({ left: `${left}%`, width: `${width}%` });
+	const strip = (period: line.Period) => {
+		const where = line.place(view, period);
+		return where && style(where);
+	};
+	const markedStyle = marked && strip(marked);
+	const under = pointer === null ? null : line.timeAt(view, pointer);
+	const closest = view.to - view.from <= 600;
+	const onlyWhole = whole && line.isWholeDay(recorded);
 	return (
 		<div>
-			<div
-				role="slider"
-				tabIndex={0}
-				aria-label={t("Horário")}
-				aria-valuemin={0}
-				aria-valuemax={DAY}
-				aria-valuenow={Math.round(at ?? 0)}
-				aria-valuetext={at === null ? t("Nenhum horário") : clock(at)}
-				className="relative h-9 cursor-pointer overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-				onClick={(event) => {
-					const { left, width } = event.currentTarget.getBoundingClientRect();
-					onSeek(((event.clientX - left) / width) * DAY);
-				}}
-				onKeyDown={(event) => {
-					const step = { ArrowLeft: -10, ArrowRight: 10, PageDown: -600, PageUp: 600 }[event.key];
-					if (!step) return;
-					event.preventDefault();
-					onSeek((at ?? 0) + step);
-				}}
-			>
-				{segments.map((segment) => (
+			<div className="mb-2 flex min-h-8 items-center gap-1.5">
+				<p data-summary className="mr-auto text-xs tabular-nums text-zinc-200">
+					{text &&
+						(text.pieces > 1
+							? t("Gravado das {0} às {1}, em {2} trechos", text.from, text.to, text.pieces)
+							: t("Gravado das {0} às {1}", text.from, text.to))}
+				</p>
+				<button type="button" title={t("Afastar")} className={zoomButton} aria-disabled={whole} onClick={() => whole || zoom(2)}>
+					<ZoomOut size={14} />
+				</button>
+				<button type="button" title={t("Aproximar")} className={zoomButton} aria-disabled={closest} onClick={() => closest || zoom(0.5)}>
+					<ZoomIn size={14} />
+				</button>
+				<button
+					type="button"
+					className={zoomButton}
+					aria-disabled={onlyWhole}
+					onClick={() => onlyWhole || setChosen(whole ? null : line.WHOLE_DAY)}
+				>
+					{whole && !onlyWhole ? t("Só o gravado") : t("Dia inteiro")}
+				</button>
+			</div>
+			<div className="relative">
+				<div
+					ref={bar}
+					role="slider"
+					tabIndex={0}
+					aria-label={t("Horário")}
+					aria-valuemin={0}
+					aria-valuemax={DAY}
+					aria-valuenow={Math.round(at ?? 0)}
+					aria-valuetext={at === null ? t("Nenhum horário") : clock(at)}
+					className="relative h-9 cursor-pointer touch-pan-y overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+					onPointerMove={(event) => {
+						const { left, width } = event.currentTarget.getBoundingClientRect();
+						setPointer(event.pointerType === "mouse" ? Math.min(1, Math.max(0, (event.clientX - left) / width)) : null);
+					}}
+					onPointerLeave={() => setPointer(null)}
+					onClick={(event) => {
+						const { left, width } = event.currentTarget.getBoundingClientRect();
+						onSeek(line.timeAt(view, (event.clientX - left) / width));
+					}}
+					onKeyDown={(event) => {
+						const step = { ArrowLeft: -10, ArrowRight: 10, PageDown: -600, PageUp: 600 }[event.key];
+						if (!step) return;
+						event.preventDefault();
+						onSeek((at ?? 0) + step);
+					}}
+				>
+					{line.draw(segments, view, width).map(({ segment, ...where }) => (
+						<span
+							key={`${segment.event}${segment.from}`}
+							data-segment={segment.event}
+							className={`absolute inset-y-1.5 ${colors[segment.event]}`}
+							style={style(where)}
+						/>
+					))}
+					{kept.map((period) => {
+						const where = strip(period);
+						return where && <span key={`${period.from} ${period.to}`} data-kept className="absolute bottom-0 h-1.5 min-w-1 bg-emerald-400" style={where} />;
+					})}
+					{markedStyle && <span data-marked className="absolute top-0 h-1.5 min-w-1 bg-sky-400" style={markedStyle} />}
+					{at !== null && (
+						<span
+							data-needle
+							className="absolute inset-y-0 -ml-px w-0.5 bg-white shadow-[0_0_0_1px_black]"
+							style={{ left: `${line.percent(view, at)}%` }}
+						/>
+					)}
+				</div>
+				{pointer !== null && under !== null && (
 					<span
-						key={`${segment.event}${segment.from}`}
-						data-segment={segment.event}
-						className={`absolute inset-y-1.5 min-w-px ${colors[segment.event]}`}
-						style={place(segment)}
-					/>
-				))}
-				{kept.map((period) => (
-					<span key={`${period.from} ${period.to}`} data-kept className="absolute bottom-0 h-1.5 min-w-1 bg-emerald-400" style={place(period)} />
-				))}
-				{marked && <span data-marked className="absolute top-0 h-1.5 min-w-1 bg-sky-400" style={place(marked)} />}
-				{at !== null && (
-					<span className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_0_1px_black]" style={{ left: `${(at / DAY) * 100}%` }} />
+						aria-hidden
+						data-pointer
+						className="pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-xs tabular-nums text-zinc-100"
+						style={{ left: `clamp(5rem, ${pointer * 100}%, 100% - 5rem)` }}
+					>
+						{clock(under)}
+						{!periods.some(({ from, to }) => under >= from && under <= to) && <span className="font-sans"> · {t("sem gravação")}</span>}
+					</span>
 				)}
 			</div>
-			<div aria-hidden className="mt-1 flex justify-between font-mono text-xs text-zinc-400">
-				{Array.from({ length: 13 }, (_, index) => (
-					<span key={index * 2}>{String(index * 2).padStart(2, "0")}h</span>
+			<div aria-hidden className="relative mt-1 h-4 font-mono text-xs text-zinc-400">
+				{line.ticks(view, width).map(({ at, left, label }) => (
+					<span key={at} className="absolute -translate-x-1/2" style={{ left: `${left}%` }}>
+						{label}
+					</span>
 				))}
 			</div>
 		</div>

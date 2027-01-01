@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.48.0 — 2027-01-01
+
+- **Linha do tempo que mostra gravações curtas:** ela abre aproximada no período gravado, e não mais sempre em 24 horas, onde 5 minutos eram um risco quase invisível. Acima dela aparece o período, como "Gravado das 10:27 às 10:32".
+- **Zoom:** botões de aproximar e afastar, **Dia inteiro** e **Só o gravado**. Com a linha aproximada, arraste para os lados. A roda do mouse e dois dedos também aproximam.
+- **Horário ao passar o mouse**, com aviso onde não há gravação. Falhas curtas continuam visíveis entre os trechos.
+- Vale para as gravações do servidor e do DVR no app, e para a página do celular e da TV. Para a página, atualize também o servidor.
+
 ## 0.47.1 — 2027-01-01
 
 - **Pesquisa do Windows:** rodar o app em desenvolvimento no mesmo computador não faz mais a pesquisa abrir um Electron vazio no lugar do MyLocalCam instalado. Quem só usa o app instalado não precisa fazer nada.

@@ -871,6 +871,33 @@ async function checkRecordings(run, win) {
 	await click(run, "Continuar");
 	await until(run, `document.querySelector('[data-recording-at]').textContent > ${JSON.stringify(paused)}`, "Não continuou de onde parou", 15_000);
 	assert.ok(seconds(await at()) - seconds(paused) < 20);
+	// The timeline keeps the right time when it is closer, and dragging it does not choose another one.
+	const ruler = "document.querySelector('[role=slider][aria-label=\"Horário\"]')";
+	await go("10:30:00");
+	await until(run, "document.querySelector('[data-recording-at]').textContent.startsWith('10:30:0')", "Não foi para as 10:30");
+	await click(run, "Aproximar");
+	await click(run, "Aproximar");
+	const box = await run(`(({ left, top, width, height }) => ({ left, top, width, height }))(${ruler}.getBoundingClientRect())`);
+	const middle = Math.round(box.top + box.height / 2);
+	const mouse = (type, x, more) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: middle, button: "left", clickCount: 1, ...more });
+	const pointed = () => run("document.querySelector('[data-pointer]')?.textContent.slice(0, 8)");
+	const needle = () => run("document.querySelector('[data-needle]').getBoundingClientRect().left");
+	const start = await needle();
+	mouse("mouseMove", start + 30);
+	await until(run, "Boolean(document.querySelector('[data-pointer]'))", "O horário não aparece ao passar o mouse");
+	const wanted = await pointed();
+	mouse("mouseDown", start + 30);
+	mouse("mouseUp", start + 30);
+	await until(run, `document.querySelector('[data-recording-at]').textContent >= ${JSON.stringify(wanted)}`, "O clique não foi para o horário mostrado", 15_000);
+	assert.ok(seconds(await at()) - seconds(wanted) < 5, "O clique foi para outro horário");
+	await save("gravacoes-perto.png");
+	const [position, placed] = [await at(), await needle()];
+	mouse("mouseDown", box.left + box.width / 2);
+	for (const step of [10, 40, 80]) mouse("mouseMove", box.left + box.width / 2 + step, { modifiers: ["leftButtonDown"] });
+	mouse("mouseUp", box.left + box.width / 2 + 80);
+	await wait(400);
+	assert.ok((await needle()) - placed > 50, "Arrastar não moveu a linha do tempo");
+	assert.ok(Math.abs(seconds(await at()) - seconds(position)) < 5, "Arrastar mudou o horário do vídeo");
 	// Before the first recording, it goes to where there is one.
 	await go("08:00:00");
 	await until(run, "document.querySelector('[data-recording-at]').textContent.startsWith('10:00:0')", "Não foi para a primeira gravação");
@@ -1393,6 +1420,15 @@ async function checkSaved(run, folder, audit) {
 	await click(run, "Ver o que foi gravado");
 	await until(run, `document.querySelectorAll("[data-segment]").length > 0`, "A linha do tempo está vazia", 20_000);
 	await audit("gravações paradas");
+	// A few seconds have to be seen, and the whole day is one click away.
+	assert.match(await run('document.querySelector("[data-summary]").textContent'), /^Gravado das \d\d:\d\d.* às \d\d:\d\d/);
+	const thickness = () => run('document.querySelector("[data-segment]").getBoundingClientRect().width');
+	assert.ok((await thickness()) >= 2.9, "O trecho curto quase não aparece");
+	await click(run, "Dia inteiro");
+	await until(run, `[...document.querySelectorAll("[role=slider] ~ *, [aria-hidden] span")].some(n => n.textContent === "24h")`, "O dia inteiro não apareceu");
+	assert.ok((await thickness()) >= 2.9, "O trecho curto some no dia inteiro");
+	await audit("gravações dia inteiro");
+	await click(run, "Só o gravado");
 	await click(run, "Há 2 minutos");
 	const shown = `[...document.querySelectorAll("section video")].find(v => v.style.visibility === "visible")`;
 	await until(run, `${shown}?.videoWidth === 320 && ${shown}.currentTime > 0.5`, "A gravação de agora há pouco não abriu", 25_000);
@@ -1451,6 +1487,12 @@ async function openPhone(run, id) {
 	await push("Ampliar Renomeada");
 	await push("Ver o que foi gravado");
 	await until(page, `document.querySelectorAll(".track span").length > 0`, "A página não mostra o que foi gravado");
+	await photo("parado");
+	assert.ok((await page(`document.querySelector(".track span").getBoundingClientRect().width`)) >= 2.9, "O trecho curto quase não aparece no celular");
+	await push("Dia inteiro");
+	await until(page, `[...document.querySelectorAll(".hours span")].at(-1).textContent === "24h"`, "O celular não mostra o dia inteiro");
+	await photo("dia inteiro");
+	await push("Só o gravado");
 	await push("Há 2 minutos");
 	const shown = `[...document.querySelectorAll(".replay video")].find(v => v.style.visibility === "visible")`;
 	const time = `document.querySelector(".time").textContent`;
@@ -1461,9 +1503,10 @@ async function openPhone(run, id) {
 	const paused = await page(time);
 	await push("+10 s");
 	await until(page, `${time} > "${paused}"`, "O salto não andou");
+	const ahead = await page(time);
 	await page(`document.querySelector(".timeline").focus()`);
 	await press("ArrowLeft");
-	await until(page, `${time} < "${paused}"`, "A seta não voltou a gravação");
+	await until(page, `${time} < "${ahead}"`, "A seta não voltou a gravação");
 	await press("ArrowDown");
 	assert.equal(await page(`document.activeElement.tagName`), "BUTTON", "A seta não sai da linha do tempo");
 	window.setSize(960, 540);

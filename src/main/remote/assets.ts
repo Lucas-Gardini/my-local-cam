@@ -1,4 +1,5 @@
 import savedPlayer from "../../renderer/src/lib/saved-player.js?raw";
+import timeline from "../../renderer/src/lib/timeline.js?raw";
 import videoClient from "../../renderer/src/lib/video-rtc.js?raw";
 import app from "./page/app.js?raw";
 import icon180 from "./page/icon-180.png?inline";
@@ -26,6 +27,7 @@ export const pageAssets: Record<string, { type: string; body: string | Buffer }>
 	"/replay.js": text("text/javascript", replay),
 	"/saved-player.js": text("text/javascript", savedPlayer),
 	"/text.js": text("text/javascript", texts),
+	"/timeline.js": text("text/javascript", timeline),
 	"/view.js": text("text/javascript", viewer),
 	"/video-rtc.js": text("text/javascript", videoClient),
 	"/style.css": text("text/css", style),
