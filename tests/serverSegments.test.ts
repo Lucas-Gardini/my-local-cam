@@ -114,3 +114,33 @@ it("leaves nothing when no frame arrived", async () => {
 	expect(await (await record([])).finish()).toBeNull();
 	expect(readdirSync(folder)).toEqual([]);
 });
+
+// Safari and the players of Apple refuse `hev1`, the tag go2rtc writes.
+const hevc = Buffer.concat([opening({ video: "hev1", audio: "fLaC" }), ...pieces]);
+const onlyFile = () => {
+	const [name] = readdirSync(folder);
+	return { name, data: readFileSync(path.join(folder, name)) };
+};
+
+it("records H.265 with the tag that Apple opens, in the whole file and in the catalog", async () => {
+	const reader = new FragmentReader();
+	const fragments = reader.feed(hevc);
+	if (!reader.init) throw new Error();
+	expect(reader.init.video).toBe("hvc1");
+	const segment = await openSegment(folder, start, reader.init);
+	await segment.write(fragments);
+	expect(await segment.finish()).toMatchObject({ video: "hvc1", audio: "fLaC" });
+	const { name, data } = onlyFile();
+	expect(data.includes("hev1")).toBe(false);
+	expect(read(data).tracks[0].samples).toEqual(["completo-1", "parcial-1", "completo-2"]);
+	expect(await describeFile(path.join(folder, name))).toMatchObject({ video: "hvc1", audio: "fLaC" });
+});
+
+it("recovers with the same tag a file that an older version left open", async () => {
+	writeFileSync(path.join(folder, "20261231T221503123Z.gravando.mp4"), hevc);
+	expect(await recoverSegment(path.join(folder, "20261231T221503123Z.gravando.mp4"))).toMatchObject({ video: "hvc1", audio: "fLaC" });
+	const { name, data } = onlyFile();
+	expect(name).toBe("20261231T221503123Z.mp4");
+	expect(read(data).tracks[0].format).toContain("hvc1");
+	expect(read(data).tracks[0].samples).toEqual(["completo-1", "parcial-1", "completo-2"]);
+});

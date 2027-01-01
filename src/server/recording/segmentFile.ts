@@ -1,6 +1,6 @@
 import { type FileHandle, open, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
-import { Mp4Index, readDuration, readTracks } from "../../main/clips/mp4";
+import { Mp4Index, readDuration, readTracks, useAppleTag } from "../../main/clips/mp4";
 import type { Fragment, Init } from "./fragments";
 
 export interface SavedFile {
@@ -206,7 +206,8 @@ export async function recoverSegment(file: string): Promise<SavedFile | null> {
 		await unlink(file);
 		return null;
 	}
-	const tracks = readTracks(moov);
+	// The index that closes the file already has this tag.
+	const tracks = readTracks(useAppleTag(moov));
 	return close(handle, index, from, folder, name, {
 		video: tracks.find(({ video }) => video)?.codec ?? null,
 		audio: tracks.find(({ video }) => !video)?.codec ?? null,
