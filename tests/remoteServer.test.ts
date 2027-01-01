@@ -1,6 +1,9 @@
 import { once } from "node:events";
 import { request } from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { createAccess, type StoredDevice } from "../src/main/remote/access";
@@ -19,6 +22,8 @@ let server: RemoteServer;
 let bridge: WebSocketServer;
 let upstream: { url: string; messages: string[]; socket: WebSocket }[];
 let port: number;
+let folder: string;
+let cuts: string[];
 const hostname = "mylocalcam-aabbcc112233.local";
 
 beforeEach(async () => {
@@ -26,6 +31,9 @@ beforeEach(async () => {
 	locked = false;
 	stored = [];
 	upstream = [];
+	cuts = [];
+	folder = mkdtempSync(path.join(tmpdir(), "mlc-remoto-"));
+	writeFileSync(path.join(folder, "a.mp4"), "0123456789");
 	bridge = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 	await once(bridge, "listening");
 	bridge.on("connection", (socket, req) => {
@@ -46,6 +54,12 @@ beforeEach(async () => {
 		isLocked: () => locked,
 		changed: () => {},
 		bridgeUrl: () => `ws://127.0.0.1:${(bridge.address() as AddressInfo).port}`,
+		recordings: {
+			day: (camera, day) => ({ day, today: day, start: 1, end: 2, now: 2, pieces: [{ file: "a.mp4", from: 1, to: 2, size: 10, video: "avc1", audio: null }], protections: [{ id: "p", camera, from: 1, to: 2 }], recordingFrom: null, oldest: day }),
+			find: (camera, file) => (camera === "sala" && file === "a.mp4" ? path.join(folder, file) : null),
+			cut: async (camera) => void cuts.push(camera),
+			warnings: () => [{ kind: "disk", name: "hd" }, { kind: "camera", name: "Sala", reason: "timeout" }, { kind: "camera", name: "Porta", reason: "timeout" }],
+		},
 		assets: { "/": { type: "text/html", body: "<p>oi</p>" } },
 	});
 	port = await server.listen([0], "127.0.0.1");
@@ -54,6 +68,7 @@ afterEach(async () => {
 	await server.close();
 	for (const client of bridge.clients) client.terminate();
 	bridge.close();
+	rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 });
 
 function call(path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
@@ -118,6 +133,8 @@ it("autoriza com cookie protegido e lista só id, nome e posição da imagem", a
 	const state = await call("/api/state", { headers: { cookie: cookie.split(";")[0] } });
 	expect(JSON.parse(state.body)).toEqual({
 		locked: false,
+		recordings: true,
+		warnings: expect.any(Array),
 		cameras: [
 			{ id: "sala", name: "Sala", rotation: 90, mirrored: true },
 			{ id: "porta", name: "Porta", rotation: 0, mirrored: false },
@@ -164,7 +181,7 @@ it("bloquear o app derruba o vídeo e esconde a lista", async () => {
 	await once(socket, "close");
 	expect(server.watching()).toBe(0);
 	const state = await call("/api/state", { headers: { cookie } });
-	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], layouts: [] });
+	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], layouts: [], recordings: true, warnings: [] });
 	expect(await open("/ws?camera=sala", { origin: origin(), cookie })).toBe(423);
 });
 
@@ -252,4 +269,67 @@ it("um pedido malformado não derruba o servidor", async () => {
 	} finally {
 		process.off("uncaughtException", onCrash);
 	}
+});
+
+const DAY = "/api/gravacoes?camera=sala&dia=2026-12-31";
+const FILE = "/gravacao?camera=sala&arquivo=a.mp4";
+
+it("shows what was recorded, by parts, and only closes the current file when asked", async () => {
+	const cookie = await login();
+	const day = await call(DAY, { headers: { cookie } });
+	expect(day.status).toBe(200);
+	expect(JSON.parse(day.body).pieces).toEqual([{ file: "a.mp4", from: 1, to: 2, video: "avc1", audio: null }]);
+	expect(day.body).not.toContain("protections");
+	expect(cuts).toEqual([]);
+	await call(`${DAY}&agora=1`, { headers: { cookie } });
+	expect(cuts).toEqual(["sala"]);
+	const part = await call(FILE, { headers: { cookie, range: "bytes=2-4" } });
+	expect([part.status, part.body, part.headers["content-range"], part.headers["x-frame-options"]]).toEqual([206, "234", "bytes 2-4/10", "DENY"]);
+	expect((await call("/gravacao?camera=sala&arquivo=..%2Fsegredo", { headers: { cookie } })).status).toBe(404);
+	expect((await call("/api/gravacoes?camera=sala&dia=hoje", { headers: { cookie } })).status).toBe(400);
+	expect((await call(FILE, { method: "POST", headers: { cookie } })).status).toBe(405);
+});
+
+it("keeps the recordings from who may not see them", async () => {
+	expect((await call(DAY)).status).toBe(401);
+	expect((await call(FILE)).status).toBe(401);
+	const cookie = await login();
+	shared = [cameras[1]];
+	expect((await call(DAY, { headers: { cookie } })).status).toBe(404);
+	expect((await call(FILE, { headers: { cookie } })).status).toBe(404);
+	shared = cameras;
+	access.change(stored[0].id, { recordings: false });
+	expect((await call(DAY, { headers: { cookie } })).status).toBe(403);
+	expect((await call(FILE, { headers: { cookie } })).status).toBe(403);
+	expect(JSON.parse((await call("/api/state", { headers: { cookie } })).body)).toMatchObject({ recordings: false, warnings: [] });
+	access.change(stored[0].id, { recordings: true });
+	locked = true;
+	expect((await call(FILE, { headers: { cookie } })).status).toBe(423);
+});
+
+it("warns only about the cameras of that device", async () => {
+	const cookie = await login();
+	shared = [cameras[0]];
+	const state = JSON.parse((await call("/api/state", { headers: { cookie } })).body);
+	expect(state.recordings).toBe(true);
+	expect(state.warnings).toEqual([{ kind: "disk", name: "hd" }, { kind: "camera", name: "Sala", reason: "timeout" }]);
+});
+
+it("ends a recording being watched when the permission is taken away", async () => {
+	writeFileSync(path.join(folder, "a.mp4"), Buffer.alloc(30_000_000));
+	const cookie = await login();
+	const ended = new Promise<string>((resolve) => {
+		request({ host: "127.0.0.1", port, path: FILE, headers: { cookie } }, (response) => {
+			response.once("error", () => resolve("cut"));
+			response.once("end", () => resolve("whole"));
+			response.once("readable", () => {
+				expect(server.isWatching(stored[0].id)).toBe(true);
+				access.change(stored[0].id, { recordings: false });
+				server.sweep();
+				response.resume();
+			});
+		}).end();
+	});
+	expect(await ended).toBe("cut");
+	expect(server.isWatching(stored[0].id)).toBe(false);
 });

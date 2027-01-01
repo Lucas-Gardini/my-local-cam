@@ -90,7 +90,7 @@ The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, it
 
 The top bar always says where the cameras are, and the app never switches by itself. Cameras, layouts, authorized phones, alerts and history are kept in the server and shared by every connected computer. The theme, quality, floating camera, app password and photo folder stay in each computer. Phones and TVs can be served by the server, with the computer off.
 
-To watch what was recorded, expand a camera and use **Recordings**: a timeline of the day, **2 minutes ago** for what has just happened, and a period that can be protected from deletion or saved to the computer. **Settings → Continuous recording** shows the drives and chooses the drive and sound of each camera. The app warns when a camera stops recording or a drive fails. Keep the app and the server in the same version.
+To watch what was recorded, expand a camera and use **Recordings**: a timeline of the day, **2 minutes ago** for what has just happened, and a period that can be protected from deletion or saved to the computer. **Settings → Continuous recording** shows the drives and chooses the drive and sound of each camera. The app warns when a camera stops recording or a drive fails. Phones and TVs have **Recordings** on their page too, unless you turn off **May watch recordings** for that device. Keep the app and the server in the same version.
 
 The service opens port 8390 to the local network. It is encrypted, refuses the internet and answers only authorized computers. Do not open it in the router. Removing the package keeps the cameras and the recordings.
 

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 // @ts-expect-error plain script of the remote page
-import { arrange, clampZoom, neighbor, panZoom, swipe, zoomPicture } from "../src/main/remote/page/view.js";
+import { arrange, clampZoom, clock, neighbor, panZoom, shiftDay, swipe, zoomPicture } from "../src/main/remote/page/view.js";
 
 const tile = (camera: string, x: number, y: number, width: number, height: number) => ({ camera, x, y, width, height });
 
@@ -37,4 +37,9 @@ it("depois da última vem a primeira, e quem sumiu começa do início", () => {
 	expect(neighbor(["a", "b", "c"], "a", -1)).toBe("c");
 	expect(neighbor(["a", "b"], "x", 1)).toBe("a");
 	expect(neighbor([], "x", 1)).toBeUndefined();
+});
+
+it("shows the time, and goes from day to day through the end of a month", () => {
+	expect([clock(0), clock(36_309.9)]).toEqual(["00:00:00", "10:05:09"]);
+	expect([shiftDay("2026-12-31", 1), shiftDay("2027-01-01", -1), shiftDay("2028-02-28", 1)]).toEqual(["2027-01-01", "2026-12-31", "2028-02-29"]);
 });

@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.45.0 — 2026-12-31
+
+- **Rever no celular e na TV:** na página servida pelo servidor, abra uma câmera e use **Gravações**. Há o dia, a linha do tempo, saltos e **Há 2 minutos**. Tudo funciona também com as setas do controle da TV.
+- **Permissão por aparelho:** em **Acesso por outros aparelhos**, edite o aparelho e desmarque **Pode rever gravações** para ele ver só ao vivo. Ela vem ligada, e retirá-la encerra o que estiver tocando.
+- **Avisos na página:** uma faixa no topo mostra câmera sem gravar e disco com problema, para quem pode rever gravações e só das câmeras daquele aparelho.
+- **Atualize os dois:** o app e o servidor precisam estar nesta versão para conversar.
+
 ## 0.44.0 — 2026-12-31
 
 - **Rever pelo app o que o servidor gravou:** amplie uma câmera e use **Gravações**. A linha do tempo mostra o dia, com espaços vazios onde não houve gravação, e o vídeo segue de um arquivo para o outro. **Há 2 minutos** mostra o que acabou de acontecer. Uma câmera de DVR deixa escolher entre o servidor e o próprio DVR.

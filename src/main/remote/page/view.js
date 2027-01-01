@@ -21,6 +21,15 @@ export function arrange(tiles) {
 	};
 }
 
+const two = (value) => String(Math.floor(value)).padStart(2, "0");
+/** From the seconds since midnight. */
+export const clock = (at) => `${two(at / 3600)}:${two((at % 3600) / 60)}:${two(at % 60)}`;
+export const dayOf = (date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+export function shiftDay(day, move) {
+	const [year, month, date] = day.split("-").map(Number);
+	return dayOf(new Date(year, month - 1, date + move));
+}
+
 const MAX_ZOOM = 8;
 
 /** The picture always covers the frame. */

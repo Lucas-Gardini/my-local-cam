@@ -16,13 +16,25 @@ import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
 import { announceRemote, newRemoteName } from "./mdns";
 import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
-import { createRemoteServer, type RemoteServer } from "./server";
+import { createRemoteServer, type Recordings, type RemoteServer } from "./server";
 import type { Admit } from "./upstream";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
 
 /** Opt-in, view-only access for phones, TVs and other computers. go2rtc itself stays on loopback. */
-export function registerRemoteAccess({ suspended = () => false, admit }: { suspended?: () => boolean; admit?: Admit } = {}) {
+export function registerRemoteAccess({
+	suspended = () => false,
+	admit,
+	recordings,
+	host,
+}: {
+	suspended?: () => boolean;
+	admit?: Admit;
+	/** Only the recording server has them. */
+	recordings?: Recordings;
+	/** The only address to listen on, and then the name is not announced. Without it, all of the local network. */
+	host?: string;
+} = {}) {
 	const read = () => applicationStore.getRemote();
 	const changed = () => {
 		if (!isLocked()) publish("remote");
@@ -82,6 +94,7 @@ export function registerRemoteAccess({ suspended = () => false, admit }: { suspe
 				layouts: (allowed) => remoteLayouts(applicationStore.getLayouts(), allowed),
 				isLocked,
 				admit,
+				recordings,
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 				assets: pageAssets,
@@ -92,9 +105,9 @@ export function registerRemoteAccess({ suspended = () => false, admit }: { suspe
 				const orderedPorts = preferred && PORTS.includes(preferred)
 					? [preferred, ...PORTS.filter((candidate) => candidate !== preferred)]
 					: PORTS;
-				port = await next.listen(orderedPorts);
+				port = await next.listen(orderedPorts, host);
 				server = next;
-				advertisement.start();
+				if (!host) advertisement.start();
 				if (preferred !== orderedPorts[0]) {
 					applicationStore.setRemote({ ...read(), preferredPort: port });
 				}
@@ -119,9 +132,9 @@ export function registerRemoteAccess({ suspended = () => false, admit }: { suspe
 			name: hostname && REMOTE_NAME.test(hostname) ? remoteNameOf(hostname) : null,
 			addresses: await localAddresses(),
 			cameraIds: listed,
-			devices: access.list().map(({ id, name, lastSeen, cameraIds }) => {
+			devices: access.list().map(({ id, name, lastSeen, cameraIds, recordings = true }) => {
 				const watching = server?.isWatching(id) ?? false;
-				return { id, name, lastSeen, watching, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
+				return { id, name, lastSeen, watching, recordings, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
 			}),
 			pairing: access.pairing(),
 		};
@@ -158,11 +171,12 @@ export function registerRemoteAccess({ suspended = () => false, admit }: { suspe
 	});
 	commands.handle(IPC_CHANNELS.remoteChangeDevice, (_caller, rawId: unknown, raw: unknown) => {
 		const id = z.string().max(64).parse(rawId);
-		const { name, cameraIds } = changeDeviceInputSchema.parse(raw);
+		const { name, cameraIds, recordings } = changeDeviceInputSchema.parse(raw);
 		const current = access.list().find((device) => device.id === id);
 		if (!current) throw new Error(t("Aparelho não encontrado."));
 		access.change(id, {
 			...(name !== undefined && { name }),
+			...(recordings !== undefined && { recordings }),
 			...(cameraIds !== undefined && {
 				cameraIds: chosenForDevice(cameraIds, current.cameraIds, shared().map((camera) => camera.id)),
 			}),

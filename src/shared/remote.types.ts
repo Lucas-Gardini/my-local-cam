@@ -5,6 +5,8 @@ export interface RemoteDevice {
 	watching: boolean;
 	/** Null sees every shared camera, including the ones shared later. */
 	cameraIds: string[] | null;
+	/** Whether it may watch what the recording server kept. */
+	recordings: boolean;
 }
 
 /** When the computer stays on for the devices watching. The screen may still turn off. */

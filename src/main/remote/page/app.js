@@ -1,4 +1,6 @@
 import { VideoRTC } from "/video-rtc.js";
+import { button, element } from "/dom.js";
+import { openReplay } from "/replay.js";
 import { t } from "/text.js";
 import { arrange, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
 
@@ -8,6 +10,10 @@ let cameras = [];
 let layouts = [];
 let selected = null;
 let notice = "";
+/** Whether this device may see what was recorded. */
+let recordings = false;
+/** Ends what the screen had open. */
+let leave = null;
 /** Whether the cameras are on screen, and not a message. */
 let watching = false;
 let zoomed = false;
@@ -37,12 +43,6 @@ function visible() {
 	const chosen = layout();
 	if (!chosen) return cameras;
 	return arrange(chosen.tiles).tiles.map((tile) => cameras.find((camera) => camera.id === tile.camera)).filter(Boolean);
-}
-
-function element(tag, props, ...children) {
-	const node = Object.assign(document.createElement(tag), props);
-	node.append(...children);
-	return node;
 }
 
 class RemoteCamera extends VideoRTC {
@@ -129,6 +129,8 @@ function player(camera, high) {
 function show(key, build) {
 	if (shown === key) return;
 	shown = key;
+	if (leave) leave();
+	leave = null;
 	view.replaceChildren(build());
 	const first = view.querySelector("input,button.camera") ?? view.querySelector("button");
 	if (first) first.focus({ preventScroll: true });
@@ -164,11 +166,6 @@ function pairing() {
 	});
 }
 
-function button(textContent, ariaLabel, run, className = "") {
-	const node = element("button", { type: "button", textContent, ariaLabel, className });
-	node.addEventListener("click", () => run(node));
-	return node;
-}
 /** The text changes in place: building the screen again would restart the videos. */
 function paceButton(what) {
 	const text = () => (pace ? t("Rodar: {0} s", pace) : t("Rodar: não"));
@@ -307,8 +304,23 @@ function gestures(frame, picture) {
 	if (window.ResizeObserver) new ResizeObserver(() => set(panZoom(current, 0, 0, size()))).observe(frame);
 }
 
+/** iPhones only open the video itself. */
+function fullscreen(video) {
+	if (document.fullscreenElement) document.exitFullscreen();
+	else if (view.requestFullscreen) view.requestFullscreen().catch(() => {});
+	else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+}
+
+function replay(camera) {
+	show(`replay${JSON.stringify(camera)}`, () => {
+		const { node, close } = openReplay(camera, selected.replay, { turn: place, back: () => history.back(), fullscreen });
+		leave = close;
+		return node;
+	});
+}
+
 function single(camera) {
-	show(`one${JSON.stringify([camera, selected.high, visible().length > 1])}`, () => {
+	show(`one${JSON.stringify([camera, selected.high, visible().length > 1, recordings])}`, () => {
 		zoomed = false;
 		const { video, status } = player(camera, selected.high);
 		const box = element("div", { className: "single" });
@@ -325,12 +337,16 @@ function single(camera) {
 				selected = { id: camera.id, high: !selected.high };
 				render();
 			}),
-			button(t("Tela cheia"), t("Tela cheia"), () => {
-				if (document.fullscreenElement) document.exitFullscreen();
-				else if (view.requestFullscreen) view.requestFullscreen().catch(() => {});
-				else if (video.video.webkitEnterFullscreen) video.video.webkitEnterFullscreen();
-			}),
+			button(t("Tela cheia"), t("Tela cheia"), () => fullscreen(video.video)),
 		);
+		if (recordings)
+			controls.prepend(
+				button(t("Gravações"), t("Ver o que foi gravado"), () => {
+					selected = { ...selected, replay: {} };
+					history.pushState(null, "");
+					render();
+				}),
+			);
 		if (many)
 			controls.prepend(
 				button("‹", t("Câmera anterior"), () => goTo(-1), "step"),
@@ -359,9 +375,29 @@ function render() {
 }
 function draw() {
 	const camera = selected && cameras.find((entry) => entry.id === selected.id);
-	if (camera) single(camera);
+	if (camera && selected.replay && recordings) replay(camera);
+	else if (camera) single(camera);
 	else if (cameras.length) grid();
 	else message(t("Nenhuma câmera liberada"), t("Escolha as câmeras em Ajustes, no computador."));
+}
+
+const strip = document.getElementById("warnings");
+function describe({ kind, name, stopped, reason }) {
+	if (kind === "disk") return t("O disco {0} não está em uso: foi retirado ou falhou.", name);
+	if (kind === "disk-full" && stopped) return t("O disco {0} encheu, e nada nele pode ser apagado.", name);
+	if (kind === "disk-full") return t("O disco {0} está quase cheio, e nada nele pode ser apagado.", name);
+	if (reason === "no-disk") return t("{0} não está gravando: nenhum disco disponível.", name);
+	if (reason === "authentication") return t("{0} não está gravando: a câmera recusou a senha.", name);
+	if (reason === "timeout") return t("{0} não está gravando: a câmera parou de responder.", name);
+	if (reason === "unsupported-codec") return t("{0} não está gravando: o formato de vídeo não é aceito.", name);
+	return t("{0} não está gravando.", name);
+}
+/** What stopped recording in the server. */
+function warn(list) {
+	const text = list.map(describe).join(" ");
+	if (strip.textContent === text) return;
+	strip.textContent = text;
+	strip.hidden = !text;
 }
 
 async function refresh() {
@@ -375,11 +411,16 @@ async function refresh() {
 		);
 		return;
 	}
-	if (response.status === 401) return pairing();
+	if (response.status === 401) {
+		warn([]);
+		return pairing();
+	}
 	if (!response.ok) return;
 	const state = await response.json();
 	cameras = state.cameras;
 	layouts = state.layouts;
+	recordings = !!state.recordings;
+	warn(state.locked ? [] : (state.warnings ?? []));
 	if (state.locked) return message(t("MyLocalCam bloqueado"), t("Desbloqueie o app no computador para ver as câmeras."));
 	watching = true;
 	draw();
@@ -400,7 +441,8 @@ async function redeem(code) {
 }
 
 addEventListener("popstate", () => {
-	selected = null;
+	// From the recordings back to the camera, and from it to all of them.
+	selected = selected?.replay ? { ...selected, replay: undefined } : null;
 	render();
 });
 // TV remotes only send arrows and Enter.
@@ -412,15 +454,15 @@ addEventListener("keydown", (event) => {
 	const step = side ?? { ArrowDown: 1, ArrowUp: -1 }[event.key];
 	if (!step) return;
 	event.preventDefault();
-	if (side && selected && watching && visible().length > 1) return goTo(side);
-	const items = [...view.querySelectorAll("button")].filter((item) => item.getClientRects().length);
+	if (side && selected && !selected.replay && watching && visible().length > 1) return goTo(side);
+	const items = [...view.querySelectorAll("button, .timeline")].filter((item) => item.getClientRects().length && !item.disabled);
 	if (items.length) items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
 });
 addEventListener("pointerdown", () => {
 	lastChange = Date.now();
 });
 setInterval(() => {
-	if (!pace || !watching || zoomed || document.hidden || Date.now() - lastChange < pace * 1000) return;
+	if (!pace || !watching || zoomed || selected?.replay || document.hidden || Date.now() - lastChange < pace * 1000) return;
 	if (selected) goTo(1);
 	else if (layouts.length > 1) openLayout(neighbor(layouts.map((entry) => entry.id), layoutId, 1));
 	lastChange = Date.now();

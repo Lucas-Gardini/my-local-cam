@@ -1050,4 +1050,6 @@ export const en = {
 	"Trechos protegidos": "Protected periods",
 	"Retirar a proteção de {0}": "Remove the protection of {0}",
 	"Retirar proteção": "Remove protection",
+	"Pode rever gravações": "May watch recordings",
+	"só ao vivo": "live only",
 } as const;

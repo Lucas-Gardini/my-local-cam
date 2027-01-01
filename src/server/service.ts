@@ -211,7 +211,7 @@ export async function startService(places: Places) {
 	}
 	// Starting go2rtc again would cut the recording of every camera.
 	shared.handle(C.bridgeRestart, () => (go2rtcService.getStatus().state === "ready" ? syncBridge() : restartBridge()));
-	const remote = registerRemoteAccess({ admit });
+	const remote = registerRemoteAccess({ admit, recordings: { day: saved.day, find: saved.find, cut: saved.cut, warnings: () => recording.warnings() }, host: places.address });
 
 	const chosenAlerts = (): OfflineAlerts => applicationStore.getSettings().offlineAlerts ?? { cameraIds: [], minutes: 2, back: false };
 	const alerts = createOfflineAlerts({

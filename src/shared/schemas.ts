@@ -82,6 +82,7 @@ export const changeDeviceInputSchema = z
 			.max(40)
 			.regex(/^\P{Cc}+$/u),
 		cameraIds: z.array(z.string().max(1024)).max(1000).nullable(),
+		recordings: z.boolean(),
 	})
 	.partial();
 

@@ -18,6 +18,8 @@ export interface StoredDevice {
 	lastSeen: number;
 	/** Absent sees every shared camera. */
 	cameraIds?: string[];
+	/** False may only watch live. */
+	recordings?: boolean;
 }
 interface Dependencies {
 	read(): StoredDevice[];
@@ -89,7 +91,7 @@ export function createAccess({ read, write, now, validity = VALIDITY }: Dependen
 			if (device) touch(device.id);
 			return device;
 		},
-		change(id: string, changes: Partial<Pick<StoredDevice, "name" | "cameraIds">>) {
+		change(id: string, changes: Partial<Pick<StoredDevice, "name" | "cameraIds" | "recordings">>) {
 			write(list().map((device) => (device.id === id ? { ...device, ...changes } : device)));
 		},
 		revoke(id: string) {

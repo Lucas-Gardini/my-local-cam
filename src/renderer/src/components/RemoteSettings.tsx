@@ -95,10 +95,11 @@ function Device({
 	device: RemoteDevice;
 	/** Shared with all devices. */
 	cameras: CameraViewModel[];
-	onSave: (input: { name: string; cameraIds: string[] | null }) => Promise<boolean>;
+	onSave: (input: { name: string; cameraIds: string[] | null; recordings: boolean }) => Promise<boolean>;
 	onRevoke: () => void;
 }) {
-	const [draft, setDraft] = useState<{ name: string; cameraIds: string[] | null } | null>(null);
+	const [draft, setDraft] = useState<{ name: string; cameraIds: string[] | null; recordings: boolean } | null>(null);
+	const server = !!useServer();
 	const own = device.cameraIds;
 
 	async function save(event: FormEvent) {
@@ -113,6 +114,7 @@ function Device({
 					<p className="text-xs text-zinc-400">
 						{device.watching ? t("Assistindo agora") : lastUse(device.lastSeen)}
 						{own && ` · ${own.length === 1 ? t("1 câmera") : t("{0} câmeras", own.length)}`}
+						{server && !device.recordings && ` · ${t("só ao vivo")}`}
 					</p>
 				</div>
 				<div className="flex shrink-0 gap-2">
@@ -121,7 +123,7 @@ function Device({
 							type="button"
 							aria-label={t("Editar {0}", device.name)}
 							className="settings-secondary"
-							onClick={() => setDraft({ name: device.name, cameraIds: own })}
+							onClick={() => setDraft({ name: device.name, cameraIds: own, recordings: device.recordings })}
 						>
 							{t("Editar")}
 						</button>
@@ -177,6 +179,16 @@ function Device({
 								</label>
 							))}
 						</fieldset>
+					)}
+					{server && (
+						<label className="inline-flex cursor-pointer items-center gap-2">
+							<input
+								type="checkbox"
+								checked={draft.recordings}
+								onChange={(event) => setDraft({ ...draft, recordings: event.target.checked })}
+							/>
+							{t("Pode rever gravações")}
+						</label>
 					)}
 					<div className="flex gap-2">
 						<button type="submit" className="settings-primary" disabled={!draft.name.trim()}>

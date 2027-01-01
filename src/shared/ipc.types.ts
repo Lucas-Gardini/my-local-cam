@@ -176,7 +176,7 @@ export interface MyLocalCamApi {
 		pair(): Promise<void>;
 		revoke(deviceId: string): Promise<void>;
 		/** In `cameraIds`, null means every camera shared with all devices. */
-		changeDevice(deviceId: string, input: { name?: string; cameraIds?: string[] | null }): Promise<void>;
+		changeDevice(deviceId: string, input: { name?: string; cameraIds?: string[] | null; recordings?: boolean }): Promise<void>;
 	};
 
 	/** The recording server, when there is one. */

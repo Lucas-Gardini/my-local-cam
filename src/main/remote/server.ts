@@ -5,8 +5,11 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import type { Orientation } from "@shared/orientation";
+import type { RecordingWarning } from "@shared/recordingWarnings";
+import type { SavedDay } from "@shared/savedRecordings";
 import type { Access, StoredDevice } from "./access";
 import { isPrivateAddress } from "./address";
+import { sendFile } from "./sendFile";
 import type { RemoteLayout } from "./shared";
 import { type Admit, openUpstream } from "./upstream";
 import { createHeaderRepair } from "./videoHeader";
@@ -16,6 +19,10 @@ const MAX_WATCHERS = 4;
 const MAX_STREAMS_PER_DEVICE = 9;
 const MAX_REQUESTS = 4;
 const MAX_BACKLOG = 8 * 1024 * 1024;
+/** A video asks for a few parts at a time, and leaves the old ones behind when it moves. */
+const MAX_FILES_PER_DEVICE = 12;
+/** A paused video goes on holding its connection. One that vanished would too. */
+const FILE_SILENCE = 5 * 60_000;
 const PORT_BUSY = "EADDRINUSE";
 
 interface SharedCamera {
@@ -24,6 +31,14 @@ interface SharedCamera {
 	orientation: Orientation;
 	lowStreamName: string;
 	highStreamName: string;
+}
+export interface Recordings {
+	day(camera: string, day: string): SavedDay;
+	/** Null for anything that is not in the catalog of that camera. */
+	find(camera: string, file: string): string | null;
+	/** Closes the file being recorded, so what has just happened can be seen. */
+	cut(camera: string): Promise<void>;
+	warnings(): RecordingWarning[];
 }
 interface Dependencies {
 	access: Access;
@@ -35,6 +50,7 @@ interface Dependencies {
 	bridgeUrl(): string;
 	hostname?(): string | null;
 	admit?: Admit;
+	recordings?: Recordings;
 	assets: Record<string, { type: string; body: string | Buffer }>;
 }
 interface Stream {
@@ -54,7 +70,7 @@ const requestSchema = z.union([
 const HEADERS = {
 	"Cache-Control": "no-store",
 	"Content-Security-Policy":
-		"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+		"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 	"Referrer-Policy": "no-referrer",
 	"X-Content-Type-Options": "nosniff",
 	"X-Frame-Options": "DENY",
@@ -90,6 +106,8 @@ async function readBody(request: IncomingMessage) {
  */
 export function createRemoteServer(deps: Dependencies) {
 	const streams = new Set<Stream>();
+	/** Recorded files on their way to a device. */
+	const files = new Set<{ deviceId: string; cameraId: string; response: ServerResponse }>();
 	function expectedHost(request: IncomingMessage): boolean {
 		const host = request.headers.host?.toLowerCase();
 		const port = request.socket.localPort;
@@ -109,6 +127,37 @@ export function createRemoteServer(deps: Dependencies) {
 	const cookie = (token: string) =>
 		`${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${30 * 24 * 60 * 60}`;
 
+	/** The answer never says where a file is, and nothing here changes the cameras or the recordings. */
+	async function replay(request: IncomingMessage, response: ServerResponse, recordings: Recordings, send: (status: number, body?: string, headers?: object) => void) {
+		if (request.method !== "GET") return send(405);
+		const session = authorize(request);
+		if (!session) return send(401);
+		if (deps.isLocked()) return send(423);
+		if (session.device.recordings === false) return send(403);
+		const { pathname, searchParams } = new URL(request.url ?? "", "http://local");
+		const camera = deps.cameras(session.device).find(({ id }) => id === searchParams.get("camera"));
+		if (!camera) return send(404);
+		if (pathname === "/gravacao") {
+			const file = recordings.find(camera.id, searchParams.get("arquivo") ?? "");
+			if (!file) return send(404);
+			const entry = { deviceId: session.device.id, cameraId: camera.id, response };
+			if ([...files].filter(({ deviceId }) => deviceId === entry.deviceId).length >= MAX_FILES_PER_DEVICE) return send(503);
+			files.add(entry);
+			response.setTimeout(FILE_SILENCE, () => response.destroy());
+			try {
+				await sendFile(request, response, file, HEADERS);
+			} finally {
+				files.delete(entry);
+			}
+			return;
+		}
+		const day = z.string().regex(/^20\d\d-\d\d-\d\d$/).parse(searchParams.get("dia"));
+		if (searchParams.get("agora") === "1") await recordings.cut(camera.id);
+		const { today, start, end, now, pieces, recordingFrom, oldest } = recordings.day(camera.id, day);
+		const shown = pieces.map(({ file, from, to, video, audio }) => ({ file, from, to, video, audio }));
+		return send(200, JSON.stringify({ day, today, start, end, now, pieces: shown, recordingFrom, oldest }), { "Content-Type": "application/json" });
+	}
+
 	async function handle(request: IncomingMessage, response: ServerResponse) {
 		const send = (status: number, body: string | Buffer = "", headers = {}) =>
 			response.writeHead(status, { ...HEADERS, ...headers }).end(body);
@@ -127,6 +176,7 @@ export function createRemoteServer(deps: Dependencies) {
 			deps.changed();
 			return send(204, "", { "Set-Cookie": cookie(token) });
 		}
+		if (deps.recordings && (path === "/api/gravacoes" || path === "/gravacao")) return replay(request, response, deps.recordings, send);
 		const asset = Object.hasOwn(deps.assets, path) ? deps.assets[path] : undefined;
 		if (path !== "/api/state" && !asset) return send(404);
 		if (request.method !== "GET") return send(405);
@@ -136,7 +186,10 @@ export function createRemoteServer(deps: Dependencies) {
 		const locked = deps.isLocked();
 		const allowed = locked ? [] : deps.cameras(session.device);
 		const cameras = allowed.map(({ id, name, orientation }) => ({ id, name, ...orientation }));
-		return send(200, JSON.stringify({ locked, cameras, layouts: deps.layouts(allowed) }), {
+		const recordings = !!deps.recordings && session.device.recordings !== false;
+		const names = new Set(allowed.map(({ name }) => name));
+		const warnings = recordings && !locked ? deps.recordings?.warnings().filter((warning) => warning.kind !== "camera" || names.has(warning.name)) : [];
+		return send(200, JSON.stringify({ locked, cameras, layouts: deps.layouts(allowed), recordings, warnings }), {
 			"Content-Type": "application/json",
 			"Set-Cookie": cookie(session.token),
 		});
@@ -249,7 +302,7 @@ export function createRemoteServer(deps: Dependencies) {
 		},
 		/** Devices watching right now. */
 		watching: () => watchers().size,
-		isWatching: (deviceId: string) => watchers().has(deviceId),
+		isWatching: (deviceId: string) => watchers().has(deviceId) || [...files].some((file) => file.deviceId === deviceId),
 		/** Ends the video of anyone who lost access, and renews who is still watching. */
 		sweep() {
 			for (const id of watchers()) deps.access.touch(id);
@@ -260,6 +313,12 @@ export function createRemoteServer(deps: Dependencies) {
 			);
 			for (const stream of [...streams])
 				if (!allowed.get(stream.deviceId)?.has(stream.cameraId)) stream.close();
+			const denied = new Set(deps.access.list().filter(({ recordings }) => recordings === false).map(({ id }) => id));
+			for (const file of [...files])
+				if (denied.has(file.deviceId) || !allowed.get(file.deviceId)?.has(file.cameraId)) {
+					files.delete(file);
+					file.response.destroy();
+				}
 		},
 		/** A device that vanished from the network never closes its connection. Call it every few seconds. */
 		heartbeat() {

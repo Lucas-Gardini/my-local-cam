@@ -1434,6 +1434,46 @@ async function checkSaved(run, folder, audit) {
 	await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
 	await until(run, `!document.querySelector(".fixed video")`, "A câmera ampliada não fechou");
 }
+/** A phone or a TV, with the page that the server itself delivers. Returns what it found hard to read. */
+async function openPhone(run, id) {
+	await run(`myLocalCam.remote.update({ enabled: true, cameraIds: [${JSON.stringify(id)}] })`);
+	await until(run, "myLocalCam.remote.state().then(s => s.port > 0)", "O acesso pelo servidor não abriu");
+	await run("myLocalCam.remote.pair()");
+	const { port, pairing } = await run("myLocalCam.remote.state()");
+	const window = new BrowserWindow({ x: -6000, y: 1000, width: 420, height: 800, show: false, webPreferences: { partition: "celular" } });
+	window.showInactive();
+	const page = (text) => window.webContents.executeJavaScript(text);
+	const push = (label) => page(`document.querySelector('button[aria-label="${label}"]').click()`);
+	const press = (name) => page(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${name}", bubbles: true, cancelable: true }))`);
+	const photo = async (name) => process.env.SMOKE_FOTOS && fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `celular-${name}.png`), (await window.webContents.capturePage()).toPNG());
+	await window.loadURL(`http://127.0.0.1:${port}/#${pairing.code}`);
+	await until(page, `document.querySelector("video")?.videoWidth === 320`, "A página do servidor está sem vídeo", 20_000);
+	await push("Ampliar Renomeada");
+	await push("Ver o que foi gravado");
+	await until(page, `document.querySelectorAll(".track span").length > 0`, "A página não mostra o que foi gravado");
+	await push("Há 2 minutos");
+	const shown = `[...document.querySelectorAll(".replay video")].find(v => v.style.visibility === "visible")`;
+	const time = `document.querySelector(".time").textContent`;
+	await until(page, `${shown}?.videoWidth === 320 && ${shown}.currentTime > 0.5`, "A gravação não abriu na página", 25_000);
+	await wait(500);
+	await photo("gravação");
+	await push("Pausar");
+	const paused = await page(time);
+	await push("+10 s");
+	await until(page, `${time} > "${paused}"`, "O salto não andou");
+	await page(`document.querySelector(".timeline").focus()`);
+	await press("ArrowLeft");
+	await until(page, `${time} < "${paused}"`, "A seta não voltou a gravação");
+	await press("ArrowDown");
+	assert.equal(await page(`document.activeElement.tagName`), "BUTTON", "A seta não sai da linha do tempo");
+	window.setSize(960, 540);
+	await wait(300);
+	await photo("tv");
+	assert.deepEqual(await page(`[document.documentElement.scrollWidth <= innerWidth, document.querySelector(".panel").getBoundingClientRect().bottom <= innerHeight]`), [true, true], "A tela de gravações não cabe na TV");
+	await push("Voltar ao vivo");
+	await until(page, `Boolean(document.querySelector(".single video")) && !document.querySelector(".replay")`, "Voltar não levou à câmera ao vivo");
+	return { window, page, push, photo };
+}
 /** The app and the recording server as they are built, one against the other. */
 async function checkServer(run, win) {
 	const { startServer } = require("./servidor-teste.cjs");
@@ -1532,11 +1572,27 @@ async function checkServer(run, win) {
 		await readable("ajustes");
 		assert.equal(await run(`Boolean(document.querySelector("#remote-keep-awake"))`), false);
 
+		const phone = await openPhone(run, id);
+		await phone.push("Ver o que foi gravado");
+		await until(run, `Boolean(document.querySelector('[aria-label^="Editar "]'))`, "O celular não apareceu em Ajustes");
+		await run(`document.querySelector('[aria-label^="Editar "]').click()`);
+		const may = `[...document.querySelectorAll("li label")].find(l => l.textContent.includes("Pode rever gravações")).querySelector("input")`;
+		assert.equal(await run(`${may}.checked`), true, "Rever gravações não vem ligado");
+		await run(`${may}.click()`);
+		await audit("aparelho");
+		await run(`${may}.closest("form").requestSubmit()`);
+		await until(run, `document.body.innerText.includes("só ao vivo")`, "A permissão não foi salva");
+		await until(phone.page, `!document.querySelector(".replay") && !document.querySelector('[aria-label="Ver o que foi gravado"]')`, "Sem a permissão, a página ainda mostra as gravações");
+		await run("myLocalCam.remote.state().then(s => myLocalCam.remote.changeDevice(s.devices[0].id, { recordings: true }))");
+
 		await click(run, "Ao vivo");
 		const identity = path.join(server.disk, "MyLocalCam/disco.json");
 		fs.renameSync(identity, `${identity}.fora`);
 		await until(run, `document.body.innerText.includes("O disco teste não está em uso")`, "O disco que saiu não virou aviso", 25_000);
 		await audit("aviso");
+		await until(phone.page, `document.querySelector("#warnings").textContent === "O disco teste não está em uso: foi retirado ou falhou."`, "O aviso não chegou ao celular");
+		await phone.photo("aviso");
+		phone.window.destroy();
 		fs.renameSync(`${identity}.fora`, identity);
 		await until(run, `!document.body.innerText.includes("O disco teste não está em uso")`, "O aviso não saiu com a volta do disco", 25_000);
 		await server.kill();

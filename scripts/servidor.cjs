@@ -67,6 +67,16 @@ async function checkPhone() {
 	const headers = { Cookie: paired.headers.get("set-cookie").split(";")[0], Origin: origin };
 	const shown = await (await fetch(`${origin}/api/state`, { headers })).text();
 	assert.match(shown, /Portão/);
+	const now = new Date();
+	const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+	const recorded = await until(async () => {
+		const response = await fetch(`${origin}/api/gravacoes?camera=portao-1&dia=${day}&agora=1`, { headers });
+		const { pieces } = await response.json();
+		return pieces.length > 0 && pieces;
+	}, "O celular não recebeu as gravações");
+	const part = await fetch(`${origin}/gravacao?${new URLSearchParams({ camera: "portao-1", arquivo: recorded[0].file })}`, { headers: { ...headers, Range: "bytes=4-7" } });
+	assert.deepEqual([part.status, await part.text()], [206, "ftyp"]);
+	assert.equal((await fetch(`${origin}/api/gravacoes?camera=sala-1&dia=${day}`, { headers })).status, 404);
 	assert.doesNotMatch(shown, /Sala|rtsp|segredo/);
 	const video = new WebSocket(`${origin.replace("http", "ws")}/ws?camera=portao-1&quality=high`, { headers });
 	video.once("open", () => video.send(JSON.stringify({ type: "mse", value: "avc1.640029,avc1.64002A,avc1.640033,mp4a.40.2" })));
@@ -111,8 +121,10 @@ async function main() {
 		await wait(7000); // a sync at every 5 seconds
 		await server.kill();
 		assert.equal(files().filter((name) => name.endsWith(".gravando.mp4")).length, 2);
+		// The phone closes one file more.
+		const known = files().length;
 		await server.start();
-		await until(() => files().filter((name) => name.endsWith(".gravando.mp4")).length === 2 && files().length === 4, "Os arquivos interrompidos não foram concluídos");
+		await until(() => files().filter((name) => name.endsWith(".gravando.mp4")).length === 2 && files().length === known + 2, "Os arquivos interrompidos não foram concluídos");
 		for (const name of files().filter((entry) => !entry.endsWith(".gravando.mp4"))) {
 			const file = path.join(server.disk, "MyLocalCam", name);
 			const data = fs.readFileSync(file);
@@ -128,10 +140,10 @@ async function main() {
 		assert.ok(refusing.log.refused <= 2, `A senha recusada foi tentada ${refusing.log.refused} vezes`);
 
 		assert.match(command("camera", "portão", "--som", "desligado"), /alterada/);
-		await until(() => files().length === 5, "Mudar o som não abriu outro arquivo");
+		await until(() => files().length === known + 3, "Mudar o som não abriu outro arquivo");
 		assert.match(command("disco", "remover", "teste"), /continuam/);
 		await until(() => files().every((name) => !name.endsWith(".gravando.mp4")), "O disco removido continuou em uso");
-		assert.equal(files().length, 5);
+		assert.equal(files().length, known + 3);
 		if (process.platform !== "win32") {
 			server.state.service.kill("SIGTERM");
 			const [code] = await once(server.state.service, "exit");
