@@ -13,6 +13,10 @@ na versão 0.4.0.
 - **Horário ao passar o mouse**, com aviso onde não há gravação. Falhas curtas continuam visíveis entre os trechos.
 - Vale para as gravações do servidor e do DVR no app, e para a página do celular e da TV. Para a página, atualize também o servidor.
 
+## 0.47.2 — 2027-01-01
+
+- **Servidor:** um disco com defeito não acumula mais arquivos de teste. Antes, cada tentativa de gravação recusada deixava um arquivo `.teste-…` na pasta `MyLocalCam`.
+
 ## 0.47.1 — 2027-01-01
 
 - **Pesquisa do Windows:** rodar o app em desenvolvimento no mesmo computador não faz mais a pesquisa abrir um Electron vazio no lugar do MyLocalCam instalado. Quem só usa o app instalado não precisa fazer nada.

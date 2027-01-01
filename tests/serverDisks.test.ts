@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { open as openFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -209,4 +210,22 @@ it("never truncates an existing file when probing disk writability", async () =>
 	writeFileSync(file, "keep");
 	await open().add(mounted[0], null);
 	expect(readFileSync(file, "utf8")).toBe("keep");
+});
+
+it("leaves no probe behind in a disk that refuses to write", async () => {
+	const disks = open();
+	await disks.add(path.join(base, "um"), null);
+	disks.failed("um", new Error("EIO"));
+	const handle = await openFile(path.join(base, "amostra"), "w");
+	await handle.close();
+	const sync = vi.spyOn(Object.getPrototypeOf(handle), "sync").mockRejectedValue(new Error("EIO"));
+	try {
+		await settle(disks);
+		await settle(disks);
+		expect(sync).toHaveBeenCalledTimes(2);
+	} finally {
+		sync.mockRestore();
+	}
+	expect(disks.healthy().size).toBe(0);
+	expect(readdirSync(path.join(base, "um/MyLocalCam")).filter((name) => name.startsWith(".teste"))).toEqual([]);
 });

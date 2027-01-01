@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { recordClip } from "../src/main/clips/recorder";
-import { box, read, u32 } from "./support/mp4";
+import { box, fragment as piece, opening, read, u32 } from "./support/mp4";
 
 const track = (id: number, scale: number) =>
 	box("trak", box("tkhd", u32(3, 0, 0, id, 0, 0), Buffer.alloc(60)),
@@ -113,4 +113,12 @@ it("não deixa arquivo vazio e nunca substitui outro", async () => {
 	expect((await readdir(folder)).sort()).toEqual(["Garagem 2026-12-24 21-30-05 (2).mp4", "Garagem 2026-12-24 21-30-05.mp4"]);
 	expect(await readFile(path.join(folder, "Garagem 2026-12-24 21-30-05.mp4"), "utf8")).toBe("outro");
 	await expect(recordClip({ ...options(), folder: path.join(folder, "sumiu") }).started).rejects.toThrow(/pasta/i);
+});
+
+it("salva o H.265 com a marca que os aparelhos da Apple abrem", async () => {
+	answer = (response) => response.end(Buffer.concat([opening({ video: "hev1" }), piece(1, 9000, "quadro-hev1")]));
+	await recordClip(options()).done;
+	const [track] = (await saved()).tracks;
+	expect(track.format).toContain("hvc1");
+	expect(track.samples).toEqual(["quadro-hev1"]);
 });
