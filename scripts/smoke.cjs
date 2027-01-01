@@ -1713,6 +1713,13 @@ async function checkServer(run, win) {
 		await until(run, `document.body.innerText.includes("Computadores conectados") && document.body.innerText.includes("Vale no servidor")`, "Ajustes não mostra o servidor");
 		await click(run, "Conectar outro computador");
 		await until(run, `document.body.innerText.includes("Copiar código")`, "Sem o código para outro computador");
+		// The access from the internet is off, and a wrong code changes nothing.
+		await until(run, `!!document.querySelector("#outside-code")`, "Ajustes não mostra o acesso fora de casa");
+		await fill(run, "#outside-code", "mlcb1:errado");
+		await click(run, "Vincular");
+		await until(run, `[...document.querySelectorAll("[role=alert]")].some((e) => e.innerText.includes("não é um código da VPS"))`, "O código errado não foi explicado");
+		assert.deepEqual(await run("myLocalCam.outside.state()"), { link: null, enabled: false, status: "off", failure: null });
+		await fill(run, "#outside-code", "");
 		await readable("ajustes");
 		assert.equal(await run(`Boolean(document.querySelector("#remote-keep-awake"))`), false);
 

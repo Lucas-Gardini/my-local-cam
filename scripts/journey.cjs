@@ -24,7 +24,7 @@ async function fill(run, selector, value) {
 	await until(run, `Boolean(document.querySelector(${text(selector)}))`, `Campo ausente: ${selector}`);
 	await run(`{
 		const field = document.querySelector(${text(selector)})
-		const type = field instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement
+		const type = field.constructor
 		Object.getOwnPropertyDescriptor(type.prototype, "value").set.call(field, ${text(value)})
 		field.dispatchEvent(new Event(type === HTMLSelectElement ? "change" : "input", { bubbles: true }))
 	}`);

@@ -6,6 +6,7 @@ import { encodePairing } from "@shared/pairingCode";
 import type { PairedComputers, RecordingPlaces, RecordingSummary } from "@shared/server.types";
 import type { OfflineAlerts } from "@shared/settings.types";
 import { offlineAlertsSchema } from "@shared/schemas";
+import type { OutsideState } from "@shared/outside.types";
 import type { RecordingWarning } from "@shared/recordingWarnings";
 import type { Protection } from "@shared/savedRecordings";
 import { createOfflineAlerts, INTERVAL } from "../main/alerts/offlineAlerts";
@@ -25,6 +26,7 @@ import { createAccess, type StoredDevice } from "../main/remote/access";
 import { localAddresses } from "../main/remote/address";
 import { INTERNAL, isServerChannel } from "../main/serverMode/places";
 import { openCertificate } from "./door/certificate";
+import { openOutside } from "./outside";
 import { createDoor } from "./door/door";
 import { gateKey } from "./recording/gate";
 import { createAdmission } from "./viewing";
@@ -63,6 +65,7 @@ export interface ServiceState {
 	warnings: RecordingWarning[];
 	disks: ReturnType<ReturnType<typeof createDisks>["describe"]>;
 	computers: { name: string; connected: boolean }[];
+	outside: OutsideState;
 	cameras: (CameraRecordingState & { chosenDisk: string | null; sound: boolean })[];
 }
 
@@ -80,10 +83,11 @@ const say = (message: string) => console.log(message);
 export async function startService(places: Places) {
 	const file = path.join(places.data, "mylocalcam.json");
 	const stored = JSON.parse(readIfAny(file)?.toString("utf8") ?? "{}") as { cameras?: unknown[] };
+	const cipher = openCipher(path.join(places.data, "chave"), !!stored.cameras?.length);
 	provideHost({
 		dataFolder: places.data,
 		resourcesFolder: places.resources,
-		cipher: openCipher(path.join(places.data, "chave"), !!stored.cameras?.length),
+		cipher,
 		openStore: (defaults) => openJsonStore(file, defaults),
 	});
 	applicationStore.initialize();
@@ -283,6 +287,13 @@ export async function startService(places: Places) {
 	}
 	shared.handle(C.computersRemove, (_caller: Caller, id) => removeComputer(z.string().max(64).parse(id)));
 
+	const outside = openOutside({ data: places.data, run: path.dirname(places.control), cipher, changed: () => publish("outside"), log: say });
+	const bridgeCode = z.string().max(4096);
+	shared.handle(C.outsideState, () => outside.state());
+	shared.handle(C.outsideLink, (_caller, code) => outside.link(bridgeCode.parse(code)));
+	shared.handle(C.outsideEnable, (_caller, on) => outside.enable(z.boolean().parse(on)));
+	shared.handle(C.outsideForget, () => outside.forget());
+
 	function cameraNamed(name: string) {
 		const key = name.trim().toLocaleLowerCase();
 		const found = listCameras().filter((camera) => camera.id === name || camera.name.toLocaleLowerCase() === key);
@@ -296,6 +307,7 @@ export async function startService(places: Places) {
 		warnings: recording.warnings(),
 		disks: disks.describe(),
 		computers: access.list().map(({ id, name }) => ({ name, connected: door.connected(id) })),
+		outside: outside.state(),
 		cameras: recording.describe().map((camera) => {
 			const { disk, sound } = settings.camera(camera.id);
 			return { ...camera, chosenDisk: disk, sound };
@@ -320,6 +332,13 @@ export async function startService(places: Places) {
 			if (!found) throw new Error(`No computer named ${name}.`);
 			removeComputer(found.id);
 		},
+		async "outside link"([code]) {
+			// The one typing the command reads the reason in its language.
+			setLanguage("en");
+			return outside.link(bridgeCode.parse(code));
+		},
+		"outside enable": async ([on]) => outside.enable(z.boolean().parse(on)),
+		"outside forget": async () => outside.forget(),
 		"disk check": async ([folder, size]) => void (await disks.examine(text.parse(folder), limit.parse(size))),
 		async "disk add"([folder, size]) {
 			const { name } = await disks.add(text.parse(folder), limit.parse(size));
@@ -402,7 +421,7 @@ export async function startService(places: Places) {
 				for (const timer of timers) clearInterval(timer);
 				// Does not wait: a command left open must not hold the end.
 				void control.close();
-				await Promise.all([door.close(), remote.dispose(), closeRecordings()]);
+				await Promise.all([door.close(), outside.dispose(), remote.dispose(), closeRecordings()]);
 				history.dispose();
 				// The files need the end of the video before go2rtc goes away.
 				await recording.stop();

@@ -67,7 +67,7 @@ const requestSchema = z.union([
 	z.strictObject({ type: z.literal("mjpeg") }),
 ]);
 
-const HEADERS = {
+export const HEADERS = {
 	"Cache-Control": "no-store",
 	"Content-Security-Policy":
 		"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

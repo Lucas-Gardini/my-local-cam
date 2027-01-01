@@ -99,6 +99,12 @@ const api: MyLocalCamApi = {
 		places: () => ipcRenderer.invoke(IPC_CHANNELS.recordingPlaces),
 		setCamera: (id, change) => ipcRenderer.invoke(IPC_CHANNELS.recordingSetCamera, id, change),
 	},
+	outside: {
+		state: () => ipcRenderer.invoke(IPC_CHANNELS.outsideState),
+		link: (code) => ipcRenderer.invoke(IPC_CHANNELS.outsideLink, code),
+		enable: (on) => ipcRenderer.invoke(IPC_CHANNELS.outsideEnable, on),
+		forget: () => ipcRenderer.invoke(IPC_CHANNELS.outsideForget),
+	},
 	saved: {
 		day: (cameraId, day) => ipcRenderer.invoke(IPC_CHANNELS.savedDay, cameraId, day),
 		cut: (cameraId) => ipcRenderer.invoke(IPC_CHANNELS.savedCut, cameraId),

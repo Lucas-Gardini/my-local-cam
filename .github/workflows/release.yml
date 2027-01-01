@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{installer,linux-packages,server-package}"
+          pattern: "{installer,linux-packages,server-package,bridge-package}"
           merge-multiple: true
       # O app confere este atestado antes de se atualizar (src/main/updates/provenance.ts).
       # Mudar o nome deste arquivo ou do ramo impede as versões instaladas de se atualizarem.

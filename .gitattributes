@@ -1,3 +1,4 @@
 # Rodam em Linux, mesmo quando o pacote é montado a partir do Windows.
 *.sh text eol=lf
 resources/server/* text eol=lf
+resources/bridge/* text eol=lf

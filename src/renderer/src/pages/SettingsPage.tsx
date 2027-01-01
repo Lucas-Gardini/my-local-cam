@@ -9,6 +9,7 @@ import { HistorySettings } from "../components/HistorySettings";
 import { LogSettings } from "../components/LogSettings";
 import { PanelSettings } from "../components/PanelSettings";
 import { RecordingSettings } from "../components/RecordingSettings";
+import { OutsideSettings } from "../components/OutsideSettings";
 import { RemoteSettings } from "../components/RemoteSettings";
 import { Scope } from "../components/Scope";
 import { ServerSettings } from "../components/ServerSettings";
@@ -107,7 +108,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 		"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none";
 
 	return (
-		<div className="mx-auto flex w-full max-w-4xl flex-col px-6 py-8 pb-12 text-zinc-100">
+		<div className="settings-page mx-auto flex w-full max-w-4xl flex-col px-6 py-8 pb-12 text-zinc-100">
 			<header className="pb-7">
 				<div className="eyebrow">{t("Preferências")}</div>
 				<h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-100">{t("Configurações")}</h1>
@@ -175,6 +176,7 @@ export function SettingsPage({ settingsState, layouts, onShowShortcuts }: Settin
 			<FloatingSettings key={String(reachable)} idleLock={!!preferences.idleMinutes} />
 
 			{reachable && <RemoteSettings />}
+			{server && reachable && <OutsideSettings />}
 
 			<CaptureSettings preferences={preferences} update={updatePreferences} />
 

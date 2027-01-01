@@ -1,5 +1,6 @@
 import { setLanguage } from "@shared/i18n";
 import { describeWarning } from "@shared/recordingWarnings";
+import type { OutsideFailure, OutsideState } from "@shared/outside.types";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -22,6 +23,9 @@ const HELP = `Usage: mylocalcam-server <command>
   disk reserve <name> [--undo]                 use only when another disk fails
   disk remove <name>                          stop using it; keep the recordings on it
   camera <name> [--disk <disk|auto>] [--audio <on|off>]
+  outside                                     access from the internet through your own VPS
+  outside link                                asks for the code shown by mylocalcam-bridge
+  outside on | off | forget
 `;
 const FLAGS = ["yes", "undo"];
 const VALUES = ["limit", "disk", "audio"];
@@ -90,6 +94,18 @@ export function formatState({ version, bridge, warnings, disks, cameras }: Servi
 	].join("\n");
 }
 
+const OUTSIDE_FAILURES: Record<OutsideFailure, string> = {
+	unreachable: "the VPS does not answer",
+	identity: "the identity of the VPS changed, so the connection was refused",
+	refused: "the VPS no longer accepts this server. Create a new code there with: sudo mylocalcam-bridge link",
+	busy: "the previous connection is still open on the VPS",
+	"no-ssh": "the ssh program is missing",
+};
+export function formatOutside({ link, status, failure }: OutsideState): string {
+	if (!link) return "Not linked. Use: mylocalcam-server outside link";
+	return `https://${link.name}: ${status}${failure ? ` (${OUTSIDE_FAILURES[failure]})` : ""}`;
+}
+
 async function question(text: string, hidden = false): Promise<string> {
 	// Typed by a person, a password must not appear. From another program, it comes in a line.
 	const output = new Writable({ write: (chunk, _encoding, done) => (hidden ? done() : process.stderr.write(chunk, () => done())) });
@@ -148,6 +164,18 @@ export async function runCommand(typed: string[], places: Places): Promise<strin
 		if (rest[0] !== "list" && rest.length) raise(`Unknown computer command: ${rest[0]}.\n\n${HELP}`);
 		const { computers } = await send<ServiceState>("status");
 		return computers.map(({ name, connected }) => `  ${name}${connected ? ": connected" : ""}`).join("\n") || "No computers connected yet. Use: mylocalcam-server pair";
+	}
+	if (command === "outside") {
+		const [action = "status", ...typed] = rest;
+		if (action === "status") return formatOutside((await send<ServiceState>("status")).outside);
+		if (action === "link") {
+			// Typed in the command, it would be in the list of processes and in the history of the shell.
+			const code = typed.join("") || (await question("Code shown by mylocalcam-bridge: "));
+			return formatOutside(await send("outside link", code || raise("Specify the code shown by mylocalcam-bridge.")));
+		}
+		if (action === "on" || action === "off") return formatOutside(await send("outside enable", action === "on"));
+		if (action === "forget") return formatOutside(await send("outside forget"));
+		raise(`Unknown outside command: ${action}.\n\n${HELP}`);
 	}
 	if (command === "camera") {
 		const disk = options.disk;

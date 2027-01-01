@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as controlApi from "../src/server/control";
 import { ask, openControl } from "../src/server/control";
-import { formatState, parseArguments, runCommand } from "../src/server/cli";
+import { formatOutside, formatState, parseArguments, runCommand } from "../src/server/cli";
 import { setLanguage } from "../src/shared/i18n";
 import type { ServiceState } from "../src/server/service";
 
@@ -50,6 +50,7 @@ it("shows the state for a person to read", () => {
 	const state: ServiceState = {
 		version: "1.2.3",
 		bridge: "ready",
+		outside: { link: null, enabled: false, status: "off", failure: null },
 		warnings: [{ kind: "camera", name: "Garagem", reason: "unavailable" }],
 		disks: [
 			{ id: "1", name: "hd", folder: "/srv/mylocalcam/hd", limit: null, reserve: false, capacity: 500 * 1024 ** 3, problem: null, since: now, space: { free: 100 * 1024 ** 3, total: 500 * 1024 ** 3 }, stuck: false, full: false, used: 380 * 1024 ** 3 },
@@ -69,6 +70,29 @@ it("shows the state for a person to read", () => {
 	expect(text).toMatch(/Warnings[^]*Garagem is not recording/);
 });
 
+
+it("says how the access from the internet is", () => {
+	expect(formatOutside({ link: null, enabled: false, status: "off", failure: null })).toMatch(/outside link/);
+	expect(formatOutside({ link: { name: "cameras.exemplo.com" }, enabled: true, status: "connected", failure: null })).toBe("https://cameras.exemplo.com: connected");
+	expect(formatOutside({ link: { name: "cameras.exemplo.com" }, enabled: true, status: "connecting", failure: "refused" })).toMatch(/connecting \(.*mylocalcam-bridge link\)/);
+});
+
+it("routes the commands of the access from the internet", async () => {
+	const places = { data: folder, resources: folder, port: 0, control: path.join(folder, "control.sock") };
+	const outside = { link: { name: "a.b" }, enabled: true, status: "connected", failure: null };
+	const calls: unknown[] = [];
+	const send = vi.spyOn(controlApi, "ask").mockImplementation(async <T>(_file: string, name: string, args: unknown[]) => {
+		calls.push([name, ...args]);
+		return (name === "status" ? { outside } : outside) as T;
+	});
+	try {
+		for (const typed of [[], ["link", "mlcb1:a", "b"], ["on"], ["off"], ["forget"]]) expect(await runCommand(["outside", ...typed], places)).toBe("https://a.b: connected");
+		expect(calls).toEqual([["status"], ["outside link", "mlcb1:ab"], ["outside enable", true], ["outside enable", false], ["outside forget"]]);
+		await expect(runCommand(["outside", "x"], places)).rejects.toThrow(/Unknown outside/);
+	} finally {
+		send.mockRestore();
+	}
+});
 
 it("routes every English CLI command to the local service with the same arguments", async () => {
 	const places = { data: folder, resources: folder, port: 0, control: path.join(folder, "control.sock") };

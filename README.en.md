@@ -89,6 +89,16 @@ A separate package for a computer with Debian 13 (x64) that stays on, without a 
 4. Run `sudo mylocalcam-server pair`. In the app, open **Settings → Where the cameras are**, paste the code and choose the server. It offers to copy the cameras and layouts of the computer.
 5. Check with `sudo mylocalcam-server status`. Run `mylocalcam-server --help` to list every command. The [Portuguese guide](README.md#instalar-do-zero) explains disk preparation and troubleshooting.
 
+### Address away from home (experimental)
+
+An address on the internet for the recording server, through a VPS of yours, without opening ports on the router. **For now it only shows a notice page:** the cameras come in the next versions. It is off by default.
+
+1. In your DNS, create an `A` record for a subdomain, such as `cameras.example.com`, with the address of the VPS. In Cloudflare, use the grey cloud.
+2. On the VPS (Debian 12 or 13, or Ubuntu 24.04), download `MyLocalCam-Bridge-<version>-all.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Bridge-<version>-all.deb`, then `sudo mylocalcam-bridge setup cameras.example.com`.
+3. In the app, with the server in use, open **Settings → Access away from home** and paste the code. It works once, for 10 minutes.
+
+The setup only adds a site to nginx and a rule to SSH, and undoes them if anything fails. HTTPS ends at the VPS: whoever breaks into it may see what goes through it, but not the camera passwords nor the rest of your network. `sudo mylocalcam-bridge remove` undoes everything.
+
 All administration commands (use `sudo` on the server):
 
 | Command | Purpose |
@@ -101,6 +111,7 @@ All administration commands (use `sudo` on the server):
 | `disk reserve <name> [--undo]` | Use a disk only when another fails; undo to return to normal use |
 | `camera <name> --disk <disk\|auto>` | Choose a specific disk or automatic placement |
 | `camera <name> --audio <on\|off>` | Enable or disable audio recording |
+| `outside`, `outside link`, `outside on\|off\|forget` | Access from the internet through your own VPS |
 
 Check the systemd unit with `sudo systemctl status mylocalcam-server`, or its logs with `sudo journalctl -u mylocalcam-server -n 50`. For later upgrades, install the new English-named package and update the app as well.
 

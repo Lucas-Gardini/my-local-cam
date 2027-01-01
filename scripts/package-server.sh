@@ -39,7 +39,7 @@ Architecture: amd64
 Maintainer: Lucas-Gardini <contato@lucasgardini.com>
 Homepage: https://github.com/Lucas-Gardini/my-local-cam
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: libc6 (>= 2.28), libstdc++6, passwd
+Depends: libc6 (>= 2.28), libstdc++6, openssh-client, passwd
 Conflicts: mylocalcam-servidor
 Section: video
 Priority: optional

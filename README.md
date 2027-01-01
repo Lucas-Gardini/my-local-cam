@@ -419,6 +419,26 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 - Se o endereço do servidor mudar, use **O endereço mudou**. Não é preciso outro código. Reservar um IP para ele no roteador evita isso.
 - Webcams USB ficam só no computador em que estão ligadas.
 
+### Endereço fora de casa (experimental)
+
+Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abrir portas no roteador nem instalar nada no celular. **Por enquanto ele só mostra uma página de aviso:** as câmeras chegam nas próximas versões. Vem desligado.
+
+1. No DNS do seu domínio, crie um registro `A` de um subdomínio, como `cameras.exemplo.com`, com o IP da VPS. No Cloudflare, deixe a nuvem cinza.
+2. Na VPS (Debian 12 ou 13, ou Ubuntu 24.04), baixe `MyLocalCam-Bridge-<versão>-all.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e rode:
+
+   ```bash
+   sudo apt install ./MyLocalCam-Bridge-<versão>-all.deb
+   sudo mylocalcam-bridge setup cameras.exemplo.com
+   ```
+
+3. No app, com o servidor em uso, abra **Configurações → Acesso fora de casa**, cole o código e clique em **Vincular**. Ele vale uma vez, por 10 minutos.
+
+A instalação só acrescenta um site ao nginx e uma regra ao SSH. Os outros sites não são alterados e, se algo falhar, ela desfaz o que fez. O certificado é do Let's Encrypt e se renova sozinho. A conexão sempre parte de casa; se a VPS ou a internet cair, a gravação continua e a ligação volta sozinha.
+
+Na VPS, `sudo mylocalcam-bridge status` mostra a ligação, `link` gera outro código e `remove` desfaz tudo.
+
+O HTTPS termina na VPS: quem a invadir poderá ver o que passar por ela, mas não as senhas das câmeras nem o resto da sua rede. Mantenha a VPS atualizada.
+
 ### Rever gravações
 
 - No app, passe o mouse sobre uma câmera e use **Gravações**. O botão também aparece em uma câmera fora do ar. Escolha o dia e clique na linha do tempo. Ela abre nas horas que têm gravação: use os botões de zoom, a roda do mouse ou **Dia inteiro**, e arraste para os lados. Os espaços vazios são períodos sem gravação, e os horários são os do servidor.
@@ -443,6 +463,7 @@ Execute `mylocalcam-server --help` para a lista completa. Os comandos de adminis
 | `disk reserve <name> [--undo]` | Só grava nele quando outro falhar. `--undo` desfaz |
 | `camera <name> --disk <disk>` | Fixa a câmera em um disco. `auto` desfaz |
 | `camera <name> --audio off` | Grava sem som. `on` volta a gravar com som |
+| `outside`, `outside link`, `outside on`, `off` ou `forget` | Endereço fora de casa, por uma VPS sua |
 
 - Os vídeos ficam em `MyLocalCam/<câmera>/<dia>`, em arquivos MP4 de 5 minutos. O horário no nome é UTC.
 - Sobra sempre um espaço livre em cada disco. O que não for vídeo do MyLocalCam nunca é apagado.

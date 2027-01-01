@@ -152,6 +152,12 @@ html[data-theme="light"] :is(.text-zinc-100, .text-zinc-200, .text-zinc-300, .te
 html[data-theme="light"] :is(.text-zinc-400, .text-zinc-500, .text-zinc-600) {
 	color: #52525b;
 }
+html[data-theme="light"] .settings-page .text-red-400 {
+	color: #b91c1c;
+}
+html[data-theme="light"] .settings-page .text-amber-300 {
+	color: #92400e;
+}
 html[data-theme="light"] :is(.border-zinc-700, .border-zinc-800, .border-zinc-800\/80, .border-zinc-800\/90, .border-zinc-900) {
 	border-color: #d4d4d8;
 }

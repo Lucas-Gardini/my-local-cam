@@ -1,0 +1,222 @@
+#!/bin/bash
+# O acesso fora de casa de ponta a ponta, em Docker: uma VPS Ubuntu com um site que já existia e a casa com o
+# servidor de gravação. Três cenários ao mesmo tempo: o uso e os abusos, as quedas, e a instalação que falha.
+# shellcheck disable=SC2012,SC2015,SC2016
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1
+server=$(ls dist/MyLocalCam-Server-*-amd64.deb | tail -1)
+bridge=$(ls dist/MyLocalCam-Bridge-*-all.deb | tail -1)
+id=mylocalcam-fora-$$
+falha=$id-falha
+work=$(mktemp -d)
+jobs=()
+trap 'docker rm -f "$id-uso-vps" "$id-uso-casa" "$id-quedas-vps" "$id-quedas-casa" "$falha" >/dev/null 2>&1; docker network rm "$id" >/dev/null 2>&1; rm -rf "$work"' EXIT
+
+# Cada VPS em um sistema. Um dos sites antigos não diz o nome: é ele que responde pelo IP.
+build() { docker build -q "$@" - >/dev/null; }
+builds=()
+for system in ubuntu:24.04 debian:13 debian:12; do
+	build --build-arg "SYSTEM=$system" -t "mylocalcam-vps-${system//:/-}" <<'IMAGE' & builds+=($!)
+ARG SYSTEM
+FROM $SYSTEM
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps nginx openssh-server certbot curl openssl && apt-get clean
+RUN rm -f /etc/nginx/sites-enabled/default && mkdir -p /certificado && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=teste -keyout /certificado/privkey.pem -out /certificado/fullchain.pem 2>/dev/null
+RUN site() { printf 'server {\n listen 80;\n listen 443 ssl;\n server_name %s;\n ssl_certificate /certificado/fullchain.pem;\n ssl_certificate_key /certificado/privkey.pem;\n location / { return 200 "%s\\n"; }\n}\n' "$2" "$3" > "/etc/nginx/sites-enabled/$1"; }; site sem-nome _ "sem nome"; site velho velho.teste "site antigo"; nginx -t
+CMD ["/sbin/init"]
+IMAGE
+done
+build -t mylocalcam-casa <<'IMAGE' & builds+=($!)
+FROM debian:13
+RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps curl openssh-client && apt-get clean
+CMD ["/sbin/init"]
+IMAGE
+for build in "${builds[@]}"; do wait "$build"; done
+docker network create --subnet 172.31.96.0/24 "$id" >/dev/null
+run() { docker run -d --name "$1" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp --network "$id" "${@:2}" >/dev/null; }
+run "$id-uso-vps" --ip 172.31.96.10 mylocalcam-vps-ubuntu-24.04
+run "$id-uso-casa" --ip 172.31.96.11 mylocalcam-casa
+run "$id-quedas-vps" --ip 172.31.96.20 mylocalcam-vps-debian-13
+run "$id-quedas-casa" --ip 172.31.96.21 mylocalcam-casa
+run "$falha" mylocalcam-vps-debian-12
+on() { docker exec -i "$1" bash -c "$2"; }
+fail() {
+	echo "FALHOU: $1" >&2
+	on "$casa" "mylocalcam-server outside; journalctl -u mylocalcam-server -n 15 --no-pager" >&2 || true
+	on "$vps" "mylocalcam-bridge status; journalctl -u ssh -n 15 --no-pager" >&2 || true
+	exit 1
+}
+ok() { echo "ok: $1"; }
+until_ok() { # descrição, segundos, comando...
+	local what=$1 end=$((SECONDS + $2))
+	shift 2
+	while ((SECONDS < end)); do
+		if "$@" >/dev/null 2>&1; then ok "$what"; return; fi
+		sleep 0.5
+	done
+	fail "$what"
+}
+# ---- A instalação que dá errado deixa tudo como estava.
+falhas() {
+	ligada "$falha" "$bridge"
+	on "$falha" 'dpkg -i /pacote.deb >/dev/null 2>&1' || { echo "FALHOU: instalar o pacote"; return 1; }
+	on "$falha" '
+		set -u
+		shot() { { find /etc/nginx /etc/ssh /var/www /etc/passwd /etc/group -type f -exec sha256sum {} +; ls -d /var/lib/mylocalcam-bridge /etc/mylocalcam-bridge; } 2>&1 | sort; }
+		old() { [ "$(curl -sk --resolve velho.teste:443:127.0.0.1 https://velho.teste/; curl -sk https://127.0.0.1/)" = "$(printf "site antigo\nsem nome")" ]; }
+		# O useradd reescreve o arquivo com as mesmas linhas na primeira vez.
+		before=$(shot)
+		must_fail() { # o que, texto esperado, argumentos
+			what=$1 text=$2; shift 2
+			output=$(mylocalcam-bridge setup "$@" 2>&1) && { echo "FALHOU: $what foi aceito"; exit 1; }
+			printf "%s" "$output" | grep -q "$text" || { echo "FALHOU: $what: $output"; exit 1; }
+			[ "$(shot)" = "$before" ] || { echo "FALHOU: $what deixou mudanças"; diff <(echo "$before") <(shot); exit 1; }
+			old || { echo "FALHOU: $what derrubou o site antigo"; exit 1; }
+			echo "ok: recusa $what sem deixar nada"
+		}
+		must_fail "um nome que já tem site" "already has a site" velho.teste --address 127.0.0.1
+		must_fail "um nome inválido" "not a valid name" "a;b" --address 127.0.0.1
+		must_fail "um nome fora do DNS" "does not exist in the DNS" cameras.invalid
+		mkdir -p /ruim; echo x > /ruim/fullchain.pem; echo x > /ruim/privkey.pem
+		must_fail "um certificado estragado" "nginx refused" cameras.teste --address 127.0.0.1 --certificate /ruim
+		# Sem internet para este nome, o certbot não consegue emitir.
+		must_fail "um certificado que não foi emitido" "certificate was not issued" cameras.teste --address 127.0.0.1
+		# A conexão de quem instala caiu: nem as mensagens podem ser escritas.
+		mylocalcam-bridge setup cameras.teste --address 127.0.0.1 --certificate /ruim >/dev/full 2>&1 && exit 1
+		[ "$(shot)" = "$before" ] || { echo "FALHOU: sem terminal, não desfez"; exit 1; }
+		echo "ok: desfaz mesmo sem terminal"
+		echo "AllowUsers root" > /etc/ssh/sshd_config.d/10.conf
+		before=$(shot)
+		must_fail "um ssh que só aceita outros nomes" "Add mylocalcam-bridge to the AllowUsers line" cameras.teste --address 127.0.0.1 --certificate /certificado
+		echo "AllowUsers root mylocalcam-bridge" > /etc/ssh/sshd_config.d/10.conf
+		before=$(shot)
+		mylocalcam-bridge setup cameras.teste --address 127.0.0.1 --certificate /certificado | grep -q "^mlcb1:" || { echo "FALHOU: com o nome liberado, não instalou"; exit 1; }
+		old || { echo "FALHOU: instalar derrubou um site antigo"; exit 1; }
+		mylocalcam-bridge remove | grep -q "Everything was undone" && [ "$(shot)" = "$before" ] || { echo "FALHOU: remover deixou mudanças"; exit 1; }
+		echo "ok: instala com o nome liberado no ssh, e remover volta ao que era"
+		echo "Match User x" > /etc/ssh/sshd_config.d/zz.conf; echo "Invalido sim" >> /etc/ssh/sshd_config.d/zz.conf
+		before=$(shot)
+		must_fail "um ssh que já estava com erro" "ssh already has an error" cameras.teste --address 127.0.0.1 --certificate /certificado
+	'
+}
+ligada() { # máquina, pacote
+	docker exec "$1" systemctl is-system-running --wait >/dev/null 2>&1 || true
+	docker cp -q "$2" "$1:/pacote.deb"
+}
+visit() { on "$casa" "curl -sk -m 5 --resolve cameras.teste:443:$VPS_IP https://cameras.teste$1 ${2:-}"; }
+page() { visit / | grep -q "liberado em casa"; }
+offline() { visit / | grep -q "not available right now"; }
+old() { [ "$(on "$casa" "curl -sk -m 5 --resolve velho.teste:443:$VPS_IP https://velho.teste/; curl -sk -m 5 https://$VPS_IP/; curl -s -m 5 http://$VPS_IP/")" = $'site antigo\nsem nome\nsem nome' ]; }
+outside() { on "$casa" "mylocalcam-server outside $1" </dev/null; }
+link() { on "$casa" "mylocalcam-server outside link" <<<"$1"; }
+says() { outside status | grep -q "$1"; }
+main() { on "$casa" "systemctl show -p MainPID --value mylocalcam-server"; }
+
+# ---- O caminho de quem usa, igual nos dois pares de máquinas.
+preparar() { # par, endereço da VPS
+vps=$id-$1-vps casa=$id-$1-casa VPS_IP=$2
+ligada "$vps" "$bridge"
+ligada "$casa" "$server"
+on "$vps" 'dpkg -i /pacote.deb >/dev/null 2>&1' || fail "instalar o pacote da VPS"
+on "$casa" 'dpkg -i /pacote.deb >/dev/null 2>&1' || fail "instalar o servidor"
+setup=$(on "$vps" "mylocalcam-bridge setup cameras.teste --address $VPS_IP --certificate /certificado" 2>&1) || { echo "$setup"; fail "setup"; }
+code=$(grep '^mlcb1:' <<<"$setup")
+offline || fail "com a casa desligada, a página neutra"
+old || fail "o site antigo"
+until_ok "o servidor da casa no ar" 30 on "$casa" "mylocalcam-server status"
+link "$code" >/dev/null || fail "vincular"
+until_ok "a página abre pela VPS" 20 page
+old || fail "o site antigo"
+ok "o site que já existia responde igual"
+on "$vps" "mylocalcam-bridge status" | grep -q "server is connected" || fail "o estado na VPS"
+}
+
+uso() {
+preparar uso 172.31.96.10
+
+again=$(link "$code" 2>&1) && fail "o código repetido foi aceito"
+grep -q "already used or has expired" <<<"$again" || fail "recusar o código repetido: $again"
+page || fail "a ligação depois do código repetido"
+ok "o mesmo código não vale duas vezes, e a ligação continua"
+
+on "$casa" "! grep -q -e '$VPS_IP' -e PRIVATE /var/lib/mylocalcam/fora.json && ! grep -rq '$VPS_IP' /var/lib/mylocalcam/registro 2>/dev/null" || fail "dados da VPS em claro no disco"
+[ "$(visit /api/state "-o /dev/null -w %{http_code}")" = 404 ] || fail "outra rota"
+[ "$(on "$vps" "curl -s -o /dev/null -w '%{http_code}' --unix-socket /var/lib/mylocalcam-bridge/door/home.sock http://127.0.0.1:1984/api/streams")" = 421 ] || fail "outro nome pela ligação"
+ok "da VPS só se alcança a página"
+on "$vps" '
+	door=/var/lib/mylocalcam-bridge/door
+	other() { su -s /bin/sh nobody -c "$1" 2>/dev/null; }
+	! other "curl -s --unix-socket $door/home.sock http://cameras.teste/" && ! other "touch $door/x" && ! other "cat $door/../authorized_keys"
+	! su -s /bin/sh www-data -c "touch $door/x" 2>/dev/null' || fail "outro usuário da VPS alcança a ligação"
+ok "outro usuário da VPS não alcança a ligação nem se passa pela casa"
+
+# Com a chave definitiva nas mãos de outra pessoa.
+on "$casa" 'cat > /tentar <<"SH"
+set -u
+options="-F none -i /run/mylocalcam/fora-chave -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/run/mylocalcam/fora-identidade -o ExitOnForwardFailure=yes"
+who=mylocalcam-bridge@$1
+[ -z "$(timeout 10 ssh $options $who id 2>/dev/null)" ] || { echo "abriu um terminal"; exit 1; }
+timeout 6 ssh $options -N -R 127.0.0.1:19999:127.0.0.1:22 $who 2>&1 | grep -q "forwarding failed" || { echo "abriu outra porta"; exit 1; }
+timeout 6 ssh $options -N -R 0.0.0.0:8080:127.0.0.1:22 $who 2>&1 | grep -q "forwarding failed" || { echo "abriu a porta para a internet"; exit 1; }
+timeout 8 ssh $options -N -L 19998:127.0.0.1:80 -D 19997 $who >/dev/null 2>&1 &
+trap "kill $! 2>/dev/null; wait" EXIT
+sleep 3
+curl -s -m 2 -H "Host: velho.teste" http://127.0.0.1:19998/ | grep . && { echo "alcançou a VPS por dentro"; exit 1; }
+curl -s -m 2 --socks5 127.0.0.1:19997 -H "Host: velho.teste" http://127.0.0.1/ | grep . && { echo "usou a VPS como proxy"; exit 1; }
+exit 0
+SH'
+on "$casa" "bash /tentar $VPS_IP" || fail "a chave serve para mais do que a ligação"
+ok "a chave da casa só serve para a ligação"
+
+outside off >/dev/null
+until_ok "desligado em casa, o endereço só mostra a página neutra" 15 offline
+on "$casa" '! pgrep -x ssh && [ ! -e /run/mylocalcam/fora-chave ]' || fail "desligado, algo ficou aberto"
+outside on >/dev/null
+until_ok "ligado de novo sem outro código" 20 page
+
+on "$vps" 'rm /etc/ssh/ssh_host_ed25519_key*; ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key; systemctl restart ssh; pkill -KILL -u mylocalcam-bridge || true'
+until_ok "recusa uma VPS com outra identidade" 30 says "identity"
+code=$(on "$vps" "mylocalcam-bridge link" | grep '^mlcb1:')
+link "$code" >/dev/null || fail "vincular de novo"
+until_ok "um código novo refaz a ligação" 20 page
+
+on "$vps" 'apt-get remove -y mylocalcam-bridge >/dev/null 2>&1; ! ls -d /etc/nginx/*/*mylocalcam* /etc/ssh/sshd_config.d/mylocalcam* /var/lib/mylocalcam-bridge /etc/mylocalcam-bridge /var/www/mylocalcam-bridge 2>/dev/null && ! getent passwd mylocalcam-bridge && nginx -t 2>/dev/null && sshd -t' || fail "remover o pacote deixou algo"
+old || fail "o site antigo depois de remover"
+until_ok "removido da VPS, a casa diz que não é mais aceita" 90 says "no longer accepts"
+
+}
+
+quedas() {
+preparar quedas 172.31.96.20
+pid=$(main)
+on "$casa" "pkill -KILL -x ssh || true; systemctl kill -s KILL --kill-whom=main mylocalcam-server"
+until_ok "depois de morto à força, o serviço e a ligação voltam" 60 page
+[ "$(main)" != "$pid" ] && [ "$(on "$casa" 'pgrep -xc ssh')" = 1 ] || fail "sobrou um ssh"
+ok "nenhum ssh ficou para trás"
+
+pid=$(main)
+on "$casa" "ip link set eth0 down"
+sleep 60
+[ "$(main)" = "$pid" ] && on "$casa" "timeout 3 mylocalcam-server status" >/dev/null || fail "o servidor sem internet"
+says connecting || fail "sem internet, dizer que está tentando"
+on "$casa" "ip link set eth0 up"
+until_ok "a ligação volta depois da queda da internet" 120 page
+ok "a casa seguiu funcionando sem internet"
+
+docker restart -t 5 "$vps" >/dev/null
+until_ok "a ligação volta depois de a VPS reiniciar" 90 page
+old || fail "o site antigo depois de reiniciar"
+}
+
+# Sem nada escrito, os três.
+names=(uso quedas falhas)
+[ $# = 0 ] || names=("$@")
+for name in "${names[@]}"; do ("$name") >"$work/$name" 2>&1 & jobs[${#jobs[@]}]=$!; done
+bad=0
+for index in "${!names[@]}"; do
+	wait "${jobs[$index]}" || bad=1
+	echo "== ${names[$index]}"
+	cat "$work/${names[$index]}"
+done
+[ $bad = 0 ] || exit 1
+echo "BRIDGE PASS"
