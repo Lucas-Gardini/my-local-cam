@@ -299,7 +299,10 @@ if (again) {
 }
 
 // The same as in electron-builder.yml. Windows shows no notification without it.
-if (process.platform === "win32") app.setAppUserModelId("com.mylocalcam.desktop");
+// Development needs its own: with the same one, a shortcut to the bare electron.exe
+// takes the place of the installed app in the Windows search.
+if (process.platform === "win32")
+	app.setAppUserModelId(app.isPackaged ? "com.mylocalcam.desktop" : "com.mylocalcam.desktop.dev");
 
 if (!app.requestSingleInstanceLock({ argv: process.argv })) app.quit();
 else {
