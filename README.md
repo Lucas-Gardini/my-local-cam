@@ -133,9 +133,15 @@ Amplie a câmera e clique em **Gravar trecho**, ou use `G`. Clique de novo para 
 - Câmeras em H.265 geram arquivos em H.265, que alguns programas só abrem com um complemento.
 - O app nunca grava por conta própria: não há agenda, gravação contínua nem por movimento.
 
+### Câmeras olho de peixe
+
+Amplie a câmera e clique em **Corrigir imagem olho de peixe**. A imagem redonda vira uma vista plana: arraste para olhar em volta e use a roda do mouse, ou `+` e `-`, para aproximar. `Shift` com as setas também move, e `0` volta ao início.
+
+Em **Ajustar a lente**, escolha se a câmera está no teto, na parede ou na mesa. Se as linhas retas saírem curvas, confira se a linha verde contorna a imagem e mude a abertura ou o tipo da lente. O ajuste fica neste computador. As fotos saem corrigidas; os trechos gravados, a grade e os outros aparelhos continuam com a imagem original.
+
 ### Gravações do DVR
 
-Em câmeras XMEye, amplie a câmera e clique em **Gravações**. Escolha o dia e clique na linha do tempo, ou digite o horário e clique em **Ir**. As cores separam gravação contínua, por movimento e por alarme.
+Em câmeras XMEye, passe o mouse sobre a câmera e clique em **Gravações**. Escolha o dia e clique na linha do tempo, ou digite o horário e clique em **Ir**. As cores separam gravação contínua, por movimento e por alarme.
 
 - O horário é o do relógio do DVR, o mesmo escrito na imagem.
 - O usuário cadastrado precisa ter permissão para ver gravações no DVR.
@@ -254,7 +260,7 @@ Se o DVR recusar a senha, a busca para no primeiro canal, para ele não bloquear
 
 **Pausar** serve para uma câmera em manutenção ou que deva ficar fechada por um tempo. Ela continua no cadastro e nos layouts, mas nada se conecta a ela até você clicar em **Ativar**.
 
-**Verificar agora** testa uma vez todas as câmeras cadastradas e mostra quais respondem, mesmo fora do layout. Ao remover uma câmera, **Desfazer** fica disponível por 10 segundos.
+Ao abrir **Câmeras**, o app testa uma vez cada câmera cadastrada e mostra quais respondem, mesmo fora do layout. O resultado vale por 5 minutos, e **Verificar agora** repete na hora. Ao remover uma câmera, **Desfazer** fica disponível por 10 segundos.
 
 ### Importação em lote
 
@@ -415,7 +421,7 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 
 ### Rever gravações
 
-- No app, amplie uma câmera e use **Gravações**. Escolha o dia e clique na linha do tempo. Ela abre nas horas que têm gravação: use os botões de zoom, a roda do mouse ou **Dia inteiro**, e arraste para os lados. Os espaços vazios são períodos sem gravação, e os horários são os do servidor.
+- No app, passe o mouse sobre uma câmera e use **Gravações**. O botão também aparece em uma câmera fora do ar. Escolha o dia e clique na linha do tempo. Ela abre nas horas que têm gravação: use os botões de zoom, a roda do mouse ou **Dia inteiro**, e arraste para os lados. Os espaços vazios são períodos sem gravação, e os horários são os do servidor.
 - **Há 2 minutos** mostra o que acabou de acontecer.
 - Use **Marcar início** e **Marcar fim** para escolher um trecho. **Proteger trecho** impede que ele seja apagado; os protegidos ocupam no máximo 25% de cada disco. **Salvar no computador** copia os arquivos inteiros daquele período, de até 5 minutos cada, para a pasta de fotos.
 - Em **Configurações → Gravação contínua** ficam os discos, o disco e o som de cada câmera, e desde quando há vídeo guardado.

@@ -26,6 +26,9 @@ interface LayoutGridProps {
 	/** SD in the tiles too small to show the difference. */
 	smallInSd?: boolean;
 	expandedId?: string;
+	/** Something else is over the grid. */
+	covered?: boolean;
+	onRecordings?: (cameraId: string) => void;
 	onExpand: (cameraId: string) => void;
 	onFitModeChange: (cameraId: string, fitMode: CameraFitMode) => Promise<void>;
 	/** Brings a paused camera back. */
@@ -45,6 +48,8 @@ export function LayoutGrid({
 	adaptive = false,
 	smallInSd = false,
 	expandedId,
+	covered = false,
+	onRecordings,
 	onExpand,
 	onFitModeChange,
 	onActivate,
@@ -197,10 +202,11 @@ export function LayoutGrid({
 								<CameraCard
 									key={camera.id}
 									channelIndex={channelIndexById.get(camera.id)}
-									covered={!!expandedId}
+									covered={!!expandedId || covered}
 									layoutId={layout.id}
 									camera={camera}
 									baseUrl={baseUrl}
+									onRecordings={onRecordings && (() => onRecordings(camera.id))}
 									onExpand={editable ? undefined : () => onExpand(camera.id)}
 									quality={chooseQuality(defaultQuality, adaptive, false, tile.quality, small.has(tile.id))}
 									onQualityChange={(value) => chooseTileQuality(tile.id, value)}

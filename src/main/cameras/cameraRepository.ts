@@ -551,8 +551,9 @@ async function probe(source: string, withPicture = false) {
 }
 
 /** Quick answer about a stored camera. SD is enough to know that the device responds. */
-export async function checkCamera(id: string): Promise<{ ok: boolean; message: string }> {
-	const { lowQualitySource } = findCamera(id);
+export async function checkCamera(id: string): Promise<{ ok: boolean; message: string; refused?: string[] }> {
+	const camera = findCamera(id);
+	const { lowQualitySource } = camera;
 	if (lowQualitySource && isUsbAddress(lowQualitySource)) {
 		const status = await go2rtcService.getUsbCaptureStatus();
 		if (status.mode === "missing") return { ok: false, message: t(FFMPEG_INSTALL_HINT) };
@@ -564,7 +565,12 @@ export async function checkCamera(id: string): Promise<{ ok: boolean; message: s
 	const result = lowQualitySource ? (await probe(lowQualitySource)).state : "unavailable";
 	// The bridge may have stopped meanwhile, which says nothing about the camera.
 	assertBridge();
-	return result === "online" ? { ok: true, message: "conectada" } : { ok: false, message: failureMessages[result] };
+	if (result === "online") return { ok: true, message: "conectada" };
+	const answer = { ok: false, message: failureMessages[result] };
+	if (result !== "authentication") return answer;
+	const device = deviceOf(camera);
+	const siblings = listCameras().filter((other) => device && sameCredentials(other, camera) && deviceOf(other) === device);
+	return { ...answer, refused: [...new Set([id, ...siblings.map((other) => other.id)])] };
 }
 
 /** `quick` tests only SD, enough to know whether a DVR channel has a picture. */

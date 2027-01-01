@@ -2,7 +2,7 @@ import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import type { CameraLayout, CameraLayoutTile } from "@shared/layout.types";
 import type { Orientation } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CameraCard } from "../components/CameraCard";
 import { LayoutGrid } from "../components/LayoutGrid";
 import { Recordings } from "../components/Recordings";
@@ -59,13 +59,27 @@ export function ViewerPage({
 	/** Only while expanded: the choice for the grid stays as it was. */
 	const [expandedQuality, setExpandedQuality] = useState<CameraQuality>();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
-	/** Watching what the DVR recorded, over the expanded camera. */
-	const [recordings, setRecordings] = useState(false);
+	/** Camera whose recordings are open, over the grid or over the expanded camera. */
+	const [recordingsId, setRecordingsId] = useState<string | null>(null);
+	const recordingsCamera = cameras.find((camera) => camera.id === recordingsId) ?? null;
+	const recordings = !!recordingsCamera;
+	const closeRecordings = () => setRecordingsId(null);
+	/** Where the keyboard was, to go back there. */
+	const opener = useRef<Element | null>(null);
+	const openRecordings = (id: string) => {
+		opener.current = document.activeElement;
+		setRecordingsId(id);
+	};
+	useEffect(() => {
+		if (recordings || !(opener.current instanceof HTMLElement)) return;
+		opener.current.focus();
+		opener.current = null;
+	}, [recordings]);
 
 	useEffect(() => {
 		function handleKeydown(event: KeyboardEvent) {
 			if (recordings) {
-				if (event.key === "Escape") setRecordings(false);
+				if (event.key === "Escape") setRecordingsId(null);
 				return;
 			}
 			if (event.key === "Escape") setExpandedId(null);
@@ -90,8 +104,8 @@ export function ViewerPage({
 		return () => window.removeEventListener("keydown", handleKeydown);
 	}, [cameras, layout.tiles, layoutIds, expandedId, onSelectLayout, recordings]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: they belong to the camera that was open
-	useEffect(() => setRecordings(false), [expandedId]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: they belong to what was open
+	useEffect(() => setRecordingsId(null), [expandedId, layout.id]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another layout goes back to its grid
 	useEffect(() => setExpandedId(null), [layout.id]);
@@ -100,6 +114,7 @@ export function ViewerPage({
 	useEffect(() => {
 		if (!request) return;
 		setExpandedQuality(undefined);
+		setRecordingsId(null);
 		setExpandedId(request.cameraId);
 		onRequestDone();
 	}, [request, onRequestDone]);
@@ -110,8 +125,8 @@ export function ViewerPage({
 	const expandedTile = layout.tiles.find((tile) => tile.cameraId === expandedCamera?.id);
 
 	useEffect(() => {
-		onExpandedChange?.(!!expandedCamera);
-	}, [onExpandedChange, expandedCamera]);
+		onExpandedChange?.(!!expandedCamera || recordings);
+	}, [onExpandedChange, expandedCamera, recordings]);
 	useEffect(() => () => onExpandedChange?.(false), [onExpandedChange]);
 
 	if (empty && !layout.tiles.length && !expandedCamera) return <div className="h-full p-1.5">{empty}</div>;
@@ -126,6 +141,8 @@ export function ViewerPage({
 				defaultQuality={defaultQuality}
 				adaptive={adaptive}
 				expandedId={expandedCamera?.id}
+				covered={recordings}
+				onRecordings={openRecordings}
 				smallInSd={smallInSd}
 				onExpand={(id) => {
 					setExpandedQuality(undefined);
@@ -155,14 +172,14 @@ export function ViewerPage({
 						onStatusChange={onStatusChange}
 						onEdit={onEdit}
 						onFind={onFind}
-						onRecordings={() => setRecordings(true)}
+						onRecordings={() => openRecordings(expandedCamera.id)}
 						covered={recordings}
 						fullscreen
 					/>
-					{recordings && (
-						<Recordings camera={expandedCamera} baseUrl={baseUrl} onClose={() => setRecordings(false)} />
-					)}
 				</div>
+			)}
+			{recordingsCamera && (
+				<Recordings key={recordingsCamera.id} camera={recordingsCamera} baseUrl={baseUrl} onClose={closeRecordings} />
 			)}
 		</div>
 	);

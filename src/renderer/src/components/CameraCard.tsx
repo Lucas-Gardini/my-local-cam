@@ -3,6 +3,7 @@ import type { CameraFitMode, CameraViewModel } from "@shared/camera.types";
 import { type Orientation, pictureMatrix } from "@shared/orientation";
 import type { CameraQuality } from "@shared/settings.types";
 import {
+	Aperture,
 	Camera,
 	CircleDot,
 	Copy,
@@ -14,6 +15,7 @@ import {
 	RefreshCw,
 	RotateCw,
 	Radar,
+	SlidersHorizontal,
 	Square,
 	VideoOff,
 	Volume2,
@@ -30,12 +32,14 @@ import { type PlayerState, toggleAudio } from "../lib/player";
 import { forgetRefusal } from "../lib/passwordGuard";
 import { createReveal } from "../lib/reveal";
 import { describeFailure } from "../lib/streamFailure";
+import { useFisheye } from "../lib/useFisheye";
 import { useZoom } from "../lib/useZoom";
 import { formatZoom, visibleRect } from "../lib/zoom";
 import { useServer } from "../stores/serverStore";
 import { CameraPlayer } from "./CameraPlayer";
 import { CameraPtz } from "./CameraPtz";
 import { CameraStatus } from "./CameraStatus";
+import { FisheyePanel } from "./FisheyePanel";
 import { OutageTime } from "./OutageTime";
 import { TalkbackButton } from "./TalkbackButton";
 
@@ -111,10 +115,15 @@ export function CameraCard({
 	const [muted, setMuted] = useState(true);
 	const card = useRef<HTMLButtonElement>(null);
 	const area = useRef<HTMLFieldSetElement>(null);
-	// Without onExpand this is the layout editor, where dragging moves the tile.
-	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered, layoutId, camera.orientation);
 	const ffmpegMissing = camera.captureUnavailable === "ffmpeg-missing";
 	const live = !ffmpegMissing && video && state.status === "online" && !covered;
+	const fisheye = useFisheye(area, live ? video : null, camera.id, fullscreen, camera.orientation, () =>
+		setError(t("Não foi possível corrigir a imagem nesta placa de vídeo.")),
+	);
+	const [lensOpen, setLensOpen] = useState(false);
+	// Without onExpand this is the layout editor, where dragging moves the tile.
+	const zoom = useZoom(area, video, camera.fitMode, !!onExpand && !covered && !fisheye.on, layoutId, camera.orientation);
+	const pointer = fisheye.shown ? fisheye : zoom;
 	const showOfflineOverlay = !ffmpegMissing && (state.status === "offline" || state.status === "stalled");
 	const failure = describeFailure(state, quality);
 	const reconnect = () => {
@@ -145,6 +154,12 @@ export function CameraCard({
 		};
 	}, [reveal]);
 	const shown = details ? "opacity-100" : "opacity-0";
+	const adjusting = lensOpen && fisheye.shown;
+	useEffect(() => {
+		if (!adjusting) return;
+		reveal.hold(true);
+		return () => reveal.hold(false);
+	}, [adjusting, reveal]);
 
 	useLayoutEffect(() => {
 		if (fullscreen) card.current?.focus();
@@ -163,6 +178,11 @@ export function CameraCard({
 
 	async function takePicture(): Promise<Blob> {
 		if (!live) throw new Error(t("Falha ao capturar imagem."));
+		if (fisheye.shown) {
+			const blob = await fisheye.picture();
+			if (blob) return blob;
+			throw new Error(t("Falha ao capturar imagem."));
+		}
 		const canvas = document.createElement("canvas");
 		const part = visibleRect(zoom.view, zoom.frame());
 		canvas.width = part.width;
@@ -261,7 +281,7 @@ export function CameraCard({
 					(event.target as HTMLElement).closest("input,textarea,select,[contenteditable]")
 				)
 					return;
-				if (!showOfflineOverlay && zoom.key(event.key, event.shiftKey)) {
+				if (!showOfflineOverlay && pointer.key(event.key, event.shiftKey)) {
 					event.preventDefault();
 					return;
 				}
@@ -303,6 +323,15 @@ export function CameraCard({
 					/>
 				)}
 			</div>
+
+			{fisheye.shown && (
+				<canvas
+					ref={fisheye.canvas}
+					role="img"
+					aria-label={t("{0}, imagem corrigida", camera.name)}
+					className="pointer-events-none absolute inset-0 h-full w-full"
+				/>
+			)}
 
 			{ffmpegMissing && (
 				<div className="camera-offline-hatch pointer-events-auto absolute [container-type:size] inset-0 z-10 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
@@ -362,6 +391,13 @@ export function CameraCard({
 								{t("Procurar na rede")}
 							</button>
 						)}
+						{/* What the server kept does not depend on the camera being up. */}
+						{onRecordings && server && (
+							<button type="button" onClick={onRecordings} className={otherAction}>
+								<History className="h-3.5 w-3.5" />
+								{t("Gravações")}
+							</button>
+						)}
 						<button
 							type="button"
 							onClick={reconnect}
@@ -387,13 +423,13 @@ export function CameraCard({
 				className={`absolute inset-0 z-[5] h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 ${
 					onExpand && !showOfflineOverlay && !ffmpegMissing ? "" : "pointer-events-none"
 				} ${
-					zoom.zoomed
-						? `touch-none ${zoom.dragging ? "cursor-grabbing" : "cursor-grab"}`
+					zoom.zoomed || fisheye.shown
+						? `touch-none ${pointer.dragging ? "cursor-grabbing" : "cursor-grab"}`
 						: "cursor-default"
 				}`}
-				{...zoom.drag}
+				{...pointer.drag}
 				onDoubleClick={() => {
-					if (!zoom.dragged()) onExpand?.();
+					if (!pointer.dragged()) onExpand?.();
 				}}
 				onClick={(event) => {
 					if (event.detail === 0) onExpand?.();
@@ -441,7 +477,10 @@ export function CameraCard({
 
 			{/* The name sits at the bottom, away from the date most cameras burn in at the top.
 			    When space is short the controls wrap above it, so the name never moves. */}
-			<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-wrap-reverse items-end justify-between gap-x-3 gap-y-1.5 px-3.5 pb-3">
+			<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-wrap-reverse items-end justify-between gap-x-3 gap-y-1.5 px-3.5 pb-3 [container-type:inline-size]">
+				{adjusting && video && fisheye.lens && (
+					<FisheyePanel video={video} lens={fisheye.lens} onChange={fisheye.setLens} />
+				)}
 				{copied && (
 					<span
 						role="status"
@@ -515,11 +554,13 @@ export function CameraCard({
 						<button
 							type="button"
 							title={server ? t("Ver o que foi gravado") : t("Ver o que o DVR gravou")}
+							aria-label={t("Gravações")}
 							onClick={onRecordings}
 							className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:bg-black/75"
 						>
 							<History size={14} />
-							{t("Gravações")}
+							{/* Only the icon in a small tile. */}
+							<span className="hidden [@container(min-width:480px)]:inline">{t("Gravações")}</span>
 						</button>
 					)}
 					{camera.ptz && state.status === "online" && !covered && (
@@ -586,6 +627,29 @@ export function CameraCard({
 								onClick={() => void clip.toggle()}
 							>
 								{clip.seconds === null ? <CircleDot size={14} /> : <Square size={14} />}
+							</button>
+						)}
+						{fullscreen && (
+							<button
+								type="button"
+								className={`${iconButton} ${fisheye.on ? "bg-white/20" : ""}`}
+								title={t("Corrigir imagem olho de peixe")}
+								aria-pressed={fisheye.on}
+								disabled={!live}
+								onClick={fisheye.toggle}
+							>
+								<Aperture size={14} />
+							</button>
+						)}
+						{fisheye.shown && (
+							<button
+								type="button"
+								className={iconButton}
+								title={t("Ajustar a lente")}
+								aria-expanded={lensOpen}
+								onClick={() => setLensOpen(!lensOpen)}
+							>
+								<SlidersHorizontal size={14} />
 							</button>
 						)}
 						{onOrientationChange && (

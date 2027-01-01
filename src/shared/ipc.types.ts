@@ -99,8 +99,11 @@ export interface MyLocalCamApi {
 		remove(id: string): Promise<CameraMutation>;
 		/** Undoes a recent `remove`, with the password and the places in the layouts. */
 		restore(id: string): Promise<CameraMutation>;
-		/** Connects once to a stored camera. Rejects if the bridge is not available. */
-		check(id: string): Promise<{ ok: boolean; message: string }>;
+		/**
+		 * Connects once to a stored camera. Rejects if the bridge is not available. `refused`: after a
+		 * refused password, the cameras that use the same one in the same device, this one included.
+		 */
+		check(id: string): Promise<{ ok: boolean; message: string; refused?: string[] }>;
 		test(input: CameraInput, id?: string): Promise<CameraTestResult>;
 		usbCaptureStatus(forceRefresh?: boolean): Promise<UsbCaptureStatus>;
 		/** Channels of a DVR, still untested. */
