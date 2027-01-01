@@ -1,9 +1,9 @@
 import type { FailureReason } from "@shared/streamFailure";
 
 export const FAILURES: Record<FailureReason, string> = {
-	authentication: "a câmera recusou a senha",
-	timeout: "a câmera parou de responder",
-	unavailable: "câmera indisponível",
-	"unsupported-codec": "formato de vídeo não aceito",
-	unknown: "falha desconhecida",
+	authentication: "the camera rejected the password",
+	timeout: "the camera stopped responding",
+	unavailable: "camera unavailable",
+	"unsupported-codec": "unsupported video format",
+	unknown: "unknown failure",
 };

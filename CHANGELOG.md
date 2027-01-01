@@ -6,6 +6,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.47.0 — 2027-01-01
+
+- **Servidor em inglês:** pacote `MyLocalCam-Server`, serviço systemd e executável `mylocalcam-server`, comandos `status`, `pair`, `import`, `computer`, `disk`, `camera` e respectivas opções em inglês.
+- Documentação, scripts de teste, pacote e instruções dentro do aplicativo atualizados. O protocolo de conexão, as gravações e o formato dos dados não mudaram.
+- **Não instale** os antigos pacotes de servidor `MyLocalCam-Servidor` (v0.46.0 e anteriores). Instalação limpa do novo pacote; sem migração entre nomes. O app desktop dessas releases não é afetado.
+
 ## 0.46.0 — 2027-01-01
 
 - **Servidor: discos em qualquer pasta.** `disco adicionar` aceita o HD onde ele já estiver montado, como `/gravacoes/hd500`, e não só dentro de `/srv/mylocalcam`. Pastas do sistema e temporárias continuam de fora. Quem já usa `/srv/mylocalcam` não precisa mudar nada.

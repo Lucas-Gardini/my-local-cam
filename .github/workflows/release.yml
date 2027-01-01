@@ -104,3 +104,21 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "v$VERSION" \
             --generate-notes
+      # One-time notice on the old server package; keep all desktop assets and release notes intact.
+      - name: Mark the old server package as obsolete
+        if: needs.version.outputs.version == '0.47.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes=$(mktemp)
+          trap 'rm -f "$notes" "$notes.new"' EXIT
+          gh release view v0.46.0 --json body --jq .body > "$notes"
+          if ! grep -Fq 'Server package obsolete' "$notes"; then
+            {
+              printf '%s\n%s\n\n' '> [!WARNING]' '> **Server package obsolete.** Do not install MyLocalCam-Servidor-0.46.0-amd64.deb. Use [MyLocalCam-Server v0.47.0](https://github.com/Lucas-Gardini/my-local-cam/releases/tag/v0.47.0) or newer with the English CLI. This notice does not affect the desktop packages.'
+              cat "$notes"
+            } > "$notes.new"
+            gh release edit v0.46.0 --notes-file "$notes.new"
+            rm -f "$notes.new"
+          fi

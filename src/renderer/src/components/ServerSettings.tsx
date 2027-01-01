@@ -235,7 +235,7 @@ export function ServerSettings({ server }: { server: ServerState }) {
 						</label>
 						<p id="server-code-help" className="text-xs leading-relaxed text-zinc-400">
 							{t("No servidor, rode o comando abaixo e cole aqui o código que ele mostrar. Vale por 5 minutos.")}
-							<span className="mt-1 block select-text font-mono text-zinc-300">sudo mylocalcam-servidor parear</span>
+							<span className="mt-1 block select-text font-mono text-zinc-300">sudo mylocalcam-server pair</span>
 						</p>
 						<input
 							id="server-code"

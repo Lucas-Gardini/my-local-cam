@@ -70,10 +70,10 @@ it("accepts a mounted disk whole, and a plain folder only with a limit", async (
 	expect(await disks.add(path.join(base, "um"), null)).toMatchObject({ name: "um", limit: null, reserve: false, capacity: 500 * GB });
 	expect(JSON.parse(readFileSync(path.join(base, "um/MyLocalCam/disco.json"), "utf8")).id).toBe(saved[0].id);
 	mounted = [path.join(base, "um")];
-	await expect(disks.add(path.join(base, "dois"), null)).rejects.toThrow(/--limite/);
+	await expect(disks.add(path.join(base, "dois"), null)).rejects.toThrow(/--limit/);
 	expect(await disks.add(path.join(base, "dois"), 40 * GB)).toMatchObject({ name: "dois", limit: 40 * GB, capacity: 40 * GB });
-	await expect(disks.add(path.join(base, "um"), null)).rejects.toThrow(/já/);
-	await expect(disks.add(path.join(base, "nada"), 40 * GB)).rejects.toThrow(/existe/);
+	await expect(disks.add(path.join(base, "um"), null)).rejects.toThrow(/already/);
+	await expect(disks.add(path.join(base, "nada"), 40 * GB)).rejects.toThrow(/does not exist/);
 	expect([...disks.healthy()]).toEqual(["um", "dois"]);
 });
 
@@ -85,7 +85,7 @@ it("takes disks from any place, also through a link, and tells apart the ones wi
 	const disks = open();
 	await disks.add(path.join(base, "um"), null);
 	expect(await disks.add(other, null)).toMatchObject({ name: "um-2", folder: other });
-	await expect(disks.add(other, null)).rejects.toThrow(/já/);
+	await expect(disks.add(other, null)).rejects.toThrow(/already/);
 	expect(await disks.add(path.join(base, "atalho"), null)).toMatchObject({ name: "dois", folder: path.join(base, "dois") });
 	expect([...disks.healthy()]).toEqual(["um", "um-2", "dois"]);
 });
@@ -109,7 +109,7 @@ it("does not write where the disk was not mounted, and comes back with it", asyn
 	await settle(disks);
 	expect(disks.healthy().size).toBe(0);
 	expect(disks.catalog("um")).toBeNull();
-	expect(disks.describe()[0].problem).toMatch(/montado/);
+	expect(disks.describe()[0].problem).toMatch(/not mounted/);
 	mounted = [path.join(base, "um")];
 	await settle(disks);
 	expect(disks.healthy().has("um")).toBe(true);
@@ -120,10 +120,10 @@ it("refuses another disk mounted in the same place", async () => {
 	writeFileSync(path.join(base, "um/MyLocalCam/disco.json"), '{"id":"outro"}');
 	const disks = open();
 	await settle(disks);
-	expect(disks.describe()[0].problem).toMatch(/outro disco/);
+	expect(disks.describe()[0].problem).toMatch(/different disk/);
 	renameSync(path.join(base, "um/MyLocalCam"), path.join(base, "um/x"));
 	await settle(disks);
-	expect(disks.describe()[0].problem).toMatch(/identificação/);
+	expect(disks.describe()[0].problem).toMatch(/identifier/);
 	expect(readdirSync(path.join(base, "um"))).toEqual(["x"]);
 });
 
@@ -145,7 +145,7 @@ it("a late failure of a disk already gone does not delay its return", async () =
 	mounted = [];
 	await settle(disks);
 	disks.failed("um", new Error("ENOENT: rename"));
-	expect(disks.describe()[0].problem).toMatch(/montado/);
+	expect(disks.describe()[0].problem).toMatch(/not mounted/);
 	mounted = [path.join(base, "um")];
 	await settle(disks);
 	expect(disks.healthy().has("um")).toBe(true);

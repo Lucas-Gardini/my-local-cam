@@ -16,7 +16,7 @@ function receive(socket: net.Socket): Promise<unknown> {
 		socket.on("data", (chunk) => {
 			parts.push(chunk);
 			size += chunk.length;
-			if (size > MAX) reject(new Error("Pedido grande demais."));
+			if (size > MAX) reject(new Error("Request is too large."));
 			if (!chunk.includes(10)) return;
 			try {
 				resolve(JSON.parse(Buffer.concat(parts).toString("utf8")));
@@ -24,7 +24,7 @@ function receive(socket: net.Socket): Promise<unknown> {
 				reject(error);
 			}
 		});
-		socket.once("close", () => reject(new Error("O serviço encerrou a conexão.")));
+		socket.once("close", () => reject(new Error("The service closed the connection.")));
 	});
 }
 
@@ -36,7 +36,7 @@ export async function openControl(file: string, commands: Commands) {
 		let answer: object;
 		try {
 			const { command, args } = (await receive(socket)) as { command: string; args: unknown[] };
-			if (!Object.hasOwn(commands, command)) throw new Error(`Comando desconhecido: ${command}.`);
+			if (!Object.hasOwn(commands, command)) throw new Error(`Unknown command: ${command}.`);
 			answer = { result: (await commands[command](args)) ?? null };
 		} catch (error) {
 			answer = { error: (error as Error).message };
@@ -60,7 +60,7 @@ export async function ask<T = unknown>(file: string, command: string, args: unkn
 	await new Promise<void>((resolve, reject) => {
 		socket.once("connect", resolve);
 		socket.once("error", (error: NodeJS.ErrnoException) =>
-			reject(new Error(error.code === "EACCES" ? "Sem permissão. Rode o comando com sudo." : "O serviço não está funcionando. Veja: systemctl status mylocalcam-servidor")),
+			reject(new Error(error.code === "EACCES" ? "Permission denied. Run the command with sudo." : "The service is not running. See: systemctl status mylocalcam-server")),
 		);
 	});
 	socket.write(`${JSON.stringify({ command, args })}\n`);

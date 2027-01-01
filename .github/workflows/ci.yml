@@ -83,7 +83,7 @@ jobs:
         with:
           name: app-build
           path: out/
-      # A parte "servidor" abre o app contra o servidor de gravação compilado.
+      # A parte "server" abre o app contra o servidor de gravação compilado.
       - run: npm run build:server
       - run: npm run smoke
 
@@ -101,17 +101,22 @@ jobs:
       - run: npm ci
       - run: npm run build:server
       - name: Gerar o pacote
-        run: bash scripts/pacote-servidor.sh
+        run: bash scripts/package-server.sh
       - name: Instalar por cima da versão publicada, gravar, cortar a energia e retirar o disco
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --pattern 'MyLocalCam-Servidor-*-amd64.deb' --dir dist/anterior
+          previous=$(gh release view --json assets --jq '[.assets[] | select(.name | startswith("MyLocalCam-Server-") and endswith("-amd64.deb"))] | length')
+          if [ "$previous" -gt 0 ]; then
+            gh release download --pattern 'MyLocalCam-Server-*-amd64.deb' --dir dist/anterior
+          else
+            echo "No previous English-named server package; testing a clean install."
+          fi
           bash scripts/debian.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-package
-          path: dist/MyLocalCam-Servidor-*.deb
+          path: dist/MyLocalCam-Server-*.deb
           if-no-files-found: error
           compression-level: 0
           retention-days: 3

@@ -7,7 +7,7 @@ import { openCipher } from "../src/server/key";
 
 let folder: string;
 beforeEach(() => {
-	folder = mkdtempSync(path.join(tmpdir(), "mylocalcam-servidor-"));
+	folder = mkdtempSync(path.join(tmpdir(), "mylocalcam-server-"));
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 

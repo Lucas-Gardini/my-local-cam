@@ -1,5 +1,7 @@
 # Servidor, etapa 4: rever no celular e na TV
 
+> Historical document: from v0.47.0, the package and CLI use English names. For current installation and command syntax, see the root README.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Execução nesta sessão, sem subagentes (limite do usuário).
 
 **Goal:** na página servida pelo servidor, rever o que cada câmera gravou, com permissão por aparelho e uma faixa de avisos.

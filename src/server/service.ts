@@ -286,8 +286,8 @@ export async function startService(places: Places) {
 	function cameraNamed(name: string) {
 		const key = name.trim().toLocaleLowerCase();
 		const found = listCameras().filter((camera) => camera.id === name || camera.name.toLocaleLowerCase() === key);
-		if (!found.length) throw new Error(`Não há câmera com o nome ${name}.`);
-		if (found.length > 1) throw new Error(`Há mais de uma câmera com o nome ${name}. Use o código dela: ${found.map(({ id }) => id).join(", ")}`);
+		if (!found.length) throw new Error(`No camera named ${name}.`);
+		if (found.length > 1) throw new Error(`More than one camera is named ${name}. Use its ID: ${found.map(({ id }) => id).join(", ")}`);
 		return found[0];
 	}
 	const state = (): ServiceState => ({
@@ -304,30 +304,30 @@ export async function startService(places: Places) {
 	const text = z.string().max(4096);
 	const limit = z.number().positive().nullable();
 	const commands: Commands = {
-		estado: async () => state(),
-		async importar([contents, password]) {
+		status: async () => state(),
+		async import([contents, password]) {
 			return restore(z.string().parse(contents), text.parse(password));
 		},
-		async parear() {
+		async pair() {
 			access.pair();
 			const pairing = await pairingCode();
-			if (!pairing) throw new Error("O servidor está sem rede local.");
+			if (!pairing) throw new Error("The server has no local network connection.");
 			return pairing.code;
 		},
-		async "computador remover"([raw]) {
+		async "computer remove"([raw]) {
 			const name = text.parse(raw);
 			const found = access.list().find((computer) => computer.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-			if (!found) throw new Error(`Não há computador com o nome ${name}.`);
+			if (!found) throw new Error(`No computer named ${name}.`);
 			removeComputer(found.id);
 		},
-		"disco conferir": async ([folder, size]) => void (await disks.examine(text.parse(folder), limit.parse(size))),
-		async "disco adicionar"([folder, size]) {
+		"disk check": async ([folder, size]) => void (await disks.examine(text.parse(folder), limit.parse(size))),
+		async "disk add"([folder, size]) {
 			const { name } = await disks.add(text.parse(folder), limit.parse(size));
 			recording.update();
 			return name;
 		},
-		"disco reserva": async ([name, on]) => disks.setReserve(text.parse(name), z.boolean().parse(on)),
-		async "disco remover"([raw]) {
+		"disk reserve": async ([name, on]) => disks.setReserve(text.parse(name), z.boolean().parse(on)),
+		async "disk remove"([raw]) {
 			const name = text.parse(raw);
 			disks.remove(name);
 			await recording.leaveDisk(name);
@@ -336,7 +336,7 @@ export async function startService(places: Places) {
 			const camera = cameraNamed(text.parse(name));
 			const disk = text.nullable().optional().catch(undefined).parse(rawDisk);
 			const sound = z.boolean().optional().catch(undefined).parse(rawSound ?? undefined);
-			if (disk && !settings.disks().some((entry) => entry.name === disk)) throw new Error(`Não há disco com o nome ${disk}.`);
+			if (disk && !settings.disks().some((entry) => entry.name === disk)) throw new Error(`No disk named ${disk}.`);
 			settings.setCamera(camera.id, { ...(disk !== undefined && { disk }), ...(sound !== undefined && { sound }) });
 			recording.update();
 			return camera.name;
@@ -357,7 +357,7 @@ export async function startService(places: Places) {
 		listening = true;
 		await door.listen(places.port, places.address).catch((error: Error) => {
 			listening = false;
-			say(`porta ${places.port}: ${error.message}`);
+			say(`port ${places.port}: ${error.message}`);
 		});
 	}
 	await openDoor();
@@ -392,7 +392,7 @@ export async function startService(places: Places) {
 		setInterval(() => void alerts.tick().catch(() => {}), INTERVAL),
 		setInterval(() => void openDoor(), INSPECT),
 	];
-	say(`MyLocalCam servidor ${version}: ${listCameras().length} câmeras, ${settings.disks().length} discos.`);
+	say(`MyLocalCam server ${version}: ${listCameras().length} cameras, ${settings.disks().length} disks.`);
 
 	let stopping: Promise<void> | null = null;
 	return {

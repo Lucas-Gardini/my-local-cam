@@ -7,7 +7,7 @@ const path = require("node:path");
 const { setTimeout: wait } = require("node:timers/promises");
 const { startCamera } = require("./camera.cjs");
 const { startDvr } = require("./dvr.cjs");
-const { startServer } = require("./servidor-teste.cjs");
+const { startServer } = require("./server-test.cjs");
 
 let server;
 const command = (...args) => server.command(...args);
@@ -30,7 +30,7 @@ const camera = (id, name, sourceType, source, xaddrs = "") => ({
 async function checkPhone() {
 	const { WebSocket } = require("ws");
 	const { decodePairing } = require("../src/shared/pairingCode.ts");
-	const { address, port, secret } = decodePairing(command("parear").split("\n")[0]);
+	const { address, port, secret } = decodePairing(command("pair").split("\n")[0]);
 	const tls = { rejectUnauthorized: false };
 	const token = await new Promise((resolve, reject) => {
 		const { request } = require("node:https");
@@ -53,7 +53,7 @@ async function checkPhone() {
 			waiting.set(++count, resolve);
 			control.send(JSON.stringify({ id: count, page: "1", channel, language: "pt", args }));
 		});
-	assert.match(command("computador", "listar"), /PC de teste: conectado/);
+	assert.match(command("computer", "list"), /PC de teste: connected/);
 	await ask("remote:update", { enabled: true, cameraIds: ["portao-1"] });
 	await ask("remote:pair");
 	const remote = await until(async () => {
@@ -85,7 +85,7 @@ async function checkPhone() {
 	await until(() => bytes > 10_000, "O vídeo não chegou ao celular");
 	video.terminate();
 	const ended = once(control, "close");
-	command("computador", "remover", "PC de teste");
+	command("computer", "remove", "PC de teste");
 	await ended;
 	console.log("celular e computador: ok");
 }
@@ -96,7 +96,7 @@ async function main() {
 	const refusing = await startDvr({ password: "outra" });
 	try {
 		server = await startServer();
-		assert.match(command("estado"), /nenhum/);
+		assert.match(command("status"), /none/);
 		const channel = (n, port) => `dvrip://admin:segredo@127.0.0.1:${port}?channel=${n}&subtype=0`;
 		const backup = path.join(server.base, "backup.json");
 		fs.writeFileSync(backup, JSON.stringify({
@@ -107,11 +107,11 @@ async function main() {
 				...[0, 1, 2].map((n) => camera(`trancada-${n}`, `Trancada ${n}`, "dvrip", channel(n, refusing.port).replace("127.0.0.1", "localhost"), `xm://localhost:${refusing.port}/:${n}`)),
 			],
 		}));
-		assert.match(command("importar", backup), /5 câmeras/);
-		assert.throws(() => command("disco", "adicionar", server.disk), /montado/);
-		assert.match(command("disco", "adicionar", server.disk, "--limite", "2GB"), /teste em uso/);
-		await until(() => /Portão: gravando em teste/.test(command("estado")) && /Sala: gravando em teste/.test(command("estado")), "As câmeras não gravaram");
-		await until(() => command("estado").match(/senha recusada/g)?.length === 3, "A senha recusada não apareceu");
+		assert.match(command("import", backup), /5 cameras/);
+		assert.throws(() => command("disk", "add", server.disk), /mounted/);
+		assert.match(command("disk", "add", server.disk, "--limit", "2GB"), /teste in use/);
+		await until(() => /Portão: recording on teste/.test(command("status")) && /Sala: recording on teste/.test(command("status")), "As câmeras não gravaram");
+		await until(() => command("status").match(/password rejected/g)?.length === 3, "A senha recusada não apareceu");
 		const store = fs.readFileSync(path.join(server.data, "mylocalcam.json"), "utf8");
 		assert.doesNotMatch(store, /segredo|127\.0\.0\.1/, "As conexões ficaram legíveis");
 
@@ -139,9 +139,9 @@ async function main() {
 		}
 		assert.ok(refusing.log.refused <= 2, `A senha recusada foi tentada ${refusing.log.refused} vezes`);
 
-		assert.match(command("camera", "portão", "--som", "desligado"), /alterada/);
+		assert.match(command("camera", "portão", "--audio", "off"), /updated/);
 		await until(() => files().length === known + 3, "Mudar o som não abriu outro arquivo");
-		assert.match(command("disco", "remover", "teste"), /continuam/);
+		assert.match(command("disk", "remove", "teste"), /kept/);
 		await until(() => files().every((name) => !name.endsWith(".gravando.mp4")), "O disco removido continuou em uso");
 		assert.equal(files().length, known + 3);
 		if (process.platform !== "win32") {
@@ -150,7 +150,7 @@ async function main() {
 			assert.equal(code, 0);
 		}
 		assert.doesNotMatch(server.state.output, /segredo/);
-		console.log(`SERVIDOR PASS · ${Math.round(process.uptime())} s`);
+		console.log(`SERVER PASS · ${Math.round(process.uptime())} s`);
 	} finally {
 		for (const device of [rtsp, dvr, refusing]) device.stop();
 		await server?.stop();

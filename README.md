@@ -308,6 +308,8 @@ Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem
 
 ### Instalar do zero
 
+> **A partir da v0.47.0:** use apenas o pacote `MyLocalCam-Server` e os comandos em inglês abaixo. Não instale os antigos pacotes `MyLocalCam-Servidor` (v0.46.0 e anteriores); esta mudança não oferece migração entre os dois nomes. O app desktop não é afetado.
+
 Você precisa de um computador com Debian 13 de 64 bits ligado ao roteador, de preferência por cabo, e de um usuário com `sudo`. Os comandos são todos no servidor, no teclado dele ou por SSH.
 
 **1. Prepare o HD.** Se ele já está montado em uma pasta, em qualquer lugar, pule para o passo 2.
@@ -347,10 +349,10 @@ sudo mount /mnt/hd1
 findmnt /mnt/hd1
 ```
 
-**2. Instale o servidor.** Baixe `MyLocalCam-Servidor-<versão>-amd64.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e, na pasta do arquivo, rode:
+**2. Instale o servidor.** Baixe `MyLocalCam-Server-<versão>-amd64.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e, na pasta do arquivo, rode:
 
 ```bash
-sudo apt install ./MyLocalCam-Servidor-<versão>-amd64.deb
+sudo apt install ./MyLocalCam-Server-<versão>-amd64.deb
 ```
 
 Ele já começa a funcionar e passa a iniciar junto com a máquina.
@@ -358,33 +360,33 @@ Ele já começa a funcionar e passa a iniciar junto com a máquina.
 **3. Diga onde gravar.** Use a pasta em que o HD está montado:
 
 ```bash
-sudo mylocalcam-servidor disco adicionar /mnt/hd1
+sudo mylocalcam-server disk add /mnt/hd1
 ```
 
 Repita para cada HD. Para usar só uma parte de um disco, ou o disco do sistema, crie uma pasta e informe um limite:
 
 ```bash
 sudo mkdir -p /srv/gravacoes
-sudo mylocalcam-servidor disco adicionar /srv/gravacoes --limite 40GB
+sudo mylocalcam-server disk add /srv/gravacoes --limit 40GB
 ```
 
 **4. Conecte o app.** Instale no computador a mesma versão do MyLocalCam. No servidor, gere um código, que vale 5 minutos:
 
 ```bash
-sudo mylocalcam-servidor parear
+sudo mylocalcam-server pair
 ```
 
 No app, abra **Configurações → Onde ficam as câmeras**, cole o código, clique em **Conectar** e escolha o servidor. Ele oferece copiar as câmeras e os layouts do computador. Sem nada para copiar, cadastre as câmeras pelo app normalmente.
 
-**5. Confira.** Cada câmera deve aparecer como `gravando em hd1`:
+**5. Confira.** Cada câmera deve aparecer como `recording on hd1`:
 
 ```bash
-sudo mylocalcam-servidor estado
+sudo mylocalcam-server status
 ```
 
 Para deixar o servidor sempre no mesmo endereço, reserve um IP para ele no roteador.
 
-**Para atualizar,** baixe o pacote novo e repita o passo 2. Câmeras, discos e gravações continuam. Atualize o app junto: se as versões não se entenderem, ele diz qual dos dois atualizar.
+**Para atualizar a partir da v0.47.0,** baixe o pacote novo e repita o passo 2. Câmeras, discos e gravações continuam. Atualize o app junto: se as versões não se entenderem, ele diz qual dos dois atualizar.
 
 ### Onde os vídeos podem ficar
 
@@ -396,18 +398,18 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 
 | Mensagem ou sintoma | O que fazer |
 |---|---|
-| `Nenhum disco está montado nesta pasta` | O HD não está montado ali. Confira com `findmnt /mnt/hd1`. Para usar só uma pasta de um disco, informe `--limite` |
-| `uma das pastas do caminho só abre para o dono` | O serviço roda com um usuário próprio, sem acesso a pastas pessoais fechadas. Monte o disco em outro lugar, como `/mnt/hd1` |
-| `Ele precisa estar em um formato do Linux` | O HD está em NTFS, exFAT ou parecido. Formate em ext4, o que apaga o conteúdo |
-| `Já existe … com outros arquivos` | Há outra pasta `MyLocalCam` no disco. Mude o nome dela |
+| `No disk is mounted at this folder` | O HD não está montado ali. Confira com `findmnt /mnt/hd1`. Para usar só uma pasta de um disco, informe `--limit` |
+| `a folder in the path is accessible only to its owner` | O serviço roda com um usuário próprio, sem acesso a pastas pessoais fechadas. Monte o disco em outro lugar, como `/mnt/hd1` |
+| `It must use a Linux filesystem` | O HD está em NTFS, exFAT ou parecido. Formate em ext4, o que apaga o conteúdo |
+| `… already exists with other files` | Há outra pasta `MyLocalCam` no disco. Mude o nome dela |
 | O app não conecta | Confira se os dois estão na mesma rede e se um firewall no servidor bloqueia a porta 8390 TCP |
-| Outro problema | Veja as mensagens do serviço com `sudo journalctl -u mylocalcam-servidor -n 50` |
+| Outro problema | Veja as mensagens do serviço com `sudo journalctl -u mylocalcam-server -n 50` |
 
 ### O app pelo servidor
 
 - O topo mostra **Servidor** com o nome dele, ou **Este computador**. O app só troca quando você escolhe, e o cadastro de cada lado fica guardado.
 - Câmeras, layouts, celulares autorizados, avisos e histórico ficam no servidor e valem para todos os computadores conectados. Tema, qualidade, câmera flutuante, senha do app e pasta de fotos continuam sendo de cada computador.
-- Para conectar outro computador, use **Conectar outro computador** nas configurações ou `parear` de novo. Quem se conecta controla tudo: remova os que não usa mais.
+- Para conectar outro computador, use **Conectar outro computador** nas configurações ou `pair` de novo. Quem se conecta controla tudo: remova os que não usa mais.
 - Se o endereço do servidor mudar, use **O endereço mudou**. Não é preciso outro código. Reservar um IP para ele no roteador evita isso.
 - Webcams USB ficam só no computador em que estão ligadas.
 
@@ -423,20 +425,22 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 
 ### Comandos
 
+Execute `mylocalcam-server --help` para a lista completa. Os comandos de administração do serviço usam inglês, independentemente do idioma do app.
+
 | Comando | O que faz |
 |---|---|
-| `estado` | Câmeras, discos, espaço e avisos |
-| `parear` | Mostra o código para conectar um computador. Vale 5 minutos e uma vez |
-| `computador listar`, `computador remover <nome>` | Mostra quem está conectado e tira o acesso |
-| `importar <arquivo>` | Lê o backup do app e troca as câmeras do servidor, sem precisar do pareamento |
-| `disco listar`, `disco adicionar <pasta>`, `disco remover <nome>` | Escolhe os discos. Remover mantém os vídeos |
-| `disco reserva <nome>` | Só grava nele quando outro falhar |
-| `camera <nome> --disco <disco>` | Fixa a câmera em um disco. `automático` desfaz |
-| `camera <nome> --som desligado` | Grava sem som |
+| `status` | Câmeras, discos, espaço e avisos |
+| `pair` | Mostra o código para conectar um computador. Vale 5 minutos e uma vez |
+| `computer list`, `computer remove <name>` | Mostra quem está conectado e tira o acesso |
+| `import <file> [--yes]` | Lê o backup do app e troca as câmeras do servidor, sem precisar do pareamento. `--yes` dispensa a confirmação |
+| `disk list`, `disk add <folder> [--limit 40GB]`, `disk remove <name>` | Escolhe os discos. Remover mantém os vídeos |
+| `disk reserve <name> [--undo]` | Só grava nele quando outro falhar. `--undo` desfaz |
+| `camera <name> --disk <disk>` | Fixa a câmera em um disco. `auto` desfaz |
+| `camera <name> --audio off` | Grava sem som. `on` volta a gravar com som |
 
 - Os vídeos ficam em `MyLocalCam/<câmera>/<dia>`, em arquivos MP4 de 5 minutos. O horário no nome é UTC.
 - Sobra sempre um espaço livre em cada disco. O que não for vídeo do MyLocalCam nunca é apagado.
-- Se um disco falhar ou for retirado, as câmeras dele passam para outro, e o `estado` avisa. Um disco que não está montado nunca recebe vídeo.
+- Se um disco falhar ou for retirado, as câmeras dele passam para outro, e o `status` avisa. Um disco que não está montado nunca recebe vídeo.
 - Depois de uma queda de energia, o serviço volta sozinho. O arquivo que estava sendo gravado perde no máximo os últimos segundos.
 - Uma senha recusada pela câmera é tentada de novo só depois de 30 minutos.
 - O serviço abre a porta 8390 para a rede local. Ela é criptografada, recusa a internet e só responde a computadores autorizados. Não a abra no roteador. A página para celulares e TVs só existe se você ligar o acesso nas configurações.

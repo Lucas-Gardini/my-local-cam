@@ -71,7 +71,7 @@ export class SlowDisk extends Error {}
 /** A disk that hangs gives no error: it just never answers. */
 export function within<T>(work: Promise<T>, time: number): Promise<T> {
 	return new Promise((resolve, reject) => {
-		const timer = setTimeout(() => reject(new SlowDisk("O disco não respondeu.")), time);
+		const timer = setTimeout(() => reject(new SlowDisk("The disk did not respond.")), time);
 		work.then(resolve, reject).finally(() => clearTimeout(timer));
 	});
 }
@@ -91,7 +91,7 @@ export function createDisks({
 	const stateOf = (name: string): State => {
 		const known = states.get(name);
 		if (known) return known;
-		const fresh: State = { catalog: null, problem: "O disco ainda não foi conferido.", since: Date.now(), failedAt: 0, space: null, stuck: false, full: false, busy: false };
+		const fresh: State = { catalog: null, problem: "The disk has not been checked yet.", since: Date.now(), failedAt: 0, space: null, stuck: false, full: false, busy: false };
 		states.set(name, fresh);
 		return fresh;
 	};
@@ -100,7 +100,7 @@ export function createDisks({
 	function setProblem(name: string, problem: string) {
 		const state = stateOf(name);
 		const wasWorking = state.problem === null;
-		if (state.problem !== problem) log(`disco ${name}: ${problem}`);
+		if (state.problem !== problem) log(`disk ${name}: ${problem}`);
 		if (wasWorking) state.since = Date.now();
 		state.problem = problem;
 		state.catalog = null;
@@ -109,14 +109,14 @@ export function createDisks({
 
 	/** Throws with the reason why nothing should be written there. */
 	async function verify(disk: DiskSettings, tryWriting: boolean): Promise<Space> {
-		if (disk.limit === null && !(await mounts()).includes(disk.folder)) throw new Error("O disco não está montado.");
+		if (disk.limit === null && !(await mounts()).includes(disk.folder)) throw new Error("The disk is not mounted.");
 		let identity: unknown;
 		try {
 			identity = JSON.parse(await readFile(path.join(rootOf(disk), IDENTITY), "utf8")).id;
 		} catch {
-			throw new Error("O disco está sem a identificação do MyLocalCam.");
+			throw new Error("The disk is missing the MyLocalCam identifier.");
 		}
-		if (identity !== disk.id) throw new Error("Há outro disco nesta pasta.");
+		if (identity !== disk.id) throw new Error("There is a different disk in this folder.");
 		if (tryWriting) {
 			const probe = path.join(rootOf(disk), PROBE);
 			const file = await open(probe, "w");
@@ -149,7 +149,7 @@ export function createDisks({
 			state.problem = null;
 			state.failedAt = 0;
 			state.since = Date.now();
-			log(`disco ${disk.name}: em uso`);
+			log(`disk ${disk.name}: in use`);
 			changed();
 		} catch (error) {
 			setProblem(disk.name, (error as Error).message);
@@ -164,27 +164,27 @@ export function createDisks({
 	}
 	const find = (name: string) => {
 		const disk = read().find((entry) => entry.name === name);
-		if (!disk) throw new Error(`Não há disco com o nome ${name}.`);
+		if (!disk) throw new Error(`No disk named ${name}.`);
 		return disk;
 	};
 	/** Throws with what is wrong with the folder. Creates nothing. */
 	async function examine(typed: string, limit: number | null) {
 		// The list of mounted folders has the real paths.
 		const folder = await realpath(typed).catch((error: NodeJS.ErrnoException) => {
-			if (error.code === "EACCES") throw new Error(`O serviço não consegue entrar em ${typed}: uma das pastas do caminho só abre para o dono. Monte o disco em outro lugar, como /mnt.`);
-			throw new Error(`A pasta ${typed} não existe.`);
+			if (error.code === "EACCES") throw new Error(`The service cannot access ${typed}: a folder in the path is accessible only to its owner. Mount the disk elsewhere, such as /mnt.`);
+			throw new Error(`The folder ${typed} does not exist.`);
 		});
-		if (!(await stat(folder)).isDirectory()) throw new Error(`${folder} não é uma pasta.`);
-		if (SYSTEM.test(folder)) throw new Error(`${folder} é do sistema. Escolha outra pasta.`);
-		if (read().some((disk) => disk.folder === folder)) throw new Error(`A pasta ${folder} já está em uso.`);
-		const wanted = path.basename(folder) || "sistema";
+		if (!(await stat(folder)).isDirectory()) throw new Error(`${folder} is not a directory.`);
+		if (SYSTEM.test(folder)) throw new Error(`${folder} is a system directory. Choose another folder.`);
+		if (read().some((disk) => disk.folder === folder)) throw new Error(`The folder ${folder} is already in use.`);
+		const wanted = path.basename(folder) || "system";
 		let name = wanted;
 		for (let number = 2; read().some((disk) => disk.name === name); number++) name = `${wanted}-${number}`;
 		if (limit === null && !(await mounts()).includes(folder))
-			throw new Error("Nenhum disco está montado nesta pasta. Para usar parte do disco do sistema, informe --limite, como em --limite 40GB.");
+			throw new Error("No disk is mounted at this folder. To use part of a system disk, specify --limit, for example --limit 40GB.");
 		const room = await space(folder);
-		if (limit === null && floorOf(room.total) > room.total / 2) throw new Error("Este disco é pequeno demais para gravar.");
-		if (limit !== null && limit > room.total - floorOf(room.total)) throw new Error("O limite é maior do que o disco permite.");
+		if (limit === null && floorOf(room.total) > room.total / 2) throw new Error("This disk is too small to record.");
+		if (limit !== null && limit > room.total - floorOf(room.total)) throw new Error("The limit exceeds the available disk capacity.");
 		return { folder, name, room };
 	}
 
@@ -206,7 +206,7 @@ export function createDisks({
 			// A file left open in a disk already gone fails later, and says nothing about the disk that comes back.
 			if (state.problem !== null) return;
 			state.failedAt = Date.now();
-			setProblem(name, `Falha ao gravar: ${error.message}`);
+			setProblem(name, `Recording failed: ${error.message}`);
 		},
 		/** What the cleaning found. */
 		setRoom(name: string, stuck: boolean, full: boolean) {
@@ -232,7 +232,7 @@ export function createDisks({
 			// A disk that was already used here keeps its video.
 			const known = await readFile(file, "utf8").then((text) => String(JSON.parse(text).id), () => null);
 			const id = known ?? randomUUID();
-			if (read().some((disk) => disk.id === id)) throw new Error("Este disco já está em uso com outro nome.");
+			if (read().some((disk) => disk.id === id)) throw new Error("This disk is already in use under another name.");
 			if (!known) {
 				const handle = await open(file, "w");
 				try {
@@ -266,6 +266,6 @@ export type Disks = ReturnType<typeof createDisks>;
 export const parseSize = (text: string): number => {
 	const [, value, unit] = /^(\d+(?:[.,]\d+)?)\s*(GB|TB)$/i.exec(text.trim()) ?? [];
 	const size = Number(value?.replace(",", ".")) * (unit?.toUpperCase() === "TB" ? 1024 * GB : GB);
-	if (!(size >= GB)) throw new Error("Informe o limite em GB, como em 40GB.");
+	if (!(size >= GB)) throw new Error("Specify the limit in GB or TB, for example 40GB.");
 	return size;
 };

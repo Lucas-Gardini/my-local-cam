@@ -80,11 +80,28 @@ See the [list of tested cameras](docs/cameras-testadas.md) (in Portuguese).
 
 A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. The desktop app can work through it, with the same interface. The drives are chosen by commands, which are in Portuguese, on the server itself or through SSH.
 
-1. Download `MyLocalCam-Servidor-<version>-amd64.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Servidor-<version>-amd64.deb`.
+> **Starting with v0.47.0:** use only the `MyLocalCam-Server` package and the English commands below. Do not install the obsolete `MyLocalCam-Servidor` packages (v0.46.0 and earlier). Migration between package names is not supported; desktop apps are unaffected.
+
+1. Download `MyLocalCam-Server-<version>-amd64.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Server-<version>-amd64.deb`.
 2. Mount each drive in any folder, such as `/mnt/hd1`, with `nofail` in `/etc/fstab`. It must use a Linux format, such as ext4. System folders (`/usr`, `/etc`) and temporary ones are not accepted.
-3. Choose the drives: `sudo mylocalcam-servidor disco adicionar /mnt/hd1`. For part of a drive, or the system one, choose an existing folder and add a limit, such as `--limite 40GB`.
-4. Run `sudo mylocalcam-servidor parear`. In the app, open **Settings → Where the cameras are**, paste the code and choose the server. It offers to copy the cameras and layouts of the computer.
-5. Check with `sudo mylocalcam-servidor estado`. Without arguments, `mylocalcam-servidor` lists every command. The [Portuguese guide](README.md#instalar-do-zero) has every command, from formatting the drive on.
+3. Choose the drives: `sudo mylocalcam-server disk add /mnt/hd1`. For part of a drive, or the system one, choose an existing folder and add a limit, such as `--limit 40GB`.
+4. Run `sudo mylocalcam-server pair`. In the app, open **Settings → Where the cameras are**, paste the code and choose the server. It offers to copy the cameras and layouts of the computer.
+5. Check with `sudo mylocalcam-server status`. Run `mylocalcam-server --help` to list every command. The [Portuguese guide](README.md#instalar-do-zero) explains disk preparation and troubleshooting.
+
+All administration commands (use `sudo` on the server):
+
+| Command | Purpose |
+|---|---|
+| `status` | Show cameras, disks, free space and warnings |
+| `pair` | Generate a single-use pairing code valid for 5 minutes |
+| `computer list`, `computer remove <name>` | List computers or revoke access |
+| `import <file> [--yes]` | Import an app backup; skip the replacement confirmation with `--yes` |
+| `disk list`, `disk add <folder> [--limit 40GB]`, `disk remove <name>` | Manage recording disks without deleting recordings on removal |
+| `disk reserve <name> [--undo]` | Use a disk only when another fails; undo to return to normal use |
+| `camera <name> --disk <disk\|auto>` | Choose a specific disk or automatic placement |
+| `camera <name> --audio <on\|off>` | Enable or disable audio recording |
+
+Check the systemd unit with `sudo systemctl status mylocalcam-server`, or its logs with `sudo journalctl -u mylocalcam-server -n 50`. For later upgrades, install the new English-named package and update the app as well.
 
 The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself. 
 

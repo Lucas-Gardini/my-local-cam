@@ -1,7 +1,7 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], servidor: [39334, 39705], fala: [39739, 40889] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], server: [39334, 39705], fala: [39739, 40889] };
 if (!process.versions.electron) {
 	// More than this at once exhausts the memory of a computer in use.
 	const AT_ONCE = 3;
@@ -1476,7 +1476,7 @@ async function openPhone(run, id) {
 }
 /** The app and the recording server as they are built, one against the other. */
 async function checkServer(run, win) {
-	const { startServer } = require("./servidor-teste.cjs");
+	const { startServer } = require("./server-test.cjs");
 	const own = await startCamera();
 	const server = await startServer({ mediaPort: RTC_PORT });
 	try {
@@ -1492,7 +1492,7 @@ async function checkServer(run, win) {
 		assert.equal(await run(`document.querySelector("header").innerText.includes("Este computador")`), false, "A etiqueta apareceu sem servidor");
 
 		await click(run, "Configurações");
-		await fill(run, "#server-code", server.command("parear").split("\n")[0]);
+		await fill(run, "#server-code", server.command("pair").split("\n")[0]);
 		await click(run, "Conectar");
 		await badge("Este computador");
 		assert.deepEqual(await list(), ["Local"], "O app trocou de lugar sozinho");
@@ -1500,8 +1500,8 @@ async function checkServer(run, win) {
 		await badge("Servidor: ");
 		await click(run, "Copiar 1 câmera");
 		await until(run, "myLocalCam.cameras.list().then(l => l.length === 1)", "A cópia não chegou ao servidor");
-		assert.match(server.command("estado"), /Local/);
-		server.command("disco", "adicionar", server.disk, "--limite", "2GB");
+		assert.match(server.command("status"), /Local/);
+		server.command("disk", "add", server.disk, "--limit", "2GB");
 		await click(run, "Ao vivo");
 		await seeVideo(run, 30_000);
 		assert.equal(await run(`document.querySelector(".camera-card video").srcObject instanceof MediaStream`), true, "O vídeo não veio por WebRTC");
@@ -1509,7 +1509,7 @@ async function checkServer(run, win) {
 		// Only the server changes.
 		const [{ id }] = await run("myLocalCam.cameras.list()");
 		await run(`myLocalCam.cameras.getEditable("${id}").then(c => myLocalCam.cameras.update("${id}", { ...c, password: "", name: "Renomeada" }))`);
-		assert.match(server.command("estado"), /Renomeada/);
+		assert.match(server.command("status"), /Renomeada/);
 		await until(run, `document.querySelector(".camera-card").innerText.includes("Renomeada")`, "O nome novo não chegou à tela");
 
 		// A clip goes through the tunnel to a folder of this computer.
@@ -1538,7 +1538,7 @@ async function checkServer(run, win) {
 		await definePassword(run, "test-only");
 		await click(run, "Bloquear agora (Ctrl+Shift+L)");
 		await wait(500);
-		assert.doesNotMatch(server.command("computador", "listar"), /: conectado/, "Bloqueado, o app continuou conectado");
+		assert.doesNotMatch(server.command("computer", "list"), /: connected/, "Bloqueado, o app continuou conectado");
 		await unlockByScreen(run, "test-only");
 		await badge("Servidor: ");
 		await click(run, "Ao vivo");
@@ -1548,7 +1548,7 @@ async function checkServer(run, win) {
 		const found = [];
 		const audit = async (where) => {
 			await wait(400);
-			if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `servidor-${where.replace(/ /g, "-")}.png`), (await win.webContents.capturePage()).toPNG());
+			if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `server-${where.replace(/ /g, "-")}.png`), (await win.webContents.capturePage()).toPNG());
 			for (const problem of await run(AUDIT)) found.push(`${where}: ${problem}`);
 		};
 		const readable = async (where) => {
@@ -1563,7 +1563,7 @@ async function checkServer(run, win) {
 		await readable("ao vivo");
 		await checkSaved(run, folder, audit);
 		await click(run, "Configurações");
-		await until(run, `document.querySelector('[aria-label="Gravação de cada câmera"]')?.innerText.includes("gravando em teste")`, "Ajustes não mostra a gravação");
+		await until(run, `document.querySelector('[aria-label="Gravação de cada câmera"]')?.innerText.includes("recording on teste")`, "Ajustes não mostra a gravação");
 		await run(`(() => { const s = document.querySelector('[aria-label="Disco de Renomeada"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "teste"); s.dispatchEvent(new Event("change", { bubbles: true })) })()`);
 		await until(run, `myLocalCam.server.places().then(p => p.cameras[0].chosenDisk === "teste")`, "O disco da câmera não mudou");
 		await until(run, `document.body.innerText.includes("Computadores conectados") && document.body.innerText.includes("Vale no servidor")`, "Ajustes não mostra o servidor");
@@ -1624,7 +1624,7 @@ async function checkServer(run, win) {
 		await click(run, "Ao vivo");
 		await seeVideo(run, 30_000);
 
-		server.command("computador", "remover", os.hostname());
+		server.command("computer", "remove", os.hostname());
 		await choose(1);
 		await until(run, `document.body.innerText.includes("O servidor não reconhece mais este computador")`, "O acesso removido não apareceu", 20_000);
 		await click(run, "Usar este computador");
@@ -1786,7 +1786,7 @@ app.once("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading, servidor: checkServer }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading, server: checkServer }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {

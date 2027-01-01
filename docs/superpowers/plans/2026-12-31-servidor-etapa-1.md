@@ -1,5 +1,7 @@
 # Servidor de gravação, etapa 1: gravar — plano
 
+> Historical document: from v0.47.0, the package and CLI use English names. For current installation and command syntax, see the root README.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Execução nesta sessão, sem subagentes (limite do usuário).
 
 **Goal:** um serviço sem tela, instalado por `.deb` no Debian 13, que grava as câmeras 24 h em um ou mais discos e apaga o mais antigo.
