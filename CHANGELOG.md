@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.47.1 — 2027-01-01
+
+- **Pesquisa do Windows:** rodar o app em desenvolvimento no mesmo computador não faz mais a pesquisa abrir um Electron vazio no lugar do MyLocalCam instalado. Quem só usa o app instalado não precisa fazer nada.
+
 ## 0.47.0 — 2027-01-01
 
 - **Servidor em inglês:** pacote `MyLocalCam-Server`, serviço systemd e executável `mylocalcam-server`, comandos `status`, `pair`, `import`, `computer`, `disk`, `camera` e respectivas opções em inglês.
