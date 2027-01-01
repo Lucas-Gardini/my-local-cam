@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openCatalog } from "../src/server/recording/catalog";
 import { GB } from "../src/server/recording/cleanup";
-import { createDisks, mountPoints } from "../src/server/recording/disks";
+import { createDisks, mountPoints, ownFolder } from "../src/server/recording/disks";
 import { place } from "../src/server/recording/placement";
 import type { DiskSettings } from "../src/server/recording/settings";
 
@@ -45,7 +45,6 @@ let free = 400 * GB;
 const settle = async (disks: ReturnType<typeof createDisks>) => disks.inspect();
 const open = (extra = {}) =>
 	createDisks({
-		base,
 		read: () => saved,
 		write: (next) => {
 			saved = next;
@@ -58,7 +57,7 @@ const open = (extra = {}) =>
 		...extra,
 	});
 beforeEach(() => {
-	base = mkdtempSync(path.join(tmpdir(), "mylocalcam-discos-"));
+	base = realpathSync.native(mkdtempSync(path.join(tmpdir(), "mylocalcam-discos-")));
 	for (const name of ["um", "dois"]) mkdirSync(path.join(base, name, "MyLocalCam"), { recursive: true });
 	mounted = [path.join(base, "um"), path.join(base, "dois")];
 	saved = [];
@@ -74,10 +73,33 @@ it("accepts a mounted disk whole, and a plain folder only with a limit", async (
 	await expect(disks.add(path.join(base, "dois"), null)).rejects.toThrow(/--limite/);
 	expect(await disks.add(path.join(base, "dois"), 40 * GB)).toMatchObject({ name: "dois", limit: 40 * GB, capacity: 40 * GB });
 	await expect(disks.add(path.join(base, "um"), null)).rejects.toThrow(/já/);
-	await expect(disks.add(base, 40 * GB)).rejects.toThrow(/dentro de/);
-	await expect(disks.add(path.join(base, "um/../../fora"), 40 * GB)).rejects.toThrow(/dentro de/);
 	await expect(disks.add(path.join(base, "nada"), 40 * GB)).rejects.toThrow(/existe/);
 	expect([...disks.healthy()]).toEqual(["um", "dois"]);
+});
+
+it("takes disks from any place, also through a link, and tells apart the ones with the same name", async () => {
+	const other = path.join(base, "outro/lugar/um");
+	mkdirSync(other, { recursive: true });
+	symlinkSync(path.join(base, "dois"), path.join(base, "atalho"), "junction");
+	mounted.push(other);
+	const disks = open();
+	await disks.add(path.join(base, "um"), null);
+	expect(await disks.add(other, null)).toMatchObject({ name: "um-2", folder: other });
+	await expect(disks.add(other, null)).rejects.toThrow(/já/);
+	expect(await disks.add(path.join(base, "atalho"), null)).toMatchObject({ name: "dois", folder: path.join(base, "dois") });
+	expect([...disks.healthy()]).toEqual(["um", "um-2", "dois"]);
+});
+
+it("recognizes its own folder, and never takes one with other files", () => {
+	const own = path.join(base, "um/MyLocalCam");
+	expect(ownFolder(own)).toBe(true);
+	expect(ownFolder(path.join(base, "nada"))).toBe(true);
+	writeFileSync(path.join(own, "trabalho.txt"), "");
+	expect(ownFolder(own)).toBe(false);
+	writeFileSync(path.join(own, "disco.json"), "{}");
+	expect(ownFolder(own)).toBe(true);
+	symlinkSync(own, path.join(base, "dois/atalho"), "junction");
+	expect(ownFolder(path.join(base, "dois/atalho"))).toBe(false);
 });
 
 it("does not write where the disk was not mounted, and comes back with it", async () => {

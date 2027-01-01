@@ -1,13 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, lstat, statfs, open } from "node:fs/promises";
+import { lstatSync, readdirSync } from "node:fs";
+import { mkdir, open, readFile, realpath, rm, stat, statfs } from "node:fs/promises";
 import path from "node:path";
-import { type Catalog, openCatalog } from "./catalog";
+import { type Catalog, INDEX, openCatalog } from "./catalog";
 import { floorOf, GB } from "./cleanup";
 import type { DiskSettings } from "./settings";
 
 export const FOLDER = "MyLocalCam";
 const IDENTITY = "disco.json";
 const PROBE = ".teste";
+/** The service sees these as read-only (`ProtectSystem=full`). */
+const SYSTEM = /^\/(usr|etc|boot|efi|proc|sys|dev)(\/|$)/;
+
+/** Any folder can be chosen, so one with this name may belong to someone else. */
+export function ownFolder(folder: string): boolean {
+	if (!lstatSync(folder, { throwIfNoEntry: false })) return true;
+	if (!lstatSync(folder).isDirectory()) return false;
+	const names = readdirSync(folder);
+	return !names.length || names.includes(IDENTITY) || names.includes(INDEX);
+}
 
 /** The mounted folders, as Linux lists them in `/proc/self/mountinfo`. */
 export const mountPoints = (text: string) =>
@@ -29,8 +40,6 @@ export async function readSpace(folder: string): Promise<Space> {
 }
 
 interface Dependencies {
-	/** The only place where disks may be. */
-	base: string;
 	read(): DiskSettings[];
 	write(disks: DiskSettings[]): void;
 	mounts?(): Promise<string[]>;
@@ -68,7 +77,6 @@ export function within<T>(work: Promise<T>, time: number): Promise<T> {
 }
 
 export function createDisks({
-	base,
 	read,
 	write,
 	mounts = readMounts,
@@ -161,11 +169,17 @@ export function createDisks({
 	};
 	/** Throws with what is wrong with the folder. Creates nothing. */
 	async function examine(typed: string, limit: number | null) {
-		const folder = path.resolve(typed);
-		if (path.dirname(folder) !== path.resolve(base)) throw new Error(`O disco precisa estar dentro de ${base}.`);
-		const name = path.basename(folder);
-		if (read().some((disk) => disk.name === name)) throw new Error(`O disco ${name} já está em uso.`);
-		if (!(await lstat(folder).catch(() => null))?.isDirectory()) throw new Error(`A pasta ${folder} não existe.`);
+		// The list of mounted folders has the real paths.
+		const folder = await realpath(typed).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "EACCES") throw new Error(`O serviço não consegue entrar em ${typed}: uma das pastas do caminho só abre para o dono. Monte o disco em outro lugar, como /mnt.`);
+			throw new Error(`A pasta ${typed} não existe.`);
+		});
+		if (!(await stat(folder)).isDirectory()) throw new Error(`${folder} não é uma pasta.`);
+		if (SYSTEM.test(folder)) throw new Error(`${folder} é do sistema. Escolha outra pasta.`);
+		if (read().some((disk) => disk.folder === folder)) throw new Error(`A pasta ${folder} já está em uso.`);
+		const wanted = path.basename(folder) || "sistema";
+		let name = wanted;
+		for (let number = 2; read().some((disk) => disk.name === name); number++) name = `${wanted}-${number}`;
 		if (limit === null && !(await mounts()).includes(folder))
 			throw new Error("Nenhum disco está montado nesta pasta. Para usar parte do disco do sistema, informe --limite, como em --limite 40GB.");
 		const room = await space(folder);

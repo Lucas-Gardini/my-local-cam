@@ -18,13 +18,12 @@ async function startServer({ mediaPort } = {}) {
 	const env = {
 		...process.env,
 		MYLOCALCAM_DADOS: path.join(base, "dados"),
-		MYLOCALCAM_DISCOS: path.join(base, "discos"),
 		MYLOCALCAM_CONTROLE: path.join(base, "controle.sock"),
 		MYLOCALCAM_RECURSOS: path.join(root, "resources"),
 		MYLOCALCAM_ENDERECO: "127.0.0.1",
 		MYLOCALCAM_PORTA: String(port),
 	};
-	const disk = path.join(env.MYLOCALCAM_DISCOS, "teste");
+	const disk = path.join(base, "discos", "teste");
 	fs.mkdirSync(env.MYLOCALCAM_DADOS);
 	fs.mkdirSync(disk, { recursive: true });
 	const program = path.join(base, "servidor.mjs");

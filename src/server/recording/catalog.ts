@@ -13,7 +13,7 @@ export interface OpenSegment extends SegmentFile {
 	readonly day: string;
 }
 
-const INDEX = "indice.jsonl";
+export const INDEX = "indice.jsonl";
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const lineSchema = z.object({
 	file: z.string(),

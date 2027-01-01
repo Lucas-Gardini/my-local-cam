@@ -75,7 +75,7 @@ export function RecordingSettings() {
 				) : (
 					<p className="text-xs leading-relaxed text-zinc-300">
 						{t("Nenhum disco ainda, e nada está sendo gravado. No servidor, rode:")}
-						<span className="mt-1 block select-text font-mono">sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd</span>
+						<span className="mt-1 block select-text font-mono">sudo mylocalcam-servidor disco adicionar /mnt/hd</span>
 					</p>
 				)}
 				{!!places.cameras.length && (

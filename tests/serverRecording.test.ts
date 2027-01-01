@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -22,7 +22,7 @@ let settings: ReturnType<typeof openRecordingSettings>;
 const camera = (id: string, change = {}): RecordedCamera => ({ id, name: id.toUpperCase(), enabled: true, stream: `${id}_1`, source: `rtsp://u:s@${id}/1`, ...change });
 
 beforeEach(async () => {
-	base = mkdtempSync(path.join(tmpdir(), "mylocalcam-gravacao-"));
+	base = realpathSync.native(mkdtempSync(path.join(tmpdir(), "mylocalcam-gravacao-")));
 	for (const name of ["um", "dois"]) mkdirSync(path.join(base, name));
 	mounted = [path.join(base, "um"), path.join(base, "dois")];
 	free = 400 * GB;
@@ -36,7 +36,7 @@ beforeEach(async () => {
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	settings = openRecordingSettings(path.join(base, "gravacao.json"));
-	disks = createDisks({ base, read: settings.disks, write: settings.setDisks, mounts: async () => mounted, space: async () => ({ free, total: 500 * GB }), log: () => {}, changed: () => recording?.update(), returnAfter: 0 });
+	disks = createDisks({ read: settings.disks, write: settings.setDisks, mounts: async () => mounted, space: async () => ({ free, total: 500 * GB }), log: () => {}, changed: () => recording?.update(), returnAfter: 0 });
 	cameras = [camera("a")];
 	recording = createRecording({
 		cameras: () => cameras,

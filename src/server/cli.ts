@@ -5,7 +5,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { ask } from "./control";
-import { FOLDER, parseSize } from "./recording/disks";
+import { FOLDER, ownFolder, parseSize } from "./recording/disks";
 import type { Places, ServiceState } from "./service";
 import { FAILURES } from "./texts";
 
@@ -17,7 +17,7 @@ const HELP = `Uso: mylocalcam-servidor <comando>
   computador listar
   computador remover <nome>                   ele deixa de ver e de mudar o servidor
   disco listar
-  disco adicionar <pasta> [--limite 40GB]     passa a gravar em um disco montado em /srv/mylocalcam
+  disco adicionar <pasta> [--limite 40GB]     passa a gravar no disco montado nesta pasta
   disco reserva <nome> [--desfazer]           só grava nele quando outro falhar
   disco remover <nome>                        deixa de usar; os vídeos continuam no disco
   camera <nome> [--disco <disco|automático>] [--som <ligado|desligado>]
@@ -107,10 +107,11 @@ async function question(text: string, hidden = false): Promise<string> {
 function giveFolder(folder: string, data: string) {
 	if (process.platform !== "linux" || process.getuid?.() !== 0) return;
 	const own = path.join(folder, FOLDER);
+	if (!ownFolder(own)) throw new Error(`Já existe ${own} com outros arquivos. Mude o nome dela ou escolha outra pasta.`);
 	if (!existsSync(own)) mkdirSync(own);
 	const { uid, gid } = statSync(data);
 	const { status } = spawnSync("chown", ["-R", "--no-dereference", `${uid}:${gid}`, own]);
-	if (status !== 0) throw new Error("Não foi possível preparar a pasta do disco.");
+	if (status !== 0) throw new Error("Não foi possível preparar a pasta do disco. Ele precisa estar em um formato do Linux, como ext4.");
 }
 
 export async function runCommand(typed: string[], places: Places): Promise<string> {

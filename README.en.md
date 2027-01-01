@@ -81,10 +81,10 @@ See the [list of tested cameras](docs/cameras-testadas.md) (in Portuguese).
 A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. The desktop app can work through it, with the same interface. The drives are chosen by commands, which are in Portuguese, on the server itself or through SSH.
 
 1. Download `MyLocalCam-Servidor-<version>-amd64.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Servidor-<version>-amd64.deb`.
-2. Mount each drive in a folder inside `/srv/mylocalcam`, with `nofail` in `/etc/fstab`.
-3. Choose the drives: `sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd1`. For part of the system drive, add a limit, such as `--limite 40GB`.
+2. Mount each drive in any folder, such as `/mnt/hd1`, with `nofail` in `/etc/fstab`. It must use a Linux format, such as ext4. System folders (`/usr`, `/etc`) and temporary ones are not accepted.
+3. Choose the drives: `sudo mylocalcam-servidor disco adicionar /mnt/hd1`. For part of a drive, or the system one, choose an existing folder and add a limit, such as `--limite 40GB`.
 4. Run `sudo mylocalcam-servidor parear`. In the app, open **Settings → Where the cameras are**, paste the code and choose the server. It offers to copy the cameras and layouts of the computer.
-5. Check with `sudo mylocalcam-servidor estado`. Without arguments, `mylocalcam-servidor` lists every command.
+5. Check with `sudo mylocalcam-servidor estado`. Without arguments, `mylocalcam-servidor` lists every command. The [Portuguese guide](README.md#instalar-do-zero) has every command, from formatting the drive on.
 
 The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself. 
 

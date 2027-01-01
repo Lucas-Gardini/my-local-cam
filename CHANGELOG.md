@@ -6,6 +6,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.46.0 — 2027-01-01
+
+- **Servidor: discos em qualquer pasta.** `disco adicionar` aceita o HD onde ele já estiver montado, como `/gravacoes/hd500`, e não só dentro de `/srv/mylocalcam`. Pastas do sistema e temporárias continuam de fora. Quem já usa `/srv/mylocalcam` não precisa mudar nada.
+- **Discos com o mesmo nome de pasta:** o segundo recebe um número, como `hd-2`.
+- **Mais cuidado com os seus arquivos:** se o disco já tiver uma pasta `MyLocalCam` com outras coisas, o servidor avisa e não mexe nela.
+- **Guia do zero no README:** preparar o HD, instalar, escolher o disco, conectar o app, atualizar e resolver os problemas mais comuns.
+
 ## 0.45.0 — 2026-12-31
 
 - **Rever no celular e na TV:** na página servida pelo servidor, abra uma câmera e use **Gravações**. Há o dia, a linha do tempo, saltos e **Há 2 minutos**. Tudo funciona também com as setas do controle da TV.

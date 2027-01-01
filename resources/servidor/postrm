@@ -2,5 +2,5 @@
 set -e
 if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 if [ "$1" = purge ]; then
-	echo "As câmeras em /var/lib/mylocalcam e as gravações em /srv/mylocalcam foram mantidas."
+	echo "As câmeras em /var/lib/mylocalcam e as gravações nos discos foram mantidas."
 fi

@@ -125,7 +125,7 @@ Regras propostas:
 ### Discos
 
 - Cada disco autorizado recebe um arquivo de identificação. Antes de gravar, o serviço confere o arquivo e se o disco está mesmo montado. Sem isso, não grava ali.
-- Os HDs ficam montados em `/srv/mylocalcam/<nome>`, o único lugar fora dos próprios dados onde o serviço pode escrever.
+- Os HDs podem estar montados em qualquer pasta (pedido do usuário, 0.46.0; antes, só em `/srv/mylocalcam`). O sistema fica em somente leitura, e no resto valem as permissões do usuário do serviço, que não tem privilégios.
 - O SSD do sistema só é usado com um limite de tamanho. Isso permite testar antes de os HDs chegarem.
 - **Limpeza:** abaixo de 5% livres ou 10 GB, o que for maior, apaga o arquivo mais antigo do disco que não esteja protegido, de qualquer câmera.
 - **Automático:** distribui as câmeras em proporção ao tamanho dos discos e só redistribui quando muda a lista de câmeras ou discos.

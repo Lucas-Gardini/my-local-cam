@@ -2,7 +2,7 @@
 # Dentro do Debian de teste. Veja scripts/debian.sh.
 set -euo pipefail
 node=/usr/lib/mylocalcam-servidor/node
-hd=/srv/mylocalcam/hd
+hd=/gravacoes/hd
 fail() {
 	echo "FALHOU: $1" >&2
 	mylocalcam-servidor estado >&2 || true
@@ -77,7 +77,20 @@ echo "$refused" | grep -q "Nenhum disco está montado" || fail "recusou por outr
 truncate -s 30G /teste/hd.img
 mkfs.ext4 -q -E lazy_itable_init=1,lazy_journal_init=1 /teste/hd.img
 mount -o loop /teste/hd.img "$hd"
+mkdir "$hd/MyLocalCam" && touch "$hd/MyLocalCam/trabalho.txt"
+mylocalcam-servidor disco adicionar "$hd" >/dev/null 2>&1 && fail "tomou uma pasta com arquivos de outra pessoa"
+[ "$(stat -c %U "$hd/MyLocalCam/trabalho.txt")" = root ] || fail "mudou o dono de arquivos de outra pessoa"
+rm -r "$hd/MyLocalCam"
 mylocalcam-servidor disco adicionar "$hd" || fail "adicionar o disco"
+# Outros lugares: a pasta pessoal, aberta ou fechada, e o sistema.
+mkdir -p /home/maria/videos /home/fechada/videos && chmod 700 /home/fechada
+mylocalcam-servidor disco adicionar /home/maria/videos --limite 1GB || fail "pasta pessoal"
+until_ok "usa uma pasta pessoal" "says 'videos .*livres'"
+mylocalcam-servidor disco remover videos >/dev/null
+refused=$(mylocalcam-servidor disco adicionar /home/fechada/videos --limite 1GB 2>&1) && fail "aceitou: pasta fechada"
+echo "$refused" | grep -q "só abre para o dono" || fail "pasta fechada: $refused"
+refused=$(mylocalcam-servidor disco adicionar /usr/local --limite 1GB 2>&1) && fail "aceitou: pasta do sistema"
+echo "$refused" | grep -q "é do sistema" || fail "pasta do sistema: $refused"
 until_ok "grava no disco" "says 'Portão: gravando em hd'"
 # Só a porta dos computadores, que não responde nada sem autorização.
 if ss -Hltun | awk '{print $5}' | grep -vE '^(127\.0\.0\.1|\[::1\]|127\.0\.0\.5[34].*):' | grep -v '^0\.0\.0\.0:8390$'; then fail "abriu outra porta para a rede"; fi

@@ -51,8 +51,6 @@ export const version = typeof __VERSION__ === "undefined" ? "0.0.0" : __VERSION_
 export interface Places {
 	data: string;
 	resources: string;
-	/** Where the disks are mounted. */
-	disks: string;
 	control: string;
 	/** The only address to listen on. Without it, all of the local network. */
 	address?: string;
@@ -97,7 +95,6 @@ export async function startService(places: Places) {
 
 	const settings = openRecordingSettings(path.join(places.data, "gravacao.json"));
 	const disks = createDisks({
-		base: places.disks,
 		read: settings.disks,
 		write: settings.setDisks,
 		log: say,

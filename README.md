@@ -32,7 +32,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - [Interface](#interface)
 - [Câmeras](#câmeras)
 - [Backup](#backup)
-- [Servidor de gravação](#servidor-de-gravação)
+- [Servidor de gravação](#servidor-de-gravação) · [instalar do zero](#instalar-do-zero)
 - [Configurações](#configurações)
 - [Segurança](#segurança)
 - [Stack](#stack)
@@ -55,7 +55,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
 - Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir, com câmeras escolhidas por aparelho.
 - Opção de deixar as câmeras fora de chamadas e capturas de tela, no Windows.
-- Servidor opcional para Debian, que grava as câmeras 24 horas por dia e pode ser controlado pelo app.
+- Servidor opcional para Debian, que grava as câmeras 24 horas por dia e pode ser controlado pelo app. Veja [como instalar do zero](#instalar-do-zero).
 - Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
 
 ## Instalação
@@ -306,13 +306,102 @@ Em **Configurações → Backup automático**, escolha uma senha e uma pasta, de
 
 Um pacote separado, para um computador com Debian 13 (x64) que fica ligado e sem monitor. Ele grava todas as câmeras ativas, na melhor qualidade, e apaga o vídeo mais antigo para gravar o novo. O app do computador pode trabalhar por ele, com a mesma interface. Os discos são escolhidos por comandos, no próprio servidor ou por SSH.
 
-1. Baixe `MyLocalCam-Servidor-<versão>-amd64.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e instale: `sudo apt install ./MyLocalCam-Servidor-<versão>-amd64.deb`
-2. Monte cada HD em uma pasta dentro de `/srv/mylocalcam`, como `/srv/mylocalcam/hd1`. No `/etc/fstab`, use a opção `nofail`, para o servidor iniciar mesmo sem o HD.
-3. Informe quais discos usar: `sudo mylocalcam-servidor disco adicionar /srv/mylocalcam/hd1`. Para usar só uma parte do disco do sistema, crie a pasta e acrescente um limite, como `--limite 40GB`.
-4. Use `sudo mylocalcam-servidor parear`. No app, abra **Configurações → Onde ficam as câmeras**, cole o código e escolha o servidor. Ele oferece copiar as câmeras e os layouts do computador.
-5. Confira com `sudo mylocalcam-servidor estado`.
+### Instalar do zero
 
-Mantenha os dois na mesma versão: se não se entenderem, o app diz qual atualizar.
+Você precisa de um computador com Debian 13 de 64 bits ligado ao roteador, de preferência por cabo, e de um usuário com `sudo`. Os comandos são todos no servidor, no teclado dele ou por SSH.
+
+**1. Prepare o HD.** Se ele já está montado em uma pasta, em qualquer lugar, pule para o passo 2.
+
+Veja os discos ligados:
+
+```bash
+lsblk -o NAME,SIZE,MODEL,FSTYPE,MOUNTPOINT
+```
+
+Ache o HD pelo tamanho e pelo modelo. Os exemplos usam `/dev/sdX1`: troque pelo nome da partição do seu HD, como `/dev/sdb1`. Ele precisa estar em um formato do Linux, como ext4. Se não estiver, formate. **Isto apaga tudo o que há nessa partição, então confira o nome antes:**
+
+```bash
+sudo mkfs.ext4 /dev/sdX1
+```
+
+Se o `lsblk` mostra o HD sem nenhuma partição, crie uma antes com `sudo cfdisk /dev/sdX`.
+
+Crie a pasta em que ele vai ficar e descubra o UUID da partição:
+
+```bash
+sudo mkdir -p /mnt/hd1
+sudo blkid /dev/sdX1
+```
+
+Abra o `/etc/fstab` com `sudo nano /etc/fstab` e acrescente uma linha com esse UUID. O `nofail` deixa o servidor iniciar mesmo sem o HD:
+
+```
+UUID=cole-o-uuid-aqui  /mnt/hd1  ext4  defaults,nofail  0  2
+```
+
+Monte e confira se o HD aparece na pasta:
+
+```bash
+sudo systemctl daemon-reload
+sudo mount /mnt/hd1
+findmnt /mnt/hd1
+```
+
+**2. Instale o servidor.** Baixe `MyLocalCam-Servidor-<versão>-amd64.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e, na pasta do arquivo, rode:
+
+```bash
+sudo apt install ./MyLocalCam-Servidor-<versão>-amd64.deb
+```
+
+Ele já começa a funcionar e passa a iniciar junto com a máquina.
+
+**3. Diga onde gravar.** Use a pasta em que o HD está montado:
+
+```bash
+sudo mylocalcam-servidor disco adicionar /mnt/hd1
+```
+
+Repita para cada HD. Para usar só uma parte de um disco, ou o disco do sistema, crie uma pasta e informe um limite:
+
+```bash
+sudo mkdir -p /srv/gravacoes
+sudo mylocalcam-servidor disco adicionar /srv/gravacoes --limite 40GB
+```
+
+**4. Conecte o app.** Instale no computador a mesma versão do MyLocalCam. No servidor, gere um código, que vale 5 minutos:
+
+```bash
+sudo mylocalcam-servidor parear
+```
+
+No app, abra **Configurações → Onde ficam as câmeras**, cole o código, clique em **Conectar** e escolha o servidor. Ele oferece copiar as câmeras e os layouts do computador. Sem nada para copiar, cadastre as câmeras pelo app normalmente.
+
+**5. Confira.** Cada câmera deve aparecer como `gravando em hd1`:
+
+```bash
+sudo mylocalcam-servidor estado
+```
+
+Para deixar o servidor sempre no mesmo endereço, reserve um IP para ele no roteador.
+
+**Para atualizar,** baixe o pacote novo e repita o passo 2. Câmeras, discos e gravações continuam. Atualize o app junto: se as versões não se entenderem, ele diz qual dos dois atualizar.
+
+### Onde os vídeos podem ficar
+
+O disco pode estar montado em qualquer pasta, como `/mnt/hd1`, `/gravacoes/hd500` ou `/srv/videos`. Só não valem as pastas do sistema, como `/usr` e `/etc`, e as temporárias, como `/tmp`. O servidor cria nela a pasta `MyLocalCam` e não mexe em mais nada.
+
+O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd500`.
+
+### Se algo der errado
+
+| Mensagem ou sintoma | O que fazer |
+|---|---|
+| `Nenhum disco está montado nesta pasta` | O HD não está montado ali. Confira com `findmnt /mnt/hd1`. Para usar só uma pasta de um disco, informe `--limite` |
+| `uma das pastas do caminho só abre para o dono` | O serviço roda com um usuário próprio, sem acesso a pastas pessoais fechadas. Monte o disco em outro lugar, como `/mnt/hd1` |
+| `Ele precisa estar em um formato do Linux` | O HD está em NTFS, exFAT ou parecido. Formate em ext4, o que apaga o conteúdo |
+| `Já existe … com outros arquivos` | Há outra pasta `MyLocalCam` no disco. Mude o nome dela |
+| O app não conecta | Confira se os dois estão na mesma rede e se um firewall no servidor bloqueia a porta 8390 TCP |
+| Outro problema | Veja as mensagens do serviço com `sudo journalctl -u mylocalcam-servidor -n 50` |
 
 ### O app pelo servidor
 

@@ -24,9 +24,8 @@ Environment=UV_THREADPOOL_SIZE=16 NODE_ENV=production
 
 NoNewPrivileges=yes
 CapabilityBoundingSet=
-ProtectSystem=strict
-ReadWritePaths=/srv/mylocalcam
-ProtectHome=yes
+# O disco pode estar em qualquer pasta. Fora do sistema, valem as permissões do usuário do serviço.
+ProtectSystem=full
 PrivateTmp=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
