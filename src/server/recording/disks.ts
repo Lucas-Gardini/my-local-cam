@@ -127,9 +127,9 @@ export function createDisks({
 				// A full disk works, and only the cleaning can help it.
 				if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
 			} finally {
-				await file.close();
+				// Each probe has its own name: one left behind at each attempt would pile up in a failing disk.
+				await file.close().finally(() => rm(probe, { force: true }));
 			}
-			await rm(probe, { force: true });
 		}
 		return space(disk.folder);
 	}
