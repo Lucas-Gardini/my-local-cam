@@ -108,11 +108,21 @@ async function startServer({ mediaPort, version } = {}) {
 		const { key, certificate } = JSON.parse(fs.readFileSync(path.join(env.MYLOCALCAM_DATA, "certificado.json"), "utf8"));
 		const sockets = new Set();
 		const headersOf = (headers) => ({ ...headers, host: name, "x-real-ip": "203.0.113.8" });
-		const state = { down: false, newer: false, seen: [] };
+		const state = { down: false, newer: false, slow: false, seen: [] };
 		const nginx = https.createServer({ key, cert: certificate }, (asked, response) => {
 			state.seen.push(asked.url);
 			if (state.down) return response.writeHead(503).end();
 			const sent = http.request({ socketPath: entrance, path: asked.url, method: asked.method, headers: headersOf(asked.headers) }, (answer) => {
+				if (asked.url.startsWith("/gravacao?")) {
+					response.writeHead(answer.statusCode, answer.headers);
+					answer.on("error", () => response.destroy());
+					response.on("close", () => sent.destroy());
+					// A recording that takes long on the way.
+					return (function deliver() {
+						if (state.slow) setTimeout(deliver, 100);
+						else answer.pipe(response);
+					})();
+				}
 				if (!state.newer || asked.url !== "/worker.js") {
 					response.writeHead(answer.statusCode, answer.headers);
 					return answer.pipe(response);

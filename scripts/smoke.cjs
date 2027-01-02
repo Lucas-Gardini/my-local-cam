@@ -1695,6 +1695,15 @@ async function checkAway(run, server) {
 		assert.ok(internet.seen.some(url => url.includes("path=data&formats=")), "Missing local MSE negotiation");
 		assert.equal(await android.page("window.links.some(l => l.sctp?.state === 'connected')"), true, "No active data channel");
 		await android.photo("em casa");
+		// A browser that takes only WebRTC goes by the other port of the house.
+		const other = () => android.page(`document.querySelector('[aria-label="Trocar a qualidade"]').click()`);
+		await android.page("window.source = window.MediaSource; window.MediaSource = undefined");
+		await other();
+		await until(android.page, `${way("Rede de casa")} && document.querySelector("video.direct.shown")?.srcObject && ${playing}`, "O vídeo por WebRTC não abriu na rede de casa", 20_000);
+		assert.ok(internet.seen.some((url) => url.includes("path=direct")), "O vídeo não passou pela porta direta");
+		await android.page("window.MediaSource = window.source; 0");
+		await other();
+		await until(android.page, `${way("Rede de casa")} && ${playing}`, "O vídeo não voltou ao caminho de antes", 20_000);
 		await android.page("window.links.forEach(l => l.close())");
 		await until(android.page, `${way("Internet")} && ${playing} && !document.querySelector("video.direct")`, "O vídeo não voltou pela internet", 8000);
 		await android.photo("pela internet");
@@ -1712,8 +1721,37 @@ async function checkAway(run, server) {
 		await installed.page(`window.before = document.querySelector("remote-camera"); document.querySelector("button.camera").click()`);
 		await wait(300);
 		assert.deepEqual(await installed.page(`[document.querySelector(".single remote-camera") === window.before, ${videos}, document.querySelector(".status").textContent]`), [true, 1, ""], "Ampliar abriu a câmera de novo");
+		// What was recorded, only after somebody in the house allows it.
+		const recorded = `[...document.querySelectorAll("button")].some(b => b.textContent === "Gravações")`;
+		assert.equal(await installed.page(recorded), false, "As gravações apareceram sem permissão");
+		const { devices } = await run("myLocalCam.outside.state()");
+		assert.deepEqual(devices.map((d) => d.recordings), [false, false]);
+		const allow = (recordings) => run(`myLocalCam.outside.changeDevice(${JSON.stringify(devices[0].id)}, { recordings: ${recordings} })`);
+		await allow(true);
+		await until(installed.page, recorded, "O botão das gravações não apareceu", 10_000);
+		assert.equal(await android.page(recorded), false, "A permissão passou para o outro celular");
+		await installed.push("Gravações");
+		await until(installed.page, `document.querySelectorAll(".track span").length > 0`, "O celular não mostra o que foi gravado");
+		assert.equal(await installed.page(`document.querySelectorAll("remote-camera").length`), 0, "O vídeo ao vivo disputa a internet com a gravação");
+		await installed.push("Há 2 minutos");
+		const watching = `[...document.querySelectorAll(".replay video")].some(v => v.style.visibility === "visible" && v.videoWidth === 320 && v.currentTime > 0.5 && !v.paused)`;
+		await until(installed.page, watching, "A gravação não abriu fora de casa", 25_000);
+		await installed.photo("gravação");
+		assert.deepEqual(await installed.page(`[document.documentElement.scrollWidth <= innerWidth, document.querySelector(".panel").getBoundingClientRect().bottom <= innerHeight]`), [true, true], "As gravações não cabem no celular");
+		assert.equal(await installed.page(`[...document.querySelectorAll(".replay a, .replay [download], .replay video[controls]")].length`), 0, "A página oferece baixar");
+		// With a slow connection it explains, and goes on by itself.
 		await installed.page("history.back()");
-		await until(installed.page, playing, "A grade não voltou");
+		await until(installed.page, playing, "A câmera não voltou ao vivo", 20_000);
+		internet.slow = true;
+		await installed.push("Gravações");
+		await installed.says("Conexão lenta: o vídeo gravado vem em HD", 15_000);
+		await installed.photo("gravação lenta");
+		internet.slow = false;
+		await until(installed.page, `${watching} && !document.querySelector(".replay .status").textContent`, "A gravação não continuou sozinha", 15_000);
+		await allow(false);
+		await until(installed.page, `!document.querySelector(".replay") && !${recorded} && ${playing}`, "Sem a permissão, a gravação continuou na tela", 20_000);
+		await installed.page("history.back()");
+		await until(installed.page, `!document.querySelector(".single") && ${playing}`, "A grade não voltou", 20_000);
 		await until(run, `myLocalCam.outside.state().then(s => s.devices.length === 2 && s.devices.every(d => d.watching))`, "O app não diz quem está assistindo");
 		// Three at a time. The fourth is told why, and opens by itself when one leaves.
 		const [third, fourth] = [await phone("fora-terceiro", ANDROID), await phone("fora-quarto", ANDROID)];
@@ -1734,7 +1772,7 @@ async function checkAway(run, server) {
 		await installed.says("Abrir pela rede de casa");
 		await installed.photo("sem contato");
 		const files = await installed.page("caches.keys().then(async ([k]) => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname))");
-		assert.ok(files.includes("/app.js") && !files.some((file) => /api|ws|icon/.test(file)), `O app guardou o que não devia: ${files}`);
+		assert.ok(files.includes("/app.js") && !files.some((file) => /api|ws|icon|gravac/.test(file)), `O app guardou o que não devia: ${files}`);
 		internet.down = false;
 		await until(installed.page, playing, "O app não voltou sozinho", 25_000);
 		// It opens from what is kept, and a new version takes its place by itself.
@@ -1800,11 +1838,13 @@ async function checkOutside(run, server, readable) {
 	const name = "cameras.example.org";
 	const said = (text) => until(run, `document.body.innerText.includes(${JSON.stringify(text)})`, `Ajustes não mostra: ${text}`);
 	const label = (text) => `document.querySelector('[aria-label=${JSON.stringify(text)}]')`;
+	const replays = `[...document.querySelectorAll("label")].find(l => l.textContent === "Ver gravações").querySelector("input")`;
 	const grant = async () => {
 		await click(run, "Liberar um celular");
 		assert.equal(await run(`[...${label("Câmeras que ele poderá ver")}.querySelectorAll("input")].some(i => i.checked)`), false, "Uma câmera veio marcada");
 		assert.equal(await run(`[...document.querySelectorAll("button")].find(b => b.textContent === "Criar código").disabled`), true);
 		await run(`${label("Câmeras que ele poderá ver")}.querySelector("input").click()`);
+		assert.equal(await run(`${replays}.checked`), false, "As gravações vieram marcadas");
 		await readable("escolha de fora");
 		await click(run, "Criar código");
 		await until(run, "myLocalCam.outside.state().then(s => !!s.pairing)", "O código não foi criado");
@@ -1825,9 +1865,13 @@ async function checkOutside(run, server, readable) {
 	await run(`${label("Editar iPhone")}.click()`);
 	await fill(run, '[aria-label="Nome do aparelho"]', "Celular da mãe");
 	await run(`${label("Câmeras deste aparelho")}.querySelector("input").click()`);
+	assert.equal(await run(`${replays}.checked`), false, "O celular já via as gravações");
+	await run(`${replays}.click()`);
 	await readable("celular de fora");
 	await click(run, "Salvar");
 	await said("Celular da mãe");
+	await said("vê gravações");
+	assert.equal(JSON.parse((await state(Cookie)).text).recordings, true);
 	await said("Nenhuma câmera");
 	assert.doesNotMatch((await state(Cookie)).text, /Portão/);
 	await run(`${label("Remover o acesso de Celular da mãe")}.click()`);

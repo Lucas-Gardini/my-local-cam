@@ -46,6 +46,9 @@ interface Entrance {
 	maxAge: number;
 	watchers: number;
 	highPerDevice: number;
+	filesPerDevice: number;
+	/** Milliseconds between closing the file being recorded of a camera and doing it again. */
+	cutEvery: number;
 }
 /** The video inside the house, without going through the internet. */
 export interface Direct {
@@ -139,6 +142,11 @@ interface Rules {
 	cookie: { name: string; end: string };
 	watchers: number;
 	highPerDevice: number;
+	mayReplay(device: StoredDevice): boolean;
+	/** From the internet the recordings use the same upload as the live video, so they take a place too. */
+	filesTakePlace: boolean;
+	filesPerDevice: number;
+	cutEvery: number;
 }
 const localRules = (hostname?: () => string | null): Rules => ({
 	knows(request) {
@@ -156,8 +164,12 @@ const localRules = (hostname?: () => string | null): Rules => ({
 	cookie: { name: "mlc", end: `Max-Age=${30 * 24 * 60 * 60}` },
 	watchers: MAX_WATCHERS,
 	highPerDevice: MAX_STREAMS_PER_DEVICE,
+	mayReplay: ({ recordings }) => recordings !== false,
+	filesTakePlace: false,
+	filesPerDevice: MAX_FILES_PER_DEVICE,
+	cutEvery: 0,
 });
-const entranceRules = ({ name, maxAge, watchers, highPerDevice }: Entrance): Rules => ({
+const entranceRules = ({ name, maxAge, watchers, highPerDevice, filesPerDevice, cutEvery }: Entrance): Rules => ({
 	knows: (request) => request.headers.host?.toLowerCase() === name,
 	stranger: 421,
 	scheme: "https",
@@ -169,6 +181,11 @@ const entranceRules = ({ name, maxAge, watchers, highPerDevice }: Entrance): Rul
 	cookie: { name: "__Host-mlc", end: `Max-Age=${maxAge}; Secure` },
 	watchers,
 	highPerDevice,
+	// Absent is no: the phones granted before this existed go on only live.
+	mayReplay: ({ recordings }) => recordings === true,
+	filesTakePlace: true,
+	filesPerDevice,
+	cutEvery,
 });
 
 async function readBody(request: IncomingMessage) {
@@ -188,6 +205,8 @@ export function createRemoteServer(deps: Dependencies) {
 	const streams = new Set<Stream>();
 	/** Recorded files on their way to a device. */
 	const files = new Set<{ deviceId: string; cameraId: string; response: ServerResponse }>();
+	/** When the file being recorded of each camera was last closed by a device. */
+	const cuts = new Map<string, number>();
 	const rules = deps.entrance ? entranceRules(deps.entrance) : localRules(deps.hostname);
 	const tokenPattern = new RegExp(`(?:^|;\\s*)${rules.cookie.name}=([\\w-]{43})(?:;|$)`);
 	const sameOrigin = ({ headers }: IncomingMessage) => !!headers.host && headers.origin === `${rules.scheme}://${headers.host}`;
@@ -195,6 +214,7 @@ export function createRemoteServer(deps: Dependencies) {
 	/** Whether others already hold every place. */
 	function full(deviceId: string) {
 		const active = watchers();
+		if (rules.filesTakePlace) for (const file of files) active.add(file.deviceId);
 		return !active.has(deviceId) && active.size >= rules.watchers;
 	}
 
@@ -212,15 +232,24 @@ export function createRemoteServer(deps: Dependencies) {
 		const session = authorize(request);
 		if (!session) return send(401);
 		if (deps.isLocked()) return send(423);
-		if (session.device.recordings === false) return send(403);
+		if (!rules.mayReplay(session.device)) return send(403);
 		const { pathname, searchParams } = new URL(request.url ?? "", "http://local");
 		const camera = deps.cameras(session.device).find(({ id }) => id === searchParams.get("camera"));
 		if (!camera) return send(404);
 		if (pathname === "/gravacao") {
+			// From the internet, a recording is watched in the page. Opened as an address, the browser would keep it.
+			if (deps.entrance && request.headers["sec-fetch-mode"] === "navigate") return send(403);
 			const file = recordings.find(camera.id, searchParams.get("arquivo") ?? "");
 			if (!file) return send(404);
+			if (rules.filesTakePlace && full(session.device.id)) return send(503);
 			const entry = { deviceId: session.device.id, cameraId: camera.id, response };
-			if ([...files].filter(({ deviceId }) => deviceId === entry.deviceId).length >= MAX_FILES_PER_DEVICE) return send(503);
+			const own = [...files].filter(({ deviceId }) => deviceId === entry.deviceId);
+			if (own.length >= rules.filesPerDevice) {
+				if (!deps.entrance) return send(503);
+				// A phone that changes network leaves its files behind, and nobody is told. The oldest gives its place.
+				files.delete(own[0]);
+				own[0].response.destroy();
+			}
 			files.add(entry);
 			response.setTimeout(FILE_SILENCE, () => response.destroy());
 			try {
@@ -231,7 +260,13 @@ export function createRemoteServer(deps: Dependencies) {
 			return;
 		}
 		const day = z.string().regex(/^20\d\d-\d\d-\d\d$/).parse(searchParams.get("dia"));
-		if (searchParams.get("agora") === "1") await recordings.cut(camera.id);
+		if (searchParams.get("agora") === "1" && Date.now() - (cuts.get(camera.id) ?? Number.NEGATIVE_INFINITY) >= rules.cutEvery) {
+			cuts.set(camera.id, Date.now());
+			await recordings.cut(camera.id);
+			// It takes a moment, and the permission may be gone.
+			const device = authorize(request)?.device;
+			if (!device || !rules.mayReplay(device) || !deps.cameras(device).some(({ id }) => id === camera.id)) return send(403);
+		}
 		const { today, start, end, now, pieces, recordingFrom, oldest } = recordings.day(camera.id, day);
 		const shown = pieces.map(({ file, from, to, video, audio }) => ({ file, from, to, video, audio }));
 		return send(200, JSON.stringify({ day, today, start, end, now, pieces: shown, recordingFrom, oldest }), { "Content-Type": "application/json" });
@@ -267,7 +302,7 @@ export function createRemoteServer(deps: Dependencies) {
 		const locked = deps.isLocked();
 		const allowed = locked ? [] : deps.cameras(session.device);
 		const cameras = allowed.map(({ id, name, orientation }) => ({ id, name, ...orientation }));
-		const recordings = !!deps.recordings && session.device.recordings !== false;
+		const recordings = !!deps.recordings && rules.mayReplay(session.device);
 		const names = new Set(allowed.map(({ name }) => name));
 		const warnings = recordings && !locked ? deps.recordings?.warnings().filter((warning) => warning.kind !== "camera" || names.has(warning.name)) : [];
 		return send(
@@ -502,7 +537,7 @@ export function createRemoteServer(deps: Dependencies) {
 			);
 			for (const stream of [...streams])
 				if (!allowed.get(stream.deviceId)?.has(stream.cameraId)) stream.close();
-			const denied = new Set(deps.access.list().filter(({ recordings }) => recordings === false).map(({ id }) => id));
+			const denied = new Set(deps.access.list().filter((device) => !rules.mayReplay(device)).map(({ id }) => id));
 			for (const file of [...files])
 				if (denied.has(file.deviceId) || !allowed.get(file.deviceId)?.has(file.cameraId)) {
 					files.delete(file);

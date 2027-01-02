@@ -73,3 +73,25 @@ export function neighbor(ids, current, step) {
 	const at = ids.indexOf(current);
 	return at < 0 ? ids[0] : ids[(at + step + ids.length) % ids.length];
 }
+
+/**
+ * How long somebody has been waiting for a video: 0 says nothing, 1 that it is loading and 2 that it is slow.
+ * A short stop is not worth a notice, and `changed` is called at each step.
+ */
+export function createPatience(changed, { soon = 600, long = 5000 } = {}) {
+	let stage = 0;
+	let timers = [];
+	const reach = (next) => () => {
+		stage = next;
+		changed();
+	};
+	return {
+		stage: () => stage,
+		wait(waiting) {
+			if (waiting === timers.length > 0) return;
+			for (const timer of timers) clearTimeout(timer);
+			stage = 0;
+			timers = waiting ? [setTimeout(reach(1), soon), setTimeout(reach(2), long)] : [];
+		},
+	};
+}
