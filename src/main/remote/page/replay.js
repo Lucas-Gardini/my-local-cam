@@ -195,7 +195,7 @@ export function openReplay(camera, memory, { turn, back, fullscreen, full }) {
 		element(
 			"div",
 			{ className: "panel" },
-			element("div", { className: "row" }, button(t("← Voltar"), t("Voltar ao vivo"), back), element("strong", { textContent: camera.name }), before, date, after),
+			element("div", { className: "row" }, button(t("← Voltar"), t("Voltar ao vivo"), back), element("strong", { textContent: camera.name }), element("div", { className: "days" }, before, date, after)),
 			element("div", { className: "row" }, summary, out, closer, whole),
 			timeline,
 			hours,

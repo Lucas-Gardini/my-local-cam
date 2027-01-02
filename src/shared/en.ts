@@ -1124,7 +1124,7 @@ export const en = {
 	"Copiado": "Copied",
 	"Acesso fora de casa": "Access away from home",
 	"Experimental. Um endereço na internet, por uma VPS sua, sem abrir portas no roteador.": "Experimental. An address on the internet, through a VPS of yours, without opening ports on the router.",
-	"Cada celular vê ao vivo só as câmeras que você escolher para ele, e não altera nada.": "Each phone sees live only the cameras you choose for it, and changes nothing.",
+	"Cada celular vê ao vivo só as câmeras que você escolher para ele. O resto começa desligado, e nenhuma configuração muda por fora.": "Each phone sees live only the cameras you choose for it. The rest starts turned off, and no setting changes from there.",
 	"Escolha ao menos uma câmera.": "Choose at least one camera.",
 	"Liberar um celular": "Grant access to a phone",
 	"O acesso vence após 14 dias sem uso.": "The access expires after 14 days without use.",

@@ -87,6 +87,7 @@ button { cursor: pointer; }
 .row strong { flex: 1; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid #ffffff40; border-radius: 99px; background: #18181b; }
 .row button:disabled, .row button[aria-disabled="true"] { opacity: 0.4; }
+.days { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .time { min-width: 5.5em; text-align: center; font-family: monospace; }
 .timeline { position: relative; height: 44px; overflow: hidden; border: 1px solid #3f3f46; border-radius: 10px; background: #18181b; cursor: pointer; touch-action: pan-y; }
 .hours { position: relative; height: 16px; margin-top: -6px; color: #a1a1aa; font: 12px monospace; }

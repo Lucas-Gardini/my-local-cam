@@ -6,6 +6,15 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.54.0 — 2027-01-02
+
+- **Gravações fora de casa:** em **Acesso fora de casa**, cada celular ganha a opção **Ver gravações**, desligada no início, também nos já liberados. Com ela, a página mostra a mesma linha do tempo da rede de casa, só para assistir. Tirar a permissão, a câmera ou o aparelho corta o vídeo na hora.
+- **Conexão lenta:** a página avisa quando o vídeo gravado ainda está carregando, em vez de parecer travada.
+- **Falha de câmera explicada na página:** senha recusada, câmera que não responde ou formato não aceito, cada uma com a sua mensagem, também nos aparelhos da rede de casa.
+- **Desligar o acesso fora de casa** corta quem está assistindo na hora, mesmo com a VPS sem responder.
+- Mais proteção no vídeo direto pelo Wi-Fi e nas mensagens que chegam aos aparelhos. Recomendado para quem usa o acesso fora de casa.
+- App e servidor precisam estar na mesma versão. A VPS não precisa ser atualizada.
+
 ## 0.53.0 — 2027-01-02
 
 - **Aviso de servidor e VPS desatualizados:** o app mostra a versão do servidor de gravação e a da VPS e, quando estão atrás, o comando pronto para copiar. Respeita **Avisar de versão nova** e não faz nenhum pedido a mais à internet.

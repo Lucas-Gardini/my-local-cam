@@ -679,7 +679,9 @@ function render() {
 function draw() {
 	const camera = selected && cameras.find((entry) => entry.id === selected.id);
 	for (const video of kept.querySelectorAll("remote-camera")) if (!cameras.some((entry) => entry.id === video.camera)) video.remove();
-	if (camera && selected.replay && recordings) replay(camera);
+	// The permission is gone: going back must lead to all the cameras, and not here again.
+	if (selected?.replay && !recordings) selected = { ...selected, replay: undefined };
+	if (camera && selected.replay) replay(camera);
 	else if (camera) single(camera);
 	else if (cameras.length) grid();
 	else message(t("Nenhuma câmera liberada"), t("Escolha as câmeras em Ajustes, no computador."));
