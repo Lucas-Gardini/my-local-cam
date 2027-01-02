@@ -1846,6 +1846,7 @@ async function checkMoveAndTalk(run, { android, installed, speaker, ptz }) {
 	await is(() => ptz.log.at(-1) === "ir 1", "A posição salva não foi chamada");
 
 	// The voice, and only one at a time.
+	await android.push("Som");
 	const asked = Date.now();
 	release = await android.hold(".talk");
 	await until(android.page, `document.querySelector(".talk").textContent === "Falando"`, "A fala não abriu", 10_000);
