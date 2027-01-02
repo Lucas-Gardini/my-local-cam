@@ -97,7 +97,7 @@ ok "o serviço voltou na versão nova, com os mesmos dados"
 /root/node -e 'fetch("https://github.com/Lucas-Gardini/my-local-cam/releases/download/v0.52.0/MyLocalCam-Server-0.52.0-amd64.deb").then(async (r) => require("fs").writeFileSync("/root/anterior.deb", Buffer.from(await r.arrayBuffer())))'
 dpkg -i --force-downgrade /root/anterior.deb >/dev/null 2>&1 || fail "instalar a 0.52.0"
 mkdir -p /etc/systemd/system/$name.service.d
-printf '[Service]\nExecStartPre=/bin/sh -c "dpkg-query -W -f \\"\\$\\${Version}\\" %s | grep -qx 0.52.0"\n' $name > /etc/systemd/system/$name.service.d/quebra.conf
+printf '[Service]\nExecStartPre=/bin/sh -c "dpkg-query -W %s | cut -f2 | grep -Fxq 0.52.0"\n' $name > /etc/systemd/system/$name.service.d/quebra.conf
 systemctl daemon-reload
 if /root/node /root/upgrade.mjs server >/tmp/saida 2>&1; then cat /tmp/saida; fail "uma versão que não inicia foi aceita"; fi
 grep -q "previous one is back" /tmp/saida || { cat /tmp/saida; fail "não voltou"; }
