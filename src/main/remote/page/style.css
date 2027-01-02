@@ -55,12 +55,30 @@ button { cursor: pointer; }
 .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: #d4d4d8; pointer-events: none; }
 .controls { position: absolute; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .controls button, .back { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid #ffffff40; border-radius: 99px; background: #000000a0; }
+/* Holding must not select the text nor open the menu of the browser. */
+.pad button, .talk { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pad { order: -1; flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; }
+.arrows { display: grid; grid-template: repeat(3, 52px) / repeat(3, 52px); }
+.zooms { display: grid; grid-auto-rows: 52px; grid-template-columns: 52px; gap: 8px; }
+.controls .pad button { padding: 0 12px; }
+.controls .arrow { padding: 0; font-size: 22px; background: #000000c0; }
+.up { grid-area: 1 / 2; } .left { grid-area: 2 / 1; } .right { grid-area: 2 / 3; } .down { grid-area: 3 / 2; }
+.places { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 220px; max-height: 156px; overflow-y: auto; }
+.places:empty { display: none; }
+.places button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: pan-y; }
+/* The text changes under the finger, and the button must not. */
+.controls .talk { min-width: 10em; }
+.controls .talk[data-state="opening"] { background: #3f3f46; }
+.controls .talk[data-state="on"] { background: #b91c1c; }
+.notice { order: -2; flex: 1 0 100%; text-align: right; color: #fde68a; font-size: 14px; text-shadow: 0 1px 2px #000; }
+.notice:empty { display: none; }
 .back { position: absolute; left: 12px; top: max(12px, env(safe-area-inset-top)); }
 /* Fingers change the camera by sliding. */
 @media (hover: none) and (pointer: coarse) { .step { display: none; } }
-@media (max-width: 699px) { .single .name { bottom: auto; top: max(22px, env(safe-area-inset-top)); left: auto; right: 16px; max-width: 50%; } }
+@media (max-width: 699px) { .way { bottom: auto; top: max(64px, calc(env(safe-area-inset-top) + 52px)); } .single .name { bottom: auto; top: max(22px, env(safe-area-inset-top)); left: auto; right: 16px; max-width: 50%; } }
 .replay { height: 100%; display: flex; flex-direction: column; background: #09090b; }
 .stage { position: relative; flex: 1; min-height: 120px; overflow: hidden; background: #000; }
+.stage .status:not(:empty) { background: #000000a0; }
 .videos { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .videos.placed { left: 50%; top: 50%; }
 .videos video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
@@ -69,6 +87,7 @@ button { cursor: pointer; }
 .row strong { flex: 1; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid #ffffff40; border-radius: 99px; background: #18181b; }
 .row button:disabled, .row button[aria-disabled="true"] { opacity: 0.4; }
+.days { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .time { min-width: 5.5em; text-align: center; font-family: monospace; }
 .timeline { position: relative; height: 44px; overflow: hidden; border: 1px solid #3f3f46; border-radius: 10px; background: #18181b; cursor: pointer; touch-action: pan-y; }
 .hours { position: relative; height: 16px; margin-top: -6px; color: #a1a1aa; font: 12px monospace; }

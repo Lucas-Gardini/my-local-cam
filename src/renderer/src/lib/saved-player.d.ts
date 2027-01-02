@@ -2,6 +2,8 @@ import type { SavedDay, SavedPiece } from "@shared/savedRecordings";
 
 export interface SavedState {
 	status: "opening" | "playing" | "paused" | "ended" | "failed";
+	/** It stopped in the middle because the video did not arrive yet. */
+	waiting: boolean;
 	/** On the clock of the server. */
 	at: number;
 	/** `format`: this device cannot show it. `lost`: the file did not arrive, or is gone. */

@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { checkOffer, createDirect, readUser } from "../src/server/outside/direct";
+import { cleanOffer, createDirect, readUser } from "../src/server/outside/direct";
 
 /** The first message of a WebRTC connection by TCP: its size, and a STUN request that says who it is for. */
 function stun(user: string, type = 1) {
@@ -69,6 +69,7 @@ it("reads who the connection is for", () => {
 	expect(readUser(broken)).toBeNull();
 });
 it("only accepts who wants to receive", () => {
+	const checkOffer = (sdp: string) => cleanOffer(sdp) !== null;
 	const offer = (...lines: string[]) => ["v=0", "s=-", ...lines, ""].join("\r\n");
 	expect(checkOffer(offer("m=video 9 X 96", "a=recvonly", "m=audio 9 X 0", "a=recvonly"))).toBe(true);
 	expect(checkOffer(offer("m=video 9 X 96", "a=recvonly", "m=audio 9 X 0", "a=sendrecv"))).toBe(false);
@@ -79,6 +80,15 @@ it("only accepts who wants to receive", () => {
 	expect(checkOffer(offer("m=video 9 X 96", "a=recvonly", "m=application 9 X 0", "a=recvonly"))).toBe(false);
 	expect(checkOffer(offer())).toBe(false);
 	expect(checkOffer(offer("m=video 9 X 96", "a=recvonly", `a=${"x".repeat(65536)}`))).toBe(false);
+});
+it("tells go2rtc no address of the phone, however it is written", () => {
+	const lines = ["v=0", "o=- 1 2 IN IP4 192.168.0.7", "s=-", "t=0 0", "a=group:BUNDLE 0", "a=CANDIDATE:0", "m=video 9 UDP/TLS/RTP/SAVPF 96", "c=IN IP4 192.168.0.7", "a=rtcp:9 IN IP4 192.168.0.7", "a=ice-ufrag:abcd", "a=ice-pwd:x", "a=ice-options:trickle", "a=fingerprint:sha-256 AB", "a=setup:actpass", "a=mid:0", "a=recvonly", "a=rtcp-mux", "a=rtpmap:96 H264/90000", "a=fmtp:96 profile-level-id=42e01f",
+		"a=candidate:1 1 udp 1 192.168.0.7 80 typ host", "a=Candidate:1 1 tcp 1 192.168.0.7 80 typ host tcptype passive", "a=remote-candidates:1 192.168.0.7 80", "a=end-of-candidates", "a=something:192.168.0.7"];
+	const clean = ["v=0", "o=- 1 2 IN IP4 0.0.0.0", "s=-", "t=0 0", "a=group:BUNDLE 0", "m=video 9 UDP/TLS/RTP/SAVPF 96", "c=IN IP4 0.0.0.0", ...lines.slice(9, 19), ""].join("\r\n");
+	for (const end of ["\r\n", "\n", "\r"]) expect(cleanOffer(lines.join(end) + end), JSON.stringify(end)).toBe(clean);
+	expect(cleanOffer(lines.join("\n").replace("a=mid:0\n", "a=mid:0\ra=candidate:9 1 udp 1 192.168.0.7 80 typ host\n"))).toBe(clean);
+	// A line that one side would read as two.
+	expect(cleanOffer(lines.join("\r\n").replace("a=mid:0", "a=mid:0\u2028a=candidate:1"))).toBeNull();
 });
 it("the phone only learns the address in the house", async () => {
 	const session = await direct.admit(answer("casa"));

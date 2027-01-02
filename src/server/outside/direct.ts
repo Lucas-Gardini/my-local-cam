@@ -25,12 +25,24 @@ export function readUser(packet: Buffer): string | null {
 	return null;
 }
 
-/** Only who wants to receive picture and sound. */
-export function checkOffer(sdp: string): boolean {
-	if (sdp.length > MAX_OFFER) return false;
-	const [head, ...medias] = sdp.split(/^m=/m);
-	if (!head.startsWith("v=0") || !medias.length) return false;
-	return medias.every((media) => /^(video|audio) /.test(media) && /^a=recvonly\r?$/m.test(media) && !/^a=(sendrecv|sendonly)\r?$/m.test(media));
+/** What go2rtc needs to know of the phone. Whatever is not here, known or not, does not reach it. */
+const KEPT = /^([vostbcm]=|a=(group|msid-semantic|extmap-allow-mixed|extmap|mid|ice-ufrag|ice-pwd|ice-options|fingerprint|setup|recvonly|rtcp-mux|rtcp-rsize|rtcp-fb|rtpmap|fmtp)(:|$))/;
+
+/**
+ * The offer that go2rtc receives, written again line by line. It never has an address: the phone is the one that calls.
+ * Null for who wants more than to receive picture and sound.
+ */
+export function cleanOffer(sdp: string): string | null {
+	if (sdp.length > MAX_OFFER) return null;
+	// go2rtc also ends a line at a lone \r.
+	const lines = sdp.split(/[\r\n]+/).filter(Boolean);
+	if (lines[0] !== "v=0" || lines.some((line) => !/^[\x20-\x7e]+$/.test(line))) return null;
+	const starts = lines.flatMap((line, index) => (line.startsWith("m=") ? [index] : []));
+	const medias = starts.map((start, index) => lines.slice(start, starts[index + 1]));
+	const receives = (media: string[]) => /^m=(video|audio) /.test(media[0]) && media.includes("a=recvonly") && !media.some((line) => /^a=(sendrecv|sendonly)/i.test(line));
+	if (!medias.length || !medias.every(receives)) return null;
+	const kept = lines.filter((line) => KEPT.test(line)).map((line) => line.replace(/^(o=.* |c=)IN IP[46] .*$/, "$1IN IP4 0.0.0.0"));
+	return `${kept.join("\r\n")}\r\n`;
 }
 
 interface Dependencies {
@@ -108,7 +120,7 @@ export function createDirect({ host, webrtcPort, address, allowed = isPrivateAdd
 		port,
 		data,
 		ready: () => server.listening,
-		checkOffer,
+		cleanOffer,
 		async admit(answer: string) {
 			const user = /^a=ice-ufrag:(\S+)/m.exec(answer)?.[1];
 			const home = await address();

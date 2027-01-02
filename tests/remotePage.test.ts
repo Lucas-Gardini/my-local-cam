@@ -27,7 +27,7 @@ it("só usa arquivos que o próprio servidor entrega", () => {
 
 it("o código da página só importa o que o servidor entrega", () => {
 	const importsOf = (file: string) => [...String(pageAssets[file].body).matchAll(/from "([^"]+)"/g)].map(([, path]) => path);
-	expect(importsOf("/app.js")).toEqual(["/video-rtc.js", "/direct.js", "/dom.js", "/install.js", "/replay.js", "/text.js", "/view.js"]);
+	expect(importsOf("/app.js")).toEqual(["/video-rtc.js", "/control.js", "/direct.js", "/dom.js", "/install.js", "/replay.js", "/text.js", "/view.js"]);
 	for (const file of Object.keys(pageAssets).filter((name) => name.endsWith(".js")))
 		for (const path of importsOf(file)) expect(pageAssets, `${file} → ${path}`).toHaveProperty([path]);
 });

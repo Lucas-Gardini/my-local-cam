@@ -5,13 +5,14 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { encodePairing } from "@shared/pairingCode";
 import type { PairedComputers, RecordingPlaces, RecordingSummary } from "@shared/server.types";
 import type { OfflineAlerts } from "@shared/settings.types";
-import { changeOutsideDeviceSchema, offlineAlertsSchema, outsideCamerasSchema } from "@shared/schemas";
+import { changeOutsideDeviceSchema, offlineAlertsSchema, outsideCamerasSchema, outsidePermissionsSchema } from "@shared/schemas";
 import type { OutsideState } from "@shared/outside.types";
 import type { RecordingWarning } from "@shared/recordingWarnings";
 import type { Protection } from "@shared/savedRecordings";
 import { createOfflineAlerts, INTERVAL } from "../main/alerts/offlineAlerts";
 import { answers } from "../main/alerts/reach";
 import { invalidateCameraSources, listCameras, toResolvedCamera, toViewModel, listResolvedCameras } from "../main/cameras/cameraRepository";
+import { stopCameraOperations } from "../main/cameras/devices";
 import { type Caller, commands as shared, runCommand } from "../main/commands";
 import { onPublish, publish } from "../main/events";
 import { startCameraHistory } from "../main/history";
@@ -19,15 +20,17 @@ import { registerBridgeHandlers, restartBridge, syncBridge } from "../main/ipc/b
 import { learnDevices, registerCameraHandlers } from "../main/ipc/cameraHandlers";
 import { registerImportHandlers } from "../main/ipc/importHandlers";
 import { ensureDefaultLayout, registerLayoutHandlers } from "../main/ipc/layoutHandlers";
-import { registerTalkbackStreams } from "../main/ipc/talkbackStreams";
+import { registerTalkbackStreams, talkbackTarget } from "../main/ipc/talkbackStreams";
 import { closeRecordings, registerRecordings } from "../main/recordings";
-import { registerRemoteAccess } from "../main/remote";
+import { cameraControl, registerRemoteAccess } from "../main/remote";
+import type { Recordings } from "../main/remote/server";
 import { createAccess, type StoredDevice } from "../main/remote/access";
 import { localAddresses } from "../main/remote/address";
 import { remoteLayouts } from "../main/remote/shared";
 import { INTERNAL, isServerChannel } from "../main/serverMode/places";
 import { openCertificate } from "./door/certificate";
 import { openOutside } from "./outside";
+import { createTalk } from "./outside/talk";
 import { findDevice } from "./outside/devices";
 import { createDoor } from "./door/door";
 import { gateKey } from "./recording/gate";
@@ -221,7 +224,8 @@ export async function startService(places: Places) {
 	}
 	// Starting go2rtc again would cut the recording of every camera.
 	shared.handle(C.bridgeRestart, () => (go2rtcService.getStatus().state === "ready" ? syncBridge() : restartBridge()));
-	const remote = registerRemoteAccess({ admit, recordings: { day: saved.day, find: saved.find, cut: saved.cut, warnings: () => recording.warnings() }, host: places.address });
+	const watched: Recordings = { day: saved.day, find: saved.find, cut: saved.cut, warnings: () => recording.warnings() };
+	const remote = registerRemoteAccess({ admit, recordings: watched, host: places.address });
 
 	const chosenAlerts = (): OfflineAlerts => applicationStore.getSettings().offlineAlerts ?? { cameraIds: [], minutes: 2, back: false };
 	const alerts = createOfflineAlerts({
@@ -299,6 +303,17 @@ export async function startService(places: Places) {
 	/** It changes with the network, so it is looked at now and then. */
 	let home: string | null = null;
 	const findHome = () => remote.address().then((address) => void (home = address)).catch(() => {});
+	const talk = createTalk({
+		// Always the SD one: a camera that hesitates when somebody speaks must not reach what is being recorded.
+		target(id) {
+			const camera = listResolvedCameras().find((entry) => entry.id === id);
+			return camera ? talkbackTarget(camera, false) : null;
+		},
+		openExtra: (source) => go2rtcService.openExtra(source),
+		closeExtra: (name) => go2rtcService.closeExtra(name),
+		bridgeUrl: go2rtcBaseUrl,
+		admit,
+	});
 	const outside = openOutside({
 		data: places.data,
 		run: path.dirname(places.control),
@@ -308,7 +323,9 @@ export async function startService(places: Places) {
 			// Apart from what is shared in the local network: each phone has its own list.
 			cameras: ({ cameraIds = [] }) => listCameras().filter(({ id, enabled }) => enabled && cameraIds.includes(id)).map(toViewModel),
 			layouts: (allowed) => remoteLayouts(applicationStore.getLayouts(), allowed),
+			recordings: watched,
 			admit,
+			control: cameraControl({ admit, talk }),
 			bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 			local: () => home,
 		},
@@ -329,7 +346,9 @@ export async function startService(places: Places) {
 	shared.handle(C.outsideLink, (_caller, code) => outside.link(bridgeCode.parse(code)));
 	shared.handle(C.outsideEnable, (_caller, on) => outside.enable(z.boolean().parse(on)));
 	shared.handle(C.outsideForget, () => outside.forget());
-	shared.handle(C.outsidePair, (_caller, cameraIds) => outside.pair(outsideCamerasSchema.parse(cameraIds)));
+	shared.handle(C.outsidePair, (_caller, cameraIds, permissions) =>
+		outside.pair(outsideCamerasSchema.parse(cameraIds), outsidePermissionsSchema.parse(permissions ?? {})),
+	);
 	shared.handle(C.outsideChangeDevice, (_caller, id, input) => outside.changeDevice(z.string().max(64).parse(id), changeOutsideDeviceSchema.parse(input)));
 	shared.handle(C.outsideRevoke, (_caller, id) => outside.revoke(z.string().max(64).nullable().parse(id)));
 
@@ -378,9 +397,9 @@ export async function startService(places: Places) {
 		},
 		"outside enable": async ([on]) => outside.enable(z.boolean().parse(on)),
 		"outside forget": async () => outside.forget(),
-		async "outside pair"([names]) {
+		async "outside pair"([names, permissions]) {
 			setLanguage("en");
-			return outside.pair(z.array(text).parse(names).map((name) => cameraNamed(name).id));
+			return outside.pair(z.array(text).parse(names).map((name) => cameraNamed(name).id), outsidePermissionsSchema.parse(permissions ?? {}));
 		},
 		async "outside revoke"([raw]) {
 			return outside.revoke(findDevice(outside.state().devices, text.parse(raw)).id);
@@ -471,6 +490,8 @@ export async function startService(places: Places) {
 				// Does not wait: a command left open must not hold the end.
 				void control.close();
 				await Promise.all([door.close(), outside.dispose(), remote.dispose(), closeRecordings()]);
+				talk.close();
+				await stopCameraOperations();
 				history.dispose();
 				// The files need the end of the video before go2rtc goes away.
 				await recording.stop();

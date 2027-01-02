@@ -73,3 +73,61 @@ export function neighbor(ids, current, step) {
 	const at = ids.indexOf(current);
 	return at < 0 ? ids[0] : ids[(at + step + ids.length) % ids.length];
 }
+
+/**
+ * A movement held by a finger. It is renewed while it lasts, because the camera stops by itself without that, and
+ * a touch lasts long enough to be seen. `send` gets null to stop.
+ */
+export function createHold(send, { shortest = 300, every = 500 } = {}) {
+	let wanted = null;
+	let since = 0;
+	let renew;
+	let ending;
+	function stop() {
+		clearInterval(renew);
+		clearTimeout(ending);
+		if (!wanted) return;
+		wanted = null;
+		send(null);
+	}
+	return {
+		stop,
+		moving: () => wanted !== null,
+		start(move) {
+			clearInterval(renew);
+			clearTimeout(ending);
+			wanted = move;
+			since = Date.now();
+			send(move);
+			renew = setInterval(() => send(move, true), every);
+		},
+		release() {
+			if (!wanted) return;
+			clearInterval(renew);
+			clearTimeout(ending);
+			ending = setTimeout(stop, Math.max(0, shortest - (Date.now() - since)));
+		},
+	};
+}
+
+/**
+ * How long somebody has been waiting for a video: 0 says nothing, 1 that it is loading and 2 that it is slow.
+ * A short stop is not worth a notice, and `changed` is called at each step.
+ */
+export function createPatience(changed, { soon = 600, long = 5000 } = {}) {
+	let stage = 0;
+	let timers = [];
+	const reach = (next) => () => {
+		stage = next;
+		changed();
+	};
+	return {
+		stage: () => stage,
+		wait(waiting) {
+			if (waiting === timers.length > 0) return;
+			for (const timer of timers) clearTimeout(timer);
+			stage = 0;
+			timers = waiting ? [setTimeout(reach(1), soon), setTimeout(reach(2), long)] : [];
+		},
+	};
+}

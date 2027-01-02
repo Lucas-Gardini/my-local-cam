@@ -18,7 +18,13 @@ export interface OutsideState {
 	pairing: { code: string; expiresAt: number } | null;
 }
 
-export interface OutsideDevice {
+/** What a phone may do besides watching live. Absent is no when the code is created, and "as it is" in a change. */
+export interface OutsidePermissions {
+	recordings?: boolean;
+	/** Move the cameras and speak through them. */
+	control?: boolean;
+}
+export interface OutsideDevice extends Required<OutsidePermissions> {
 	id: string;
 	name: string;
 	cameraIds: string[];

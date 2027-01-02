@@ -2,7 +2,7 @@ import { button, element } from "/dom.js";
 import { createReplay } from "/saved-player.js";
 import { t } from "/text.js";
 import * as line from "/timeline.js";
-import { clock, dayOf, shiftDay } from "/view.js";
+import { clock, createPatience, dayOf, shiftDay } from "/view.js";
 
 const DAY = 86400;
 const STEPS = [-600, -60, -10, 10, 60, 600];
@@ -21,11 +21,13 @@ const stepName = (step) => `${step > 0 ? "+" : "−"}${Math.abs(step) >= 60 ? `$
 
 /**
  * What the server recorded of one camera. `memory` keeps the day, the time and the zoom for when the page
- * draws this screen again. `turn` applies the position of the picture.
+ * draws this screen again. `turn` applies the position of the picture, and `full` says whether others hold every place.
  */
-export function openReplay(camera, memory, { turn, back, fullscreen }) {
+export function openReplay(camera, memory, { turn, back, fullscreen, full }) {
 	const videos = [0, 1].map(() => element("video", { muted: true, playsInline: true }));
 	const picture = element("div", { className: "videos" }, ...videos);
+	// A finger held on it would offer to save the video.
+	picture.addEventListener("contextmenu", (event) => event.preventDefault());
 	const status = element("span", { className: "status", role: "status" });
 	const track = element("div", { className: "track" });
 	const needle = element("span", { className: "needle", hidden: true });
@@ -79,17 +81,22 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 		memory.view = null;
 		void open(shiftDay(memory.day, step));
 	}
+	const patience = createPatience(() => state && draw());
 	function notice() {
 		const { day, player, busy, problem, failure } = state;
+		const slow = patience.stage() === 2;
 		if (failure) return t("As gravações não responderam. Tente de novo.");
-		if (!day || busy) return t("Buscando as gravações…");
+		if (!day || busy) return slow ? t("Conexão lenta: ainda buscando as gravações…") : t("Buscando as gravações…");
 		if (problem === "recording") return t("Esse momento ainda está sendo gravado. Tente de novo em alguns segundos.");
 		if (problem) return problem === "nothing" ? t("Não há gravação depois desse horário neste dia.") : t("As gravações não responderam. Tente de novo.");
 		if (!day.pieces.length && day.recordingFrom === null) return t("Nenhuma gravação neste dia.");
 		if (player?.reason === "format") return t("Este navegador não abre o formato desta câmera.");
+		if (player?.status === "failed" && full()) return t("Já há aparelhos demais assistindo. Tente de novo quando um deles parar.");
 		if (player?.status === "failed") return t("O vídeo da gravação não abriu.");
 		if (player?.status === "ended") return day.recordingFrom !== null ? t("Você chegou ao momento atual.") : t("Fim das gravações deste dia.");
+		if (slow && (player?.status === "opening" || player?.waiting)) return t("Conexão lenta: o vídeo gravado vem em HD e ainda está carregando. Ele continua sozinho.");
 		if (player?.status === "opening") return t("Abrindo a gravação…");
+		if (player?.waiting) return patience.stage() ? t("Carregando o vídeo…") : "";
 		return player ? "" : t("Escolha um horário na linha do tempo.");
 	}
 	/** What was recorded, in seconds of the day, and what is drawn, so that it is not built again at each second. */
@@ -131,7 +138,9 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 	}
 	function draw() {
 		const { day, player } = state;
-		status.textContent = notice();
+		patience.wait(!state.failure && (!day || state.busy || player?.status === "opening" || !!player?.waiting));
+		const said = notice();
+		if (status.textContent !== said) status.textContent = said;
 		if (day !== read) {
 			read = day;
 			const pieces = day ? [...day.pieces, ...(day.recordingFrom === null ? [] : [{ from: day.recordingFrom, to: replay.now() }])] : [];
@@ -186,7 +195,7 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 		element(
 			"div",
 			{ className: "panel" },
-			element("div", { className: "row" }, button(t("← Voltar"), t("Voltar ao vivo"), back), element("strong", { textContent: camera.name }), before, date, after),
+			element("div", { className: "row" }, button(t("← Voltar"), t("Voltar ao vivo"), back), element("strong", { textContent: camera.name }), element("div", { className: "days" }, before, date, after)),
 			element("div", { className: "row" }, summary, out, closer, whole),
 			timeline,
 			hours,
@@ -197,12 +206,18 @@ export function openReplay(camera, memory, { turn, back, fullscreen }) {
 		if (!document.hidden) void replay.refresh();
 	}, REFRESH);
 	const wanted = memory.at;
-	// The day belongs to the clock of the server: the first answer corrects this one.
-	void open(memory.day ?? dayOf(new Date())).then(() => wanted && replay.play(wanted));
+	const first = !memory.day;
+	// The day belongs to the clock of the server: in a trip, the one of the phone may be another.
+	void open(memory.day ?? dayOf(new Date()))
+		.then(() => first && state?.day && state.day.today !== memory.day && open(state.day.today))
+		.then(() => wanted && replay.play(wanted));
 	return {
 		node,
+		/** What `full` answers has changed. */
+		update: measure,
 		close() {
 			clearInterval(timer);
+			patience.wait(false);
 			release();
 			removeEventListener("resize", measure);
 			replay.dispose();

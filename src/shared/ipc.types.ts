@@ -23,7 +23,7 @@ import type { ClipState } from "./clips";
 import type { CameraHistory, CameraReport } from "./history";
 import type { StreamStats } from "./streamStats";
 import type { PlaybackState, RecordingDay } from "./recordings";
-import type { OutsideState } from "./outside.types";
+import type { OutsidePermissions, OutsideState } from "./outside.types";
 import type { RemoteKeepAwake, RemoteState } from "./remote.types";
 import type { DownloadState, SavedDay } from "./savedRecordings";
 import type { PairedComputers, RecordingPlaces, RecordingSummary, ServerState } from "./server.types";
@@ -180,7 +180,7 @@ export interface MyLocalCamApi {
 		pair(): Promise<void>;
 		revoke(deviceId: string): Promise<void>;
 		/** In `cameraIds`, null means every camera shared with all devices. */
-		changeDevice(deviceId: string, input: { name?: string; cameraIds?: string[] | null; recordings?: boolean }): Promise<void>;
+		changeDevice(deviceId: string, input: { name?: string; cameraIds?: string[] | null; recordings?: boolean; control?: boolean }): Promise<void>;
 	};
 
 	/** The recording server, when there is one. */
@@ -213,8 +213,8 @@ export interface MyLocalCamApi {
 		enable(on: boolean): Promise<OutsideState>;
 		forget(): Promise<OutsideState>;
 		/** Creates a one-time code for a phone, which sees only these cameras. */
-		pair(cameraIds: string[]): Promise<OutsideState>;
-		changeDevice(id: string, input: { name?: string; cameraIds?: string[] }): Promise<OutsideState>;
+		pair(cameraIds: string[], permissions?: OutsidePermissions): Promise<OutsideState>;
+		changeDevice(id: string, input: { name?: string; cameraIds?: string[] } & OutsidePermissions): Promise<OutsideState>;
 		/** Null removes all of them. */
 		revoke(id: string | null): Promise<OutsideState>;
 	};

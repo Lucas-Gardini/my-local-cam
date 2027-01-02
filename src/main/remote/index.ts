@@ -6,6 +6,7 @@ import { cleanRemoteName, REMOTE_NAME, remoteHost, remoteNameOf } from "@shared/
 import { z } from "zod";
 import { go2rtcBaseUrl } from "../bridge/go2rtcService";
 import { listCameras, toViewModel } from "../cameras/cameraRepository";
+import { ptz, ptzCapabilities, ptzGoTo, ptzPositions } from "../cameras/devices";
 import { commands } from "../commands";
 import { publish } from "../events";
 import { isLocked } from "../ipc/lock";
@@ -14,6 +15,7 @@ import { createAccess } from "./access";
 import { createAdvertisement } from "./advertisement";
 import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
+import { createControl, type Talk } from "./control";
 import { announceRemote, newRemoteName } from "./mdns";
 import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
 import { createRemoteServer, type Recordings, type RemoteServer } from "./server";
@@ -21,7 +23,15 @@ import type { Admit } from "./upstream";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
 
-/** Opt-in, view-only access for phones, TVs and other computers. go2rtc itself stays on loopback. */
+/** The cameras that a device with the `control` permission may move, and speak through when there is `talk`. */
+export const cameraControl = (options: { admit?: Admit; talk?: Talk } = {}) =>
+	createControl({
+		camera: (id) => listCameras().find((camera) => camera.id === id),
+		ptz: { capabilities: ptzCapabilities, move: ptz, positions: ptzPositions, goTo: ptzGoTo },
+		...options,
+	});
+
+/** Opt-in access for phones, TVs and other computers. go2rtc itself stays on loopback. */
 export function registerRemoteAccess({
 	suspended = () => false,
 	admit,
@@ -36,6 +46,7 @@ export function registerRemoteAccess({
 	host?: string;
 } = {}) {
 	const read = () => applicationStore.getRemote();
+	const control = cameraControl({ admit });
 	const changed = () => {
 		if (!isLocked()) publish("remote");
 	};
@@ -95,6 +106,7 @@ export function registerRemoteAccess({
 				isLocked,
 				admit,
 				recordings,
+				control,
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 				assets: pageAssets,
@@ -132,9 +144,9 @@ export function registerRemoteAccess({
 			name: hostname && REMOTE_NAME.test(hostname) ? remoteNameOf(hostname) : null,
 			addresses: await localAddresses(),
 			cameraIds: listed,
-			devices: access.list().map(({ id, name, lastSeen, cameraIds, recordings = true }) => {
+			devices: access.list().map(({ id, name, lastSeen, cameraIds, recordings = true, control }) => {
 				const watching = server?.isWatching(id) ?? false;
-				return { id, name, lastSeen, watching, recordings, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
+				return { id, name, lastSeen, watching, recordings, control: control === true, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
 			}),
 			pairing: access.pairing(),
 		};
@@ -171,12 +183,13 @@ export function registerRemoteAccess({
 	});
 	commands.handle(IPC_CHANNELS.remoteChangeDevice, (_caller, rawId: unknown, raw: unknown) => {
 		const id = z.string().max(64).parse(rawId);
-		const { name, cameraIds, recordings } = changeDeviceInputSchema.parse(raw);
+		const { name, cameraIds, recordings, control } = changeDeviceInputSchema.parse(raw);
 		const current = access.list().find((device) => device.id === id);
 		if (!current) throw new Error(t("Aparelho não encontrado."));
 		access.change(id, {
 			...(name !== undefined && { name }),
 			...(recordings !== undefined && { recordings }),
+			...(control !== undefined && { control }),
 			...(cameraIds !== undefined && {
 				cameraIds: chosenForDevice(cameraIds, current.cameraIds, shared().map((camera) => camera.id)),
 			}),

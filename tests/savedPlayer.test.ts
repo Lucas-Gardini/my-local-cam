@@ -209,3 +209,28 @@ it("says there is nothing after that time, and forgets an answer that came late"
 	await settle();
 	expect([state.problem, state.player?.status]).toEqual([null, "playing"]);
 });
+
+it("says when the video stops to wait for the rest, and when it goes on", async () => {
+	await replay.play(T0 + 100_000);
+	await settle();
+	const video = shown();
+	expect(state.player?.waiting).toBe(false);
+	video.readyState = 2;
+	video.say("waiting");
+	expect(state.player).toMatchObject({ status: "playing", waiting: true });
+	// The clock may still move a little after it.
+	video.reach(100.1);
+	expect(state.player?.waiting).toBe(true);
+	video.readyState = 4;
+	video.say("playing");
+	expect(state.player).toMatchObject({ status: "playing", waiting: false });
+	video.say("waiting");
+	video.reach(101);
+	expect(state.player?.waiting).toBe(false);
+	video.say("waiting");
+	replay.toggle();
+	expect(state.player).toMatchObject({ status: "paused", waiting: false });
+	// The file that is being prepared says nothing.
+	videos.find((other) => other !== video)?.say("waiting");
+	expect(state.player?.waiting).toBe(false);
+});

@@ -108,8 +108,14 @@ async function onvifController(camera: Camera): Promise<Controller | null> {
 	return { ...caps, updatedAt: camera.updatedAt, onvif, motion: onvifMotion(onvif, caps) };
 }
 
+/** XMEye does not say whether the camera turns. */
+const describe = ({ panTilt, zoom, onvif }: Controller): PtzCapabilities => ({ panTilt, zoom, ...(!onvif && { unconfirmed: true }) });
+
 export async function ptzCapabilities(camera: Camera): Promise<PtzCapabilities> {
 	if (!hasPtz(camera) || !camera.enabled) throw new Error(t("PTZ indisponível."));
+	const active = controllers.get(camera.id);
+	// Somebody else is moving it now. Connecting again would be refused, and is not needed.
+	if (active?.motion.moving() && active.updatedAt === camera.updatedAt) return describe(active);
 	const start = generation;
 	const xm = camera.sourceType === "dvrip";
 	const controller = await (xm ? xmController(camera) : onvifController(camera));
@@ -124,8 +130,7 @@ export async function ptzCapabilities(camera: Camera): Promise<PtzCapabilities> 
 		return { panTilt: false, zoom: false };
 	}
 	controllers.set(camera.id, controller);
-	const { panTilt, zoom } = controller;
-	return { panTilt, zoom, ...(xm && { unconfirmed: true }) };
+	return describe(controller);
 }
 
 /** Null stops. The camera also stops by itself if the movement is not renewed. */

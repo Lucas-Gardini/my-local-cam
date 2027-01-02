@@ -66,3 +66,24 @@ it("uma falha manda parar e chega a quem pediu", async () => {
 	expect(log).toEqual(["parar"]);
 	expect(motion.moving()).toBe(false);
 });
+it("com a câmera lenta, mover e parar em repetição não acumula pedidos", async () => {
+	const answers: (() => void)[] = [];
+	const held = () => new Promise<void>((resolve) => answers.push(resolve));
+	const sent: string[] = [];
+	const motion = createMotion({
+		move: () => (sent.push("mover"), held()),
+		stop: () => (sent.push("parar"), held()),
+	});
+	const all: Promise<void>[] = [];
+	for (let i = 0; i < 100; i++) all.push(motion.move(left()), motion.stop());
+	expect(sent).toEqual(["mover", "parar"]);
+	// The camera only accepts the movement now, after the stop: it is sent again.
+	answers[1]();
+	await vi.advanceTimersByTimeAsync(0);
+	answers[0]();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(sent).toEqual(["mover", "parar", "parar"]);
+	answers[2]();
+	await Promise.all(all);
+	expect(motion.moving()).toBe(false);
+});

@@ -31,7 +31,7 @@ export function createSavedPlayer({ videos: [first, second], address, onState, o
 	};
 	const fail = (reason) => {
 		front.pause();
-		tell({ status: "failed", reason });
+		tell({ status: "failed", waiting: false, reason });
 	};
 	function load(video, piece) {
 		if (video.dataset.file === piece.file) return;
@@ -62,7 +62,8 @@ export function createSavedPlayer({ videos: [first, second], address, onState, o
 		});
 	}
 	function arrived({ target: video }) {
-		if (video === front && target === null && state?.status === "opening" && !front.paused) tell({ status: "playing" });
+		if (video !== front || target !== null || front.paused || !state) return;
+		if (state.status === "opening" || state.waiting) tell({ status: "playing", waiting: false });
 	}
 	function open(next, offset) {
 		const piece = pieces[next];
@@ -74,7 +75,7 @@ export function createSavedPlayer({ videos: [first, second], address, onState, o
 		front.muted = muted;
 		back.muted = true;
 		target = offset;
-		tell({ status: "opening", at: piece.from + offset * 1000, reason: undefined, audio: !!piece.audio });
+		tell({ status: "opening", waiting: false, at: piece.from + offset * 1000, reason: undefined, audio: !!piece.audio });
 		if (piece.video?.startsWith("h") && !front.canPlayType(HEVC)) return fail("format");
 		if (front.error) empty(front);
 		load(front, piece);
@@ -91,10 +92,15 @@ export function createSavedPlayer({ videos: [first, second], address, onState, o
 		playing: arrived,
 		// Inside what has already arrived, there may be no other sign.
 		seeked: arrived,
+		/** What had arrived is over, and the rest is on its way. */
+		waiting({ target: video }) {
+			if (video === front && target === null && state?.status === "playing") tell({ waiting: true });
+		},
 		timeupdate({ target: video }) {
 			if (video !== front || target !== null || state?.status !== "playing") return;
 			const piece = pieces[index];
-			tell({ at: Math.min(piece.to, piece.from + front.currentTime * 1000) });
+			// HAVE_FUTURE_DATA
+			tell({ at: Math.min(piece.to, piece.from + front.currentTime * 1000), waiting: state.waiting && front.readyState < 3 });
 			const next = pieces[index + 1];
 			if (ahead && next && front.duration - front.currentTime < AHEAD) load(back, next);
 		},
@@ -102,7 +108,7 @@ export function createSavedPlayer({ videos: [first, second], address, onState, o
 			if (video !== front || !state || state.status === "paused") return;
 			if (pieces[index + 1]) return open(index + 1, 0);
 			const { to } = pieces[index];
-			tell({ status: "ended", at: to });
+			tell({ status: "ended", waiting: false, at: to });
 			onEnd(to);
 		},
 		error({ target: video }) {
@@ -123,12 +129,12 @@ export function createSavedPlayer({ videos: [first, second], address, onState, o
 	return {
 		play(list, start) {
 			pieces = list;
-			state = { status: "opening", at: 0, audio: false, muted };
+			state = { status: "opening", waiting: false, at: 0, audio: false, muted };
 			open(start.index, start.offset);
 		},
 		pause() {
 			front.pause();
-			tell({ status: "paused" });
+			tell({ status: "paused", waiting: false });
 		},
 		resume() {
 			tell({ status: "opening" });

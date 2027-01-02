@@ -15,6 +15,8 @@ const field = (body, name) => {
  */
 async function startOnvif({ url, positions = [], home = true, cheap = false }) {
 	const log = [];
+	/** Each movement and each stop, with its time. */
+	const turns = [];
 	const saved = new Map(positions);
 	const answers = {
 		GetSystemDateAndTime() {
@@ -50,11 +52,15 @@ async function startOnvif({ url, positions = [], home = true, cheap = false }) {
 		},
 		GetCapabilities: () =>
 			`<Capabilities><Media><XAddr>${address()}/onvif/ptz_service</XAddr></Media><PTZ><XAddr>${address()}/onvif/deviceio_service</XAddr></PTZ></Capabilities>`,
-		ContinuousMove() {
+		ContinuousMove(body) {
 			log.push("mover");
+			turns.push({ move: true, at: Date.now(), body });
 			return "";
 		},
-		Stop: () => "",
+		Stop() {
+			turns.push({ move: false, at: Date.now() });
+			return "";
+		},
 	};
 	if (cheap) {
 		for (const name of ["GetSystemDateAndTime", "GetNodes", "GetPresets", "Stop"]) delete answers[name];
@@ -80,6 +86,7 @@ async function startOnvif({ url, positions = [], home = true, cheap = false }) {
 	return {
 		xaddrs: `${address()}/onvif/device_service`,
 		log,
+		turns,
 		saved,
 		stop() {
 			server.closeAllConnections();

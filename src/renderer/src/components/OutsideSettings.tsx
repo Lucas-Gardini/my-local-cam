@@ -104,7 +104,7 @@ export function OutsideSettings() {
 							</div>
 						)}
 						<p className="text-xs leading-relaxed text-zinc-400">
-							{t("Cada celular vê ao vivo só as câmeras que você escolher para ele, e não altera nada.")}
+							{t("Cada celular vê ao vivo só as câmeras que você escolher para ele. O resto começa desligado, e nenhuma configuração muda por fora.")}
 						</p>
 						<OutsideDevices state={state} name={link.name} busy={busy} run={run} />
 						<div className="flex flex-wrap items-center gap-2.5">

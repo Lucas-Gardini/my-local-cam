@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { describeFailure, watchNegotiation } from "../src/renderer/src/lib/streamFailure";
+// @ts-expect-error plain script of the remote page
+import { describeFailure as describeThere } from "../src/main/remote/page/text.js";
 import { classifyFailure, type FailureReason } from "../src/shared/streamFailure";
 
 // Recorded from go2rtc 1.11.0 against simulated cameras.
@@ -74,4 +76,9 @@ it("explica cada causa e a ação que resolve", () => {
 	expect(of("unknown").title).toBe("Sinal interrompido");
 	expect(of(null).title).toBe("Sinal interrompido");
 	expect(describeFailure({ status: "stalled", reason: null }, "high").title).toBe("Vídeo parado");
+});
+
+it("a página dos celulares explica cada causa com uma mensagem própria", () => {
+	const causes: FailureReason[] = ["authentication", "timeout", "unavailable", "unsupported-codec", "unknown"];
+	expect(new Set(causes.map((cause) => describeThere(`mse: ${cause}`))).size).toBe(causes.length);
 });
