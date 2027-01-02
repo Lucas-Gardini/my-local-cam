@@ -36,9 +36,12 @@ function Permissions({ allowed, onChange }: { allowed: Allowed; onChange: (allow
 		</label>
 	);
 	return (
-		<fieldset aria-label={t("O que ele poderá fazer")} className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
-			{option("recordings", t("Ver gravações"))}
-			{option("control", t("Mover e falar"))}
+		<fieldset className="text-xs text-zinc-300">
+			<legend className="mb-2 text-sm text-zinc-100">{t("O que ele poderá fazer")}</legend>
+			<div className="flex flex-wrap gap-x-5 gap-y-2">
+				{option("recordings", t("Ver gravações"))}
+				{option("control", t("Mover e falar"))}
+			</div>
 		</fieldset>
 	);
 }

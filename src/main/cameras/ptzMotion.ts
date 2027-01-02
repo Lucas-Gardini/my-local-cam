@@ -17,12 +17,26 @@ export function createMotion(device: Device, limit = MOVE_LIMIT) {
 	let wanted: PtzMove | null = null;
 	let running = false;
 	let timer: NodeJS.Timeout | undefined;
+	/** A stop on its way, with no movement sent after it: another one would say the same. */
+	let stopping: Promise<void> | null = null;
 
+	function halt() {
+		if (stopping) return stopping;
+		const mine: Promise<void> = device.stop().finally(() => {
+			if (stopping === mine) stopping = null;
+		});
+		stopping = mine;
+		return mine;
+	}
+	function go(move: PtzMove) {
+		stopping = null;
+		return device.move(move);
+	}
 	async function stop() {
 		clearTimeout(timer);
 		if (!wanted) return;
 		wanted = null;
-		await device.stop();
+		await halt();
 	}
 	return {
 		moving: () => wanted !== null,
@@ -38,12 +52,12 @@ export function createMotion(device: Device, limit = MOVE_LIMIT) {
 				// delayed movement was accepted, and then it is sent again.
 				for (let sent: PtzMove | null = null; wanted !== sent; ) {
 					sent = wanted;
-					await (sent ? device.move(sent) : device.stop());
+					await (sent ? go(sent) : halt());
 				}
 			} catch (error) {
 				clearTimeout(timer);
 				wanted = null;
-				await device.stop().catch(() => {});
+				await halt().catch(() => {});
 				throw error;
 			} finally {
 				running = false;

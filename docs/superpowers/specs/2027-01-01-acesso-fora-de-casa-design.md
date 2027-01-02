@@ -144,9 +144,11 @@ A chave privada nasce em casa, não sai de lá e fica cifrada no disco. O `ssh` 
 
 - Comandos por um WebSocket próprio, e não por pedidos soltos, para manter a ordem.
 - Usa o `createMotion` atual: renovação a cada 0,5 s e parada automática em 1,5 s. Fechar a conexão, perder a permissão ou sair da câmera para na hora.
-- Respeita a proteção de senha recusada já existente. Uma recusa só do ONVIF fica guardada à parte, por 30 minutos ou até a câmera ser editada: há câmeras em que ele recusa a senha que o vídeo aceita, e isso não pode parar a gravação.
+- Respeita a proteção de senha recusada já existente. Uma recusa do ONVIF vale para o aparelho inteiro e fica guardada à parte, por 30 minutos ou até a câmera ser editada: há câmeras em que ele recusa a senha que o vídeo aceita, e isso não pode parar a gravação.
 - Mensagens em uma lista fechada (`move`, `stop`, `go`, `talk`, `quiet`). Qualquer outra fecha a conexão. A página recebe só estados, nunca o texto do go2rtc ou da câmera.
-- Velocidade fixa, na metade. As posições são chamadas uma depois da outra, na ordem do toque. Até 2 conexões por aparelho e 16 no total.
+- Velocidade fixa, na metade. As posições são chamadas uma depois da outra: em cada câmera, uma em andamento e só a mais nova à espera. Até 2 conexões por aparelho e 16 no total.
+- Limite por celular, e não por conexão: 20 ordens por segundo (60 de uma vez) e 50 pedaços de som (1.500 de uma vez, para a rede que volta). Passar dele fecha a conexão.
+- Abrir o controle pergunta à câmera o que ela faz uma vez só, para todos que chegarem durante a pergunta. A resposta vale 30 s, ou 10 s quando a câmera não respondeu. Os canais de um mesmo aparelho perguntam um de cada vez, dentro da fila de senha da gravação.
 
 ### Fala
 
@@ -156,6 +158,7 @@ A chave privada nasce em casa, não sai de lá e fica cifrada no disco. O `ssh` 
 - **Confirmado em 02/01/2027** com o go2rtc 1.11.0 e câmeras de teste, no mesmo PC: abre em 2 a 4 ms e o som chega à câmera 30 a 130 ms depois, sem interromper o vídeo. Do toque até a câmera ouvir, com a página inteira, foram cerca de 670 ms, com a abertura do microfone. Falta medir no 4G e em câmeras reais.
 - A fala abre uma **conexão própria** com a câmera, só enquanto dura. No mesmo vídeo de quem assiste, o go2rtc encerrava a fala quando qualquer pessoa fechava aquele vídeo. Usa sempre o SD, para não atingir o que está sendo gravado em HD.
 - O endereço do som vale uma vez. O que chega antes de a câmera ouvir, ou mais rápido que o tempo real (0,5 s de folga), é descartado, para a fala nunca atrasar.
+- Em cada câmera, só uma fala espera o fim da anterior, e nada é aberto antes da vez dela.
 - O som da câmera fica mudo durante a fala e volta depois.
 - "Em uso" vale entre os celulares. A fala pelo app, em casa, não é contada: se as duas acontecerem juntas, quem decide é a câmera.
 

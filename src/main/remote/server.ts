@@ -11,6 +11,7 @@ import { classifyFailure } from "@shared/streamFailure";
 import type { Access, StoredDevice } from "./access";
 import { isPrivateAddress } from "./address";
 import type { Control, ControlSession } from "./control";
+import { createBudget } from "./restraint";
 import { sendFile } from "./sendFile";
 import type { RemoteLayout } from "./shared";
 import { type Admit, openUpstream } from "./upstream";
@@ -27,6 +28,14 @@ const FILE_SILENCE = 5 * 60_000;
 /** One for the camera on screen, and another while it changes. */
 const MAX_CONTROLS_PER_DEVICE = 2;
 const MAX_CONTROLS = 16;
+/** Holding a button renews it twice a second, and each touch is two orders. */
+const ORDERS = { perSecond: 20, atOnce: 60 };
+/** The voice is 25 parts a second. A network that comes back delivers many at once, and the old ones are thrown away. */
+const SOUNDS = { perSecond: 50, atOnce: 1500 };
+/** Opening asks more of the house than an order does. */
+const OPENING = 3;
+/** What a device that does not read may leave waiting, in bytes. */
+const MAX_UNREAD = 65_536;
 const PORT_BUSY = "EADDRINUSE";
 
 export interface SharedCamera {
@@ -413,6 +422,7 @@ export function createRemoteServer(deps: Dependencies) {
 		if (!camera) return refuse(404);
 		if (pathname === "/control") {
 			if (session.device.control !== true) return refuse(403);
+			if (!budgetOf(session.device.id).orders.spend(OPENING)) return refuse(429);
 			const own = [...controls].filter(({ deviceId }) => deviceId === session.device.id);
 			// A phone that changes network leaves one behind, and it must not go on moving the camera.
 			if (own.length >= MAX_CONTROLS_PER_DEVICE) own[0].close();
@@ -442,6 +452,14 @@ export function createRemoteServer(deps: Dependencies) {
 		sockets.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, first?.data));
 	}
 
+	/** Of the device and not of the connection, or opening another would start it again. */
+	const budgets = new Map<string, { orders: ReturnType<typeof createBudget>; sounds: ReturnType<typeof createBudget> }>();
+	function budgetOf(deviceId: string) {
+		const budget = budgets.get(deviceId) ?? { orders: createBudget(ORDERS.perSecond, ORDERS.atOnce), sounds: createBudget(SOUNDS.perSecond, SOUNDS.atOnce) };
+		budgets.set(deviceId, budget);
+		return budget;
+	}
+
 	function command(client: WebSocket, deviceId: string, camera: SharedCamera) {
 		let session: ControlSession | undefined;
 		const entry: Controlled = {
@@ -462,9 +480,11 @@ export function createRemoteServer(deps: Dependencies) {
 		});
 		client.on("close", entry.close);
 		client.on("error", entry.close);
-		session = deps.control?.open(camera, (message) => client.send(JSON.stringify(message)));
+		const budget = budgetOf(deviceId);
+		session = deps.control?.open(camera, (message) => (client.bufferedAmount > MAX_UNREAD ? entry.close() : client.send(JSON.stringify(message))));
 		client.on("message", (data, binary) => {
 			if (!controls.has(entry)) return;
+			if (!(binary ? budget.sounds : budget.orders).spend()) return entry.close();
 			if (binary) session?.sound(data as Buffer);
 			else if (!session?.hear(String(data))) entry.close();
 		});
@@ -615,6 +635,7 @@ export function createRemoteServer(deps: Dependencies) {
 			const controllers = new Set(deps.access.list().filter(({ control }) => control === true).map(({ id }) => id));
 			for (const entry of [...controls])
 				if (!controllers.has(entry.deviceId) || !allowed.get(entry.deviceId)?.has(entry.cameraId)) entry.close();
+			for (const [id, { orders, sounds }] of budgets) if (orders.full() && sounds.full()) budgets.delete(id);
 			const denied = new Set(deps.access.list().filter((device) => !rules.mayReplay(device)).map(({ id }) => id));
 			for (const file of [...files])
 				if (denied.has(file.deviceId) || !allowed.get(file.deviceId)?.has(file.cameraId)) {

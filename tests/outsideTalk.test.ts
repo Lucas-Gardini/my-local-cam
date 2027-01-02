@@ -46,13 +46,20 @@ async function speaker(options: object = {}) {
 	source = own.url.replace("//", "//ana:segredo@");
 	return own;
 }
+/** Holds the camera, and how many times it was opened to speak. */
+let slow: Promise<void> | null = null;
+let opened = 0;
 /** Of the camera in the test. */
 let source: string;
 function talkOf(target: Parameters<typeof createTalk>[0]["target"] = (stream) => ({ stream, source }), limits = LIMITS) {
 	let extras = 0;
 	const talk = createTalk({
 		target,
-		openExtra: (source) => register(`extra_${++extras}`, source),
+		async openExtra(source) {
+			opened++;
+			await slow;
+			return register(`extra_${++extras}`, source);
+		},
 		closeExtra: async (name) => void (await (await fetch(`${base}/api/streams?src=${name}`, { method: "DELETE" })).text()),
 		bridgeUrl: () => base,
 		admit: async () =>
@@ -164,6 +171,33 @@ it("giving up before the camera answers leaves nothing behind", async () => {
 	expect(states).toEqual(["ended"]);
 	expect(heard).toEqual([]);
 	expect(own.log.open).toBe(0);
+});
+it("touching many times with a slow camera leaves only one waiting, and the last one speaks", async () => {
+	const own = await speaker();
+	const talk = talkOf();
+	let answer = () => {};
+	slow = new Promise((resolve) => (answer = resolve));
+	opened = 0;
+	const states: string[] = [];
+	for (let i = 0; i < 500; i++) talk.start(camera("camera"), { open: () => void states.push("open"), ended() {} })?.end();
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(opened).toBeLessThanOrEqual(1);
+	const last = speak(talk, 5);
+	expect(opened).toBeLessThanOrEqual(1);
+	slow = null;
+	answer();
+	await vi.waitFor(() => expect(heard).toContain(5), 5000);
+	expect(opened).toBeLessThanOrEqual(2);
+	expect(states).toEqual([]);
+	last.speech?.end();
+	await vi.waitFor(async () => expect(Object.keys(await streams())).toEqual(["camera"]), 5000);
+	await vi.waitFor(() => expect(own.log.open).toBe(0), 5000);
+});
+it("a password refused while speaking is told to the line of the house", async () => {
+	await speaker({ refuses: true });
+	const { states } = speak(talkOf());
+	await vi.waitFor(() => expect(states).toEqual(["failed"]), 5000);
+	expect(admission.told[0]).toMatch(/wrong user\/pass/);
 });
 it("what arrives faster than a voice is thrown away", async () => {
 	await speaker();

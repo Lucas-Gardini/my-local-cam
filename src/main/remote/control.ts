@@ -5,6 +5,7 @@ import { classifyFailure } from "@shared/streamFailure";
 import { z } from "zod";
 import { hasPtz } from "../cameras/relocation";
 import { DvrError } from "../recordings/dvr";
+import { type Asker, createShared } from "./restraint";
 import type { SharedCamera } from "./server";
 import type { Admit } from "./upstream";
 
@@ -32,8 +33,8 @@ export interface Speech {
 	end(): void;
 }
 export interface Talk {
-	/** Whether the camera has a loudspeaker. */
-	check(camera: SharedCamera): Promise<boolean>;
+	/** Whether the camera has a loudspeaker. Undefined: nobody wanted to know anymore when its turn came. */
+	check(camera: SharedCamera, wanted: () => boolean): Promise<boolean | undefined>;
 	/** Null: somebody else is speaking there. */
 	start(camera: SharedCamera, heard: { open(): void; ended(state: "ended" | "limit" | "failed"): void }): Speech | null;
 }
@@ -63,51 +64,107 @@ interface Dependencies {
 }
 
 const REFUSED_WAIT = 30 * 60_000;
+/** How long an answer of the camera is good for: opening and closing the page does not log in again. */
+const KNOWN = 30_000;
+/** Shorter, for a camera that was only out of reach. */
+const UNKNOWN = 10_000;
 const refusedPassword = (error: unknown) =>
-	error instanceof DvrError ? error.reason === "authentication" : /not authorized/i.test(String(error)) || classifyFailure(String(error)) === "authentication";
+	error instanceof DvrError ? error.reason === "authentication" : /not\s*authorized|authority|locked/i.test(String(error)) || classifyFailure(String(error)) === "authentication";
+/** A device locks the user, not the channel. */
+const deviceOf = ({ xaddrs, username, password }: Camera) => JSON.stringify([URL.canParse(xaddrs) ? new URL(xaddrs).hostname : xaddrs, username, password]);
 
 /** Moving and speaking, for the devices that the user allowed. Positions are only called, never saved. */
 export function createControl({ camera: find, ptz, admit, talk, now = Date.now }: Dependencies): Control {
 	/** ONVIF may refuse a password that the video accepts, so this one is not told to the others. */
-	const refusals = new Map<string, { updatedAt: string; until: number }>();
+	const refusals = new Map<string, number>();
+	function refused(camera: Camera) {
+		const at = refusals.get(deviceOf(camera));
+		// Who edits the camera may have put the password right in the camera itself.
+		return at !== undefined && now() < at + REFUSED_WAIT && !(Date.parse(camera.updatedAt) > at);
+	}
+	const shareTurns = createShared<PtzCapabilities | "none">((found) => (found === "none" ? UNKNOWN : KNOWN), now);
+	const sharePositions = createShared<PtzPositions>(() => KNOWN, now);
+	const shareSpeaker = createShared<boolean>(() => KNOWN, now);
 
-	async function capabilities(camera: Camera, stream: string) {
-		const refusal = refusals.get(camera.id);
-		if (refusal?.updatedAt === camera.updatedAt && now() < refusal.until) return null;
-		const admission = await admit?.(stream);
-		admission?.end();
-		if (admission === null) return null;
+	/** The channels of a device log in one after the other, so that a wrong password is tried only once. */
+	const lines = new Map<string, Promise<unknown>>();
+	async function capabilities(camera: Camera, stream: string, wanted: () => boolean) {
+		const device = deviceOf(camera);
+		const mine = (lines.get(device) ?? Promise.resolve()).then(() => askTurns(camera, stream, wanted));
+		lines.set(device, mine);
 		try {
+			return await mine;
+		} finally {
+			if (lines.get(device) === mine) lines.delete(device);
+		}
+	}
+	/** Never fails. */
+	async function askTurns(camera: Camera, stream: string, wanted: () => boolean): Promise<PtzCapabilities | "none" | undefined> {
+		// The turn in the line of the password is kept until the camera answers.
+		const admission = await admit?.(stream).catch(() => null);
+		try {
+			if (admission === null) return "none";
+			if (!wanted()) return undefined;
+			// Asked again only now: the one in front in the line may have been refused.
+			if (refused(camera)) return "none";
 			return await ptz.capabilities(camera);
 		} catch (error) {
-			if (refusedPassword(error)) refusals.set(camera.id, { updatedAt: camera.updatedAt, until: now() + REFUSED_WAIT });
-			return null;
+			if (refusedPassword(error)) {
+				refusals.set(deviceOf(camera), now());
+				// In a DVR it is the same login of the video.
+				if (error instanceof DvrError) admission?.heard(JSON.stringify({ type: "error", value: "authentication" }));
+			}
+			return "none";
+		} finally {
+			admission?.end();
+		}
+	}
+
+	/** In each camera, one position on its way and only the newest waiting, whoever asked. */
+	const going = new Map<string, { next: (() => Promise<void>) | null }>();
+	async function inTurn(id: string, go: () => Promise<void>) {
+		const busy = going.get(id);
+		if (busy) {
+			busy.next = go;
+			return;
+		}
+		const place: { next: (() => Promise<void>) | null } = { next: go };
+		going.set(id, place);
+		try {
+			while (place.next) {
+				const run = place.next;
+				place.next = null;
+				await run();
+			}
+		} finally {
+			going.delete(id);
 		}
 	}
 
 	return {
 		open(shared, tell) {
-			let ended = false;
+			const asker: Asker = { ended: false };
 			/** The camera this session is moving, which only it may stop when it ends. */
 			let moving: Camera | null = null;
 			let speech: Speech | null = null;
 			let speaks = false;
-			/** One position after the other, in the order they were asked. */
-			let going = Promise.resolve();
 			const say = (message: Told) => {
-				if (!ended) tell(message);
+				if (!asker.ended) tell(message);
 			};
 
 			async function lookForPtz() {
 				const camera = find(shared.id);
-				const found = camera && hasPtz(camera) ? await capabilities(camera, shared.lowStreamName) : null;
+				const answer = camera && hasPtz(camera) ? await shareTurns(camera.id, camera.updatedAt, asker, (wanted) => capabilities(camera, shared.lowStreamName, wanted)) : null;
+				const found = answer === "none" ? null : answer;
 				say({ type: "ptz", panTilt: !!found?.panTilt, zoom: !!found?.zoom });
-				if (!camera || ended || !(found?.panTilt || found?.zoom)) return;
-				const saved = await ptz.positions(camera).catch(() => null);
+				if (!camera || asker.ended || !(found?.panTilt || found?.zoom)) return;
+				const saved = await sharePositions(camera.id, camera.updatedAt, asker, async () => (await ptz.positions(camera)) ?? undefined).catch(() => null);
 				if (saved) say({ type: "positions", home: saved.home, positions: saved.positions });
 			}
 			async function lookForSpeaker() {
-				speaks = !!talk && (await talk.check(shared).catch(() => false));
+				if (asker.ended) return;
+				const version = find(shared.id)?.updatedAt ?? "";
+				speaks = !!talk && !!(await shareSpeaker(shared.id, version, asker, (wanted) => talk.check(shared, wanted).catch(() => false)));
 				say({ type: "talk", state: speaks ? "ready" : "none" });
 			}
 			const failed = () => say({ type: "ptz-failed" });
@@ -123,9 +180,10 @@ export function createControl({ camera: find, ptz, admit, talk, now = Date.now }
 				ptz.move(camera, cameraMove(asked, camera.orientation ?? UPRIGHT)).catch(failed);
 			}
 			async function goTo(position: string | null) {
+				if (asker.ended) return;
 				await stop();
 				const camera = find(shared.id);
-				if (!camera || ended) return;
+				if (!camera || asker.ended) return;
 				await ptz.goTo(camera, position);
 			}
 			function speak() {
@@ -159,7 +217,7 @@ export function createControl({ camera: find, ptz, admit, talk, now = Date.now }
 						return false;
 					}
 					const asked = askedSchema.safeParse(input);
-					if (!asked.success || ended) return false;
+					if (!asked.success || asker.ended) return false;
 					const position = asked.data.type === "go" ? asked.data.position : null;
 					switch (asked.data.type) {
 						case "move":
@@ -169,7 +227,7 @@ export function createControl({ camera: find, ptz, admit, talk, now = Date.now }
 							stop().catch(failed);
 							break;
 						case "go":
-							going = going.then(() => goTo(position)).catch(failed);
+							void inTurn(shared.id, () => goTo(position).catch(failed));
 							break;
 						case "talk":
 							speak();
@@ -181,8 +239,8 @@ export function createControl({ camera: find, ptz, admit, talk, now = Date.now }
 				},
 				sound: (part) => speech?.sound(part),
 				end() {
-					if (ended) return;
-					ended = true;
+					if (asker.ended) return;
+					asker.ended = true;
 					quiet();
 					void stop().catch(() => {});
 				},

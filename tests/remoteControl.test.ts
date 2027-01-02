@@ -21,19 +21,27 @@ let locked: boolean;
 /** What the cameras received, and when. */
 let log: { what: string; at: number }[];
 let refuses: string | null;
+/** Holds the answers of the camera. */
+let slow: Promise<void> | null;
+let gate: Promise<void> | null = null;
+let calls: { positions: number; checks: number; waiting: number };
 let asked: string[];
 let admits: boolean;
 let speeches: { id: string; sound: number; ended: boolean; heard: Parameters<Talk["start"]>[1] }[];
 
 beforeEach(async () => {
 	cameras = [camera("sala"), camera("porta", { orientation: { rotation: 90, mirrored: false } })];
-	[stored, log, asked, speeches, refuses, admits, locked] = [[], [], [], [], null, true, false];
+	[stored, log, asked, speeches, refuses, admits, locked, slow] = [[], [], [], [], null, true, false, null];
+	calls = { positions: 0, checks: 0, waiting: 0 };
 	const note = (what: string) => void log.push({ what, at: Date.now() });
 	const motions = new Map(
 		["sala", "porta"].map((id) => [id, createMotion({ move: async ({ x, y, zoom }) => note(`${id} ${x} ${y} ${zoom}`), stop: async () => note(`${id} parou`) })]),
 	);
 	const talk: Talk = {
-		check: async ({ id }) => id === "sala",
+		async check({ id }) {
+			calls.checks++;
+			return id === "sala";
+		},
 		start({ id }, heard) {
 			if (speeches.some((speech) => speech.id === id && !speech.ended)) return null;
 			const speech = { id, sound: 0, ended: false, heard };
@@ -53,18 +61,28 @@ beforeEach(async () => {
 		assets: {},
 		control: createControl({
 			camera: (id) => cameras.find((entry) => entry.id === id),
-			admit: async () => (admits ? { heard() {}, end() {} } : null),
+			async admit() {
+				await gate;
+				return admits ? { heard() {}, end() {} } : null;
+			},
 			ptz: {
 				async capabilities({ id }) {
 					asked.push(id);
+					await slow;
 					if (refuses) throw new Error(refuses);
 					return { panTilt: true, zoom: false };
 				},
 				move: async ({ id }, move) => (move ? motions.get(id)?.move(move) : motions.get(id)?.stop()),
-				positions: async () => ({ home: true, positions: [{ token: "1", name: "Portão" }] }),
+				async positions() {
+					calls.positions++;
+					return { home: true, positions: [{ token: "1", name: "Portão" }] };
+				},
 				async goTo(_camera, token) {
 					if (token !== "1" && token !== null) throw new Error("Posição desconhecida.");
 					note(`ir ${token}`);
+					calls.waiting++;
+					await slow;
+					calls.waiting--;
 				},
 			},
 			talk,
@@ -260,10 +278,12 @@ it("does not repeat a refused password until the camera is edited", async () => 
 	expect(asked).toHaveLength(1);
 	// Why is for the house to know.
 	expect((await ready(cookie)).told.join()).not.toMatch(/SOAP|Authorized/);
-	cameras = [camera("sala", { updatedAt: "2" })];
+	const edited = (seconds: number) => void (cameras = [camera("sala", { updatedAt: new Date(Date.now() + seconds * 1000).toISOString() })]);
+	edited(1);
 	refuses = null;
 	expect((await ready(cookie)).told[0]).toContain('"panTilt":true');
 	admits = false;
+	edited(2);
 	expect((await ready(cookie)).told[0]).toContain('"panTilt":false');
 	expect(asked).toHaveLength(2);
 });
@@ -276,4 +296,67 @@ it("a phone that came back by another network takes the place of the one it left
 	await ready(cookie);
 	expect(old.socket.readyState).not.toBe(WebSocket.OPEN);
 	expect(seen()).toEqual(["sala 0.5 0 0", "sala parou"]);
+});
+it("who opens together, or again and again, shares one question to the camera", async () => {
+	let answer = () => {};
+	slow = new Promise((resolve) => (answer = resolve));
+	const cookies = Array.from({ length: 10 }, () => pair().cookie);
+	const first = await Promise.all(cookies.map((cookie) => open(cookie)));
+	for (const { socket } of first.slice(0, 5)) socket.terminate();
+	await wait(50);
+	const more = await Promise.all(cookies.slice(0, 5).map((cookie) => open(cookie)));
+	answer();
+	for (const { told } of [...first.slice(5), ...more]) await vi.waitFor(() => expect(told.at(-1)).toContain("ready"));
+	expect([asked.length, calls.positions, calls.checks]).toEqual([1, 1, 1]);
+	for (let i = 0; i < 10; i++) (await ready(cookies[i])).socket.terminate();
+	expect([asked.length, calls.positions, calls.checks]).toEqual([1, 1, 1]);
+});
+it("nobody waiting anymore, the camera is not even asked", async () => {
+	let enter = () => {};
+	gate = new Promise((resolve) => (enter = resolve));
+	const { socket } = await open(pair().cookie);
+	socket.terminate();
+	await wait(50);
+	enter();
+	await wait(50);
+	expect([asked.length, calls.checks]).toEqual([0, 0]);
+	gate = null;
+	await ready(pair().cookie);
+	expect(asked).toHaveLength(1);
+});
+it("a refused password is tried once, also by the other channels of the device and by who opens together", async () => {
+	refuses = "Error: ter:NotAuthorized";
+	const cookies = Array.from({ length: 8 }, () => pair().cookie);
+	await Promise.all(cookies.map((cookie, index) => ready(cookie, index % 2 ? "sala" : "porta")));
+	expect(asked).toHaveLength(1);
+	// Saving another camera of the device does not count as editing it.
+	for (const cookie of cookies) await ready(cookie);
+	expect(asked).toHaveLength(1);
+});
+it("a slow camera has one position on its way and only the newest waiting", async () => {
+	const { cookie } = pair();
+	const { say } = await ready(cookie);
+	let answer = () => {};
+	slow = new Promise((resolve) => (answer = resolve));
+	for (let i = 0; i < 40; i++) say({ type: "go", position: i < 39 ? "1" : null });
+	await wait(100);
+	expect(calls.waiting).toBe(1);
+	expect(seen()).toEqual(["ir 1"]);
+	answer();
+	await wait(50);
+	expect(seen()).toEqual(["ir 1", "ir null"]);
+});
+it("too many messages end the connection, and coming back does not start the count again", async () => {
+	const { cookie } = pair();
+	const { socket, say } = await ready(cookie);
+	say(move());
+	for (let i = 0; i < 100; i++) say({ type: "stop" });
+	await once(socket, "close");
+	expect(seen()).toEqual(["sala 0.5 0 0", "sala parou"]);
+	expect((await open(cookie)).status).toBe(429);
+	// Only that device.
+	expect((await open(pair().cookie)).status).toBe(101);
+	const voice = await ready(pair().cookie);
+	for (let i = 0; i < 1600; i++) voice.socket.send(Buffer.alloc(320));
+	await once(voice.socket, "close");
 });

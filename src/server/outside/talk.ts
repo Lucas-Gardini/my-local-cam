@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Talk } from "../../main/remote/control";
 import type { SharedCamera } from "../../main/remote/server";
@@ -52,8 +52,8 @@ interface Dependencies {
  */
 export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, limits = LIMITS }: Dependencies): Talk & { close(): void } {
 	const speaking = new Map<string, () => void>();
-	/** The end of the last one in each camera, which the next waits for. */
-	const leaving = new Map<string, Promise<unknown>>();
+	/** The cameras in use, until the last one is really gone, and who waits for that: only one. */
+	const places = new Map<string, { next: (() => void) | null }>();
 
 	const ask = (query: Record<string, string>, method = "GET") =>
 		fetch(`${bridgeUrl()}/api/streams?${new URLSearchParams(query)}`, { method, redirect: "error", signal: AbortSignal.timeout(PATIENCE) });
@@ -63,13 +63,14 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 		return { ok: response.ok, detail: await response.text() };
 	}
 
-	async function check({ id, lowStreamName }: SharedCamera) {
+	async function check({ id, lowStreamName }: SharedCamera, wanted = () => true) {
 		const found = target(id);
 		if (!found) return false;
 		const admission = await admit(lowStreamName);
 		if (!admission) return false;
 		let extra: string | null = null;
 		try {
+			if (!wanted()) return undefined;
 			const { ok, detail } = await accepts(found.stream ?? (extra = await openExtra(found.source)));
 			admission.heard(ok ? null : JSON.stringify({ type: "error", value: detail }));
 			return ok;
@@ -81,7 +82,6 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 
 	function start({ id, lowStreamName }: SharedCamera, heard: Parameters<Talk["start"]>[1]) {
 		if (speaking.has(id)) return null;
-		const before = leaving.get(id);
 		const key = `/${randomBytes(32).toString("base64url")}`;
 		let over = false;
 		let playing = false;
@@ -91,33 +91,38 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 		let allowance = BURST;
 		let last = 0;
 
-		const source = createServer((request, answer) => {
+		let source: Server | null = null;
+		const deliver = (request: IncomingMessage, answer: ServerResponse) => {
 			if (over || response || request.method !== "GET" || request.url !== key) return void answer.writeHead(404).end();
 			response = answer;
 			answer.on("error", () => {});
 			answer.on("close", () => finish("failed"));
 			answer.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store" });
 			answer.write(soundHeader());
-		});
-		source.on("error", () => {});
+		};
 		let stream: string | null = null;
 
 		async function begin() {
-			await before;
-			if (over) return;
 			const admission = await admit(lowStreamName);
 			if (!admission) return finish("failed");
 			try {
+				if (over) return;
 				const found = target(id);
 				if (!found) return finish("failed");
 				stream = await openExtra(found.source);
 				if (over) return;
+				source = createServer(deliver).on("error", () => {});
 				source.listen(0, "127.0.0.1");
 				await once(source, "listening");
 				const { port } = source.address() as AddressInfo;
 				const answer = await ask({ dst: stream, src: `http://127.0.0.1:${port}${key}` }, "POST");
 				await answer.body?.cancel();
-				if (!answer.ok) return finish("failed");
+				if (!answer.ok) {
+					// This answer hides the cause, and a refused password must close the line for everybody.
+					const { ok, detail } = await accepts(stream);
+					if (!ok) admission.heard(JSON.stringify({ type: "error", value: detail }));
+					return finish("failed");
+				}
 				admission.heard(null);
 			} finally {
 				admission.end();
@@ -129,7 +134,9 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 			silence = setTimeout(() => finish("ended"), limits.silence);
 			heard.open();
 		}
-		const work = begin().catch(() => finish("failed"));
+		/** Absent until the one before is gone: nothing was opened yet. */
+		let work: Promise<void> | undefined;
+		const enter = () => void (work = begin().catch(() => finish("failed")));
 
 		async function leave() {
 			await work;
@@ -139,8 +146,8 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 				response?.destroy();
 				await closeExtra(stream);
 			}
-			source.close();
-			source.closeAllConnections();
+			source?.close();
+			source?.closeAllConnections();
 		}
 		function finish(state: "ended" | "limit" | "failed") {
 			if (over) return;
@@ -150,15 +157,27 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 			speaking.delete(id);
 			// Before it was playing, the source ends at once. Later, go2rtc must stop it first.
 			if (!playing) response?.destroy();
-			const end = leave().catch(() => {});
-			leaving.set(id, end);
-			void end.then(() => {
-				if (leaving.get(id) === end) leaving.delete(id);
-			});
+			const place = places.get(id);
+			if (place?.next === enter) place.next = null;
+			else
+				void leave()
+					.catch(() => {})
+					.then(() => {
+						const next = place?.next;
+						if (!place || !next) return void places.delete(id);
+						place.next = null;
+						next();
+					});
 			heard.ended(state);
 		}
 		const end = () => finish("ended");
 		speaking.set(id, end);
+		const taken = places.get(id);
+		if (taken) taken.next = enter;
+		else {
+			places.set(id, { next: null });
+			enter();
+		}
 		return {
 			end,
 			/** Before the camera listens it is thrown away: it would be heard late. */
