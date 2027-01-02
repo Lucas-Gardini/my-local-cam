@@ -5,6 +5,7 @@ import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
 import { addressOf } from "../src/server/control";
 import { openCipher } from "../src/server/key";
 import { openOutside } from "../src/server/outside";
@@ -18,12 +19,12 @@ let stubborn: boolean;
 let changed: ReturnType<typeof vi.fn<() => void>>;
 let enroll: ReturnType<typeof vi.fn<() => Promise<void>>>;
 const opened: ReturnType<typeof openOutside>[] = [];
-function open(port = 0) {
+function open(port = 0, shown = {}) {
 	const outside = openOutside({
 		data: path.join(folder),
 		run: folder,
 		cipher: openCipher(path.join(folder, "chave"), false),
-		shown: { cameras: () => [], known: () => ["a", "b"], layouts: () => [], local: () => null, bridgeUrl: () => "ws://127.0.0.1:1" },
+		shown: { cameras: () => [], known: () => ["a", "b"], layouts: () => [], local: () => null, bridgeUrl: () => "ws://127.0.0.1:1", ...shown },
 		home: { port, host: "127.0.0.1", webrtcPort: 1, address: async () => "192.168.0.10" },
 		changed,
 		log: () => {},
@@ -263,6 +264,21 @@ it.each(["enable", "forget"] as const)("%s ends who is inside at once, without w
 	await off;
 	expect(Date.now() - start).toBeGreaterThan(2500);
 	expect(running).toBe(0);
+});
+it("turning off stops who moves and speaks at once, without waiting for ssh", async () => {
+	const end = vi.fn<() => void>();
+	const outside = open(0, { cameras: () => [{ id: "a", name: "Portão" }], control: { open: () => ({ hear: () => true, sound() {}, end }) } });
+	await outside.link(code());
+	const { pairing } = await outside.pair(["a"], { control: true });
+	const redeemed = outside.access.redeem(pairing?.code ?? "", "iPhone", "203.0.113.1");
+	const socket = new WebSocket(`ws+unix:${addressOf(path.join(folder, "fora.sock"))}:/control?camera=a`, {
+		headers: { Host: "cameras.exemplo.com", Origin: "https://cameras.exemplo.com", "X-Real-IP": "203.0.113.1", Cookie: `__Host-mlc=${redeemed}` },
+	}).on("error", () => {});
+	await once(socket, "open");
+	stubborn = true;
+	const off = outside.enable(false);
+	await vi.waitFor(() => expect(end).toHaveBeenCalledOnce(), 500);
+	await off;
 });
 it("turns off while a new link waits for the VPS, and the link ends turned off", async () => {
 	const outside = open();

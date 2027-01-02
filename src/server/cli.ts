@@ -26,8 +26,10 @@ const HELP = `Usage: mylocalcam-server <command>
   outside                                     access from the internet through your own VPS
   outside link                                asks for the code shown by mylocalcam-bridge
   outside on | off | forget
-  outside pair <camera>... [--recordings]     show the code that lets a phone see only these cameras
+  outside pair <camera>... [--recordings] [--control]
+                                              show the code that lets a phone see only these cameras
                                               --recordings  also what was recorded of them
+                                              --control     also move and speak through them
   outside devices
   outside revoke <device>                     remove its access
   upgrade                                     download, check and install the newest version
@@ -35,7 +37,7 @@ const HELP = `Usage: mylocalcam-server <command>
   updates on | off
 `;
 const UPGRADES = "mylocalcam-server-upgrade.socket";
-const FLAGS = ["yes", "undo", "recordings"];
+const FLAGS = ["yes", "undo", "recordings", "control"];
 const VALUES = ["limit", "disk", "audio"];
 
 export function parseArguments(typed: string[]) {
@@ -114,8 +116,8 @@ export function formatOutside({ link, status, failure, direct, version }: Outsid
 	return `https://${link.name}: ${status}${failure ? ` (${OUTSIDE_FAILURES[failure]})` : ""}${direct ? `\nVideo in the home network: port ${direct}` : ""}${version === undefined ? "" : `\nVPS package: ${version ?? "older than 0.53"}`}`;
 }
 
-const outsideDevice = ({ id, name, cameraIds, recordings, lastSeen, lastAddress, watching }: OutsideDevice, _index: number, all: OutsideDevice[]) =>
-	`  ${name}${all.filter((other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase()).length > 1 ? ` (${id})` : ""}: ${cameraIds.length} ${cameraIds.length === 1 ? "camera" : "cameras"}${recordings ? ", with recordings" : ""}, ${watching ? "watching now" : `last seen ${date(lastSeen)}`}${lastAddress ? `, ${lastAddress}` : ""}`;
+const outsideDevice = ({ id, name, cameraIds, recordings, control, lastSeen, lastAddress, watching }: OutsideDevice, _index: number, all: OutsideDevice[]) =>
+	`  ${name}${all.filter((other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase()).length > 1 ? ` (${id})` : ""}: ${cameraIds.length} ${cameraIds.length === 1 ? "camera" : "cameras"}${recordings ? ", with recordings" : ""}${control ? ", moves and speaks" : ""}, ${watching ? "watching now" : `last seen ${date(lastSeen)}`}${lastAddress ? `, ${lastAddress}` : ""}`;
 
 async function question(text: string, hidden = false): Promise<string> {
 	// Typed by a person, a password must not appear. From another program, it comes in a line.
@@ -188,7 +190,7 @@ export async function runCommand(typed: string[], places: Places): Promise<strin
 		if (action === "forget") return formatOutside(await send("outside forget"));
 		if (action === "pair") {
 			if (!typed.length) raise(`Specify at least one camera. Quote names with spaces.\n\n${HELP}`);
-			const { link, pairing } = await send<OutsideState>("outside pair", typed, { recordings: options.recordings === true });
+			const { link, pairing } = await send<OutsideState>("outside pair", typed, { recordings: options.recordings === true, control: options.control === true });
 			const code = pairing?.code ?? raise("The code was not created.");
 			return `On the phone, open https://${link?.name} and type ${code.slice(0, 4)}-${code.slice(4)}\nOn an iPhone, add it to the Home Screen first and type the code there.\nThe code is valid for 10 minutes and can only be used once.`;
 		}

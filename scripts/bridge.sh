@@ -127,16 +127,27 @@ link() { on "$casa" "mylocalcam-server outside link" <<<"$1"; }
 says() { outside status | grep -q "$1"; }
 # Um celular: troca o código pelo acesso e assiste, tudo pela VPS.
 CAMERA='{"format":"mylocalcam-backup","version":1,"layouts":[],"selectedLayoutId":null,"cameras":[CADA]}'
-UMA='{"id":"ID","name":"NOME","sourceType":"rtsp","xaddrs":"","username":"","password":"","lowQualitySource":"URL","highQualitySource":"URL","enabled":true,"fitMode":"cover","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}'
+UMA='{"id":"ID","name":"NOME","sourceType":"rtsp","xaddrs":"ONVIF","username":"","password":"","lowQualitySource":"URL","highQualitySource":"URL","enabled":true,"fitMode":"cover","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}'
 celular() {
 	on "$casa" 'mkdir -p /teste/resources/go2rtc; echo "'"$VPS_IP"' cameras.teste" >> /etc/hosts'
 	docker cp -q scripts "$casa:/teste/scripts"
 	docker cp -q resources/go2rtc/linux-x64 "$casa:/teste/resources/go2rtc/linux-x64"
-	on "$casa" 'cat > /teste/camera.cjs; setsid /usr/lib/mylocalcam-server/node /teste/camera.cjs >/dev/null 2>&1 &' <<<'require("/teste/scripts/camera.cjs").startCamera().then(({ url }) => require("node:fs").writeFileSync("/teste/camera.txt", url));'
+	on "$casa" 'cat > /teste/camera.cjs; setsid /usr/lib/mylocalcam-server/node /teste/camera.cjs >/dev/null 2>&1 &' <<'JS'
+// Uma câmera que gira e tem alto-falante. O que ela recebe fica em ouvido.json.
+const fs = require("node:fs");
+const save = (name, text) => { fs.writeFileSync(`/teste/${name}.novo`, text); fs.renameSync(`/teste/${name}.novo`, `/teste/${name}`); };
+(async () => {
+	const speaker = await require("/teste/scripts/speaker.cjs").startSpeaker();
+	const ptz = await require("/teste/scripts/onvif.cjs").startOnvif({ url: speaker.url });
+	setInterval(() => save("ouvido.json", JSON.stringify({ packets: speaker.log.packets, turn: ptz.turns.at(-1) ?? null })), 50);
+	save("camera.txt", `${speaker.url} ${ptz.xaddrs}\n`);
+})();
+JS
 	until_ok "câmera de teste no ar" 30 on "$casa" "test -s /teste/camera.txt"
-	local url one two
-	url=$(on "$casa" "cat /teste/camera.txt")
+	local url onvif one two
+	read -r url onvif < <(on "$casa" "cat /teste/camera.txt")
 	one=${UMA//URL/$url} two=${UMA//URL/$url}
+	one=${one/ONVIF/$onvif} two=${two/ONVIF/}
 	one=${one/ID/portao-1} two=${two/ID/sala-1}
 	on "$casa" 'cat > /teste/backup.json; mylocalcam-server import /teste/backup.json --yes' <<<"${CAMERA/CADA/${one/NOME/Portão},${two/NOME/Sala}}" | grep -q "2 cameras" || fail "importar as câmeras"
 	on "$casa" 'cat > /teste/assistir.mjs' <<'JS'
@@ -175,6 +186,54 @@ gravacoes() {
 	on "$casa" "cmp /teste/inteira.mp4 \$(find /teste/disco -name '*.mp4' ! -name '*.gravando.mp4' | sort | head -n 1)" || fail "a gravação chegou diferente"
 	[ "$(visit "/gravacao?camera=sala-1&arquivo=$file" "-o /dev/null -w %{http_code} -H 'Cookie: $(cat "$work/gravacoes")'")" = 404 ] || fail "a gravação de outra câmera"
 	ok "as gravações passam pela VPS, só com a permissão"
+}
+# Mover e falar: só com a permissão, só na câmera liberada, e tudo para quando o celular some ou perde o acesso.
+controla() { on "$casa" "${3:-} env NODE_NO_WARNINGS=1 NODE_TLS_REJECT_UNAUTHORIZED=0 /usr/lib/mylocalcam-server/node /teste/controlar.mjs $1 '$2'"; }
+parada() { # quando, em ms: a câmera parou até 1,5 s depois e não ouve mais nada
+	on "$casa" "sleep 2; /usr/lib/mylocalcam-server/node -e '
+		const read = () => JSON.parse(require(\"node:fs\").readFileSync(\"/teste/ouvido.json\"));
+		const { packets, turn } = read();
+		setTimeout(() => process.exit(!turn.move && turn.at - $1 < 1500 && read().packets === packets ? 0 : 1), 500)'"
+}
+mexendo() { on "$casa" "/usr/lib/mylocalcam-server/node -e 'const { packets, turn } = JSON.parse(require(\"node:fs\").readFileSync(\"/teste/ouvido.json\")); process.exit(turn?.move && packets > $1 ? 0 : 1)'"; }
+ouvidos() { on "$casa" "grep -oE '\"packets\":[0-9]+' /teste/ouvido.json | cut -d: -f2"; }
+controles() {
+	local mine before cut phone
+	on "$casa" 'cat > /teste/controlar.mjs' <<'JS'
+const socket = new WebSocket("wss://cameras.teste/control?camera=" + process.argv[2], { headers: { Origin: "https://cameras.teste", Cookie: process.argv[3] } });
+const send = (message) => socket.send(JSON.stringify(message));
+const move = () => send({ type: "move", move: { x: 0.5, y: 0, zoom: 0 } });
+socket.onmessage = ({ data }) => {
+	const { type, state, panTilt } = JSON.parse(data);
+	if (type === "ptz" && panTilt) setInterval(move, 500, move());
+	if (type === "talk" && state === "ready") send({ type: "talk" });
+	if (type === "talk" && state === "open") setInterval(() => socket.send(new Uint8Array(320).fill(0xd5)), 40);
+};
+socket.onclose = socket.onerror = () => process.exit(7);
+JS
+	! controla portao-1 "$cookie" "timeout 5" || fail "mover sem permissão"
+	[ "$(ouvidos)" = 0 ] && ! mexendo -1 || fail "a câmera obedeceu a quem não podia"
+	[ "$(trocar "$(outside "pair Portão --control" | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}')")" = 204 ] || fail "liberar mover e falar"
+	mine=$(on "$casa" "awk '\$6 == \"__Host-mlc\" { print \$6 \"=\" \$7 }' /teste/cookie")
+	local status=0
+	controla sala-1 "$mine" "timeout 5" || status=$?
+	[ "$status" = 7 ] || fail "mover uma câmera que não foi liberada"
+	# O celular some, sem se despedir.
+	controla portao-1 "$mine" "timeout -s KILL 12" >/dev/null 2>&1 &
+	until_ok "mover e falar passam pela VPS, só com a permissão" 10 mexendo 10
+	on "$casa" "pkill -KILL -f controlar.mjs"
+	cut=$(on "$casa" "date +%s%3N")
+	parada "$cut" || fail "a câmera continuou depois da queda"
+	wait $! || true
+	before=$(ouvidos)
+	controla portao-1 "$mine" "timeout 20" >/dev/null 2>&1 &
+	until_ok "o celular volta a mover e falar" 10 mexendo "$((before + 10))"
+	phone=$(outside devices | grep "moves and speaks" | sed -E 's/^ +//; s/: [0-9]+ camera.*//')
+	cut=$(on "$casa" "date +%s%3N")
+	outside "revoke '$phone'" >/dev/null || fail "remover o celular"
+	parada "$cut" || fail "a câmera continuou depois de remover o celular"
+	wait $! || true
+	ok "a câmera para e a fala termina com a queda e sem a permissão"
 }
 main() { on "$casa" "systemctl show -p MainPID --value mylocalcam-server"; }
 
@@ -221,6 +280,7 @@ assiste portao-1 "$cookie" || fail "o vídeo pela VPS"
 ! assiste portao-1 || fail "o vídeo sem autorização"
 ok "o celular assiste pela VPS só a câmera liberada"
 gravacoes
+controles
 # Um estranho com pedidos pela metade: eles esperam na VPS, sem ocupar o lugar de ninguém em casa.
 on "$casa" 'cat > /teste/lento.mjs' <<'JS'
 import { connect } from "node:tls";

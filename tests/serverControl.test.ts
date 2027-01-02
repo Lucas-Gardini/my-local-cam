@@ -100,11 +100,15 @@ it("routes the commands of the access from the internet", async () => {
 		expect(paired).toMatch(/https:\/\/a\.b[^]*ABCD-EFGH[^]*10 minutes/);
 		expect(await runCommand(["outside", "devices"], places)).toBe("  iPhone: 2 cameras, watching now, 203.0.113.1");
 		expect(await runCommand(["outside", "revoke", "My", "phone"], places)).toMatch(/My phone removed/);
-		expect(calls).toEqual([["outside pair", ["Front gate", "Garage"], { recordings: false }], ["status"], ["outside revoke", "My phone"]]);
+		expect(calls).toEqual([["outside pair", ["Front gate", "Garage"], { recordings: false, control: false }], ["status"], ["outside revoke", "My phone"]]);
 		Object.assign(outside.devices[0], { recordings: true });
 		expect(await runCommand(["outside", "devices"], places)).toBe("  iPhone: 2 cameras, with recordings, watching now, 203.0.113.1");
 		await runCommand(["outside", "pair", "Garage", "--recordings"], places);
-		expect(calls.at(-1)).toEqual(["outside pair", ["Garage"], { recordings: true }]);
+		expect(calls.at(-1)).toEqual(["outside pair", ["Garage"], { recordings: true, control: false }]);
+		await runCommand(["outside", "pair", "Garage", "--control"], places);
+		expect(calls.at(-1)).toEqual(["outside pair", ["Garage"], { recordings: false, control: true }]);
+		Object.assign(outside.devices[0], { recordings: false, control: true });
+		expect(await runCommand(["outside", "devices"], places)).toBe("  iPhone: 2 cameras, moves and speaks, watching now, 203.0.113.1");
 		await expect(runCommand(["outside", "pair"], places)).rejects.toThrow(/camera/);
 		await expect(runCommand(["outside", "revoke"], places)).rejects.toThrow(/device/);
 	} finally {
