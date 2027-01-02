@@ -79,7 +79,7 @@ See the [list of tested cameras](docs/cameras-testadas.md) (in Portuguese).
 
 ## Recording server
 
-A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. The desktop app can work through it, with the same interface. The drives are chosen by commands, which are in Portuguese, on the server itself or through SSH.
+A separate package for a computer with Debian 13 (x64) that stays on, without a monitor. It records every enabled camera in the best quality and deletes the oldest video to make room for the new one. The desktop app can work through it, with the same interface. The drives are chosen by commands, on the server itself or through SSH.
 
 > **Starting with v0.47.0:** use only the `MyLocalCam-Server` package and the English commands below. Do not install the obsolete `MyLocalCam-Servidor` packages (v0.46.0 and earlier). Migration between package names is not supported; desktop apps are unaffected.
 
@@ -106,7 +106,7 @@ On the home Wi-Fi, the video comes straight from the server, and goes back to th
 
 Access expires after 14 days without use, and removing a phone ends its video at once. Up to 3 phones watch at the same time, each with one HD video. These phones are separate from the ones of the local network.
 
-The setup only adds a site to nginx and a rule to SSH, and undoes them if anything fails. HTTPS ends at the VPS: whoever breaks into it may see what goes through it, but not the camera passwords nor the rest of your network. To update it, install the new `.deb`: the link and the phones stay. `sudo mylocalcam-bridge remove` undoes everything.
+The setup only adds a site to nginx and a rule to SSH, and undoes them if anything fails. HTTPS ends at the VPS: whoever breaks into it may see what goes through it, but not the camera passwords nor the rest of your network. To update it, run `sudo mylocalcam-bridge upgrade`, which downloads the newest version, checks where it came from and installs it: the link and the phones stay. From v0.52 or earlier, the first time is with the new `.deb`. The app tells when the VPS is behind, but cannot update it. `sudo mylocalcam-bridge remove` undoes everything.
 
 All administration commands (use `sudo` on the server):
 
@@ -121,11 +121,25 @@ All administration commands (use `sudo` on the server):
 | `camera <name> --disk <disk\|auto>` | Choose a specific disk or automatic placement |
 | `camera <name> --audio <on\|off>` | Enable or disable audio recording |
 | `outside`, `outside link`, `outside on\|off\|forget` | Access from the internet through your own VPS |
+| `upgrade` | Downloads, checks and installs the newest version |
+| `updates`, `updates on` or `off` | Lets the app update the server. Off by default |
 | `outside pair <camera>...`, `outside devices`, `outside revoke <device>` | Phones that use that address |
 
-Check the systemd unit with `sudo systemctl status mylocalcam-server`, or its logs with `sudo journalctl -u mylocalcam-server -n 50`. For later upgrades, install the new English-named package and update the app as well.
+Check the systemd unit with `sudo systemctl status mylocalcam-server`, or its logs with `sudo journalctl -u mylocalcam-server -n 50`.
 
-The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself. 
+### Updating the server
+
+The app tells when the server is behind, with the command ready to copy. Cameras, disks, devices and recordings stay, and recording stops only for a few seconds.
+
+- **On the server:** `sudo mylocalcam-server upgrade` downloads the newest version, checks where it came from and installs it.
+- **From the app:** off by default. Run `sudo mylocalcam-server updates on` once on the server, and use **Update server** in **Settings → Where the cameras are**. The app can only ask for a newer version, and any connected computer may do it. `updates off` turns it off.
+- **From v0.52 or earlier:** the first time is by hand, installing the new package.
+
+If the new version does not start, the previous one comes back by itself, and the app says what happened. Update the app as well.
+
+### Good to know
+
+The videos are ordinary 5-minute MP4 files. When a drive fails or is removed, its cameras move to another one. After a power cut the service comes back by itself.
 
 The top bar always says where the cameras are, and the app never switches by itself. Cameras, layouts, authorized phones, alerts and history are kept in the server and shared by every connected computer. The theme, quality, floating camera, app password and photo folder stay in each computer. Phones and TVs can be served by the server, with the computer off.
 
@@ -138,6 +152,7 @@ The service opens port 8390 to the local network. It is encrypted, refuses the i
 - The app uses the internet only to look for new versions and, when you click, download the installer. Nothing about you or the cameras is sent.
 - Before installing an update, it checks a signed attestation that the file was built by this repository.
 - Addresses, users and passwords are encrypted with the system's data protection. This does not protect against malware running in your own session.
+- The server and the VPS make the same check, and only go to GitHub when you ask for the update. The recording service cannot install anything: a separate program does, and it accepts nothing but the number of a newer version.
 - The media service listens only on `127.0.0.1`.
 - Access from other devices is off by default, refuses connections from the internet and never sends camera addresses or passwords. On the home network it uses HTTP, without encryption.
 - A backup without a password contains readable credentials. Prefer the protected format.

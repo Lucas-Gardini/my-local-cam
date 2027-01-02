@@ -79,6 +79,7 @@ export const PLACES: Record<Channel, Place> = {
 	[C.serverMove]: "computer",
 	[C.serverForget]: "computer",
 	[C.serverCopy]: "computer",
+	[C.serverUpgrade]: "computer",
 	[C.computersList]: "server",
 	[C.computersPair]: "server",
 	[C.computersRemove]: "server",

@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { errorText } from "../lib/errorText";
 import { useUnsaved } from "../lib/unsaved";
 import { useRecordingSummary } from "../stores/serverStore";
+import { ServerVersion } from "./ServerVersion";
 
 const field =
 	"w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none";
@@ -219,6 +220,8 @@ export function ServerSettings({ server }: { server: ServerState }) {
 						</p>
 					</div>
 				)}
+
+				{active && <ServerVersion server={server} />}
 
 				{!!summary?.warnings.length && (
 					<ul aria-label={t("Avisos da gravação")} className="flex flex-col gap-1 text-xs text-amber-300">

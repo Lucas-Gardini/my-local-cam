@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttp, request } from "node:http";
+import { createServer as createHttps } from "node:https";
 import { type AddressInfo, connect, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { pairWith } from "../src/main/serverMode/pair";
 import { saveFiles } from "../src/main/downloads/save";
 import { openTunnel, type Tunnel, tunnelHeaders } from "../src/main/serverMode/tunnel";
 import { type Certificate, openCertificate } from "../src/server/door/certificate";
+import type { ServerUpgrade } from "@shared/server.types";
 import { createDoor, type Door } from "../src/server/door/door";
 import { createGate } from "../src/server/recording/gate";
 import { createAdmission } from "../src/server/viewing";
@@ -36,6 +38,8 @@ let link: Link | null;
 let tunnel: Tunnel | null;
 const gate = () => createGate();
 let locks: ReturnType<typeof createGate>;
+let upgrade: ServerUpgrade;
+let asked: string[];
 
 const page = createCaller("7").caller;
 const portOf = (server: { address(): unknown }) => (server.address() as AddressInfo).port;
@@ -45,6 +49,7 @@ async function openDoor(at = 0) {
 		certificate,
 		access,
 		about: { name: "teste", version: "0.0.0" },
+		upgrades: { view: () => upgrade, request: (version) => void asked.push(version) },
 		run: (...args) => run(...args),
 		knows: (stream) => stream.startsWith("camera_"),
 		saved: (camera, file) => (camera === "a" && file === "1.mp4" ? path.join(folder, "1.mp4") : null),
@@ -62,6 +67,8 @@ beforeEach(async () => {
 	heard = [];
 	answer = '{"type":"mse","value":"video/mp4"}';
 	link = tunnel = null;
+	upgrade = { enabled: true, progress: null };
+	asked = [];
 	locks = gate();
 	run = vi.fn(async (channel: string, _caller: Caller, args: unknown[]) => ({ channel, args }));
 	access = createAccess({ read: () => computers, write: (next) => void (computers = next), now: Date.now, validity: Number.POSITIVE_INFINITY });
@@ -143,6 +150,67 @@ it("carries the commands, the errors and who left", async () => {
 	await link.call("recordings:list", page, []);
 	link.close();
 	await vi.waitFor(() => expect(another).toHaveBeenCalled());
+});
+
+it("knows the version of the server, asks it to update and hears how it goes", async () => {
+	const told = vi.fn();
+	const { link } = connected(await pairWith(codeNow()), { told });
+	await vi.waitFor(() => expect(link.about()).toEqual({ version: "0.0.0", upgrade }));
+	expect(told).toHaveBeenCalled();
+	link.upgrade("0.54.0");
+	await vi.waitFor(() => expect(asked).toEqual(["0.54.0"]));
+	upgrade = { enabled: true, progress: { state: "installing", version: "0.54.0" } };
+	door.tellUpgrade();
+	await vi.waitFor(() => expect(link.about()?.upgrade).toEqual(upgrade));
+	// The restart: what was known stays on the screen.
+	await door.close();
+	await vi.waitFor(() => expect(link.state()).toBe("lost"));
+	expect(link.about()?.upgrade).toEqual(upgrade);
+	expect(() => link.upgrade("0.54.0")).toThrow();
+	expect(run).not.toHaveBeenCalled();
+});
+it("does not ask a server that did not allow it", async () => {
+	upgrade = { enabled: false, progress: null };
+	const { link } = connected(await pairWith(codeNow()));
+	await vi.waitFor(() => expect(link.about()).not.toBeNull());
+	expect(() => link.upgrade("0.54.0")).toThrow();
+	expect(asked).toEqual([]);
+});
+it("closes the door to anything but a version", async () => {
+	const { token } = await pairWith(codeNow());
+	for (const wrong of ["0.54.0; id", "", "../x", 5]) {
+		const socket = new WebSocket(`wss://127.0.0.1:${port}/controle`, { rejectUnauthorized: false, headers: { Authorization: `Bearer ${token}` } });
+		socket.on("open", () => socket.send(JSON.stringify({ upgrade: wrong })));
+		expect((await once(socket, "close"))[0]).toBe(1008);
+	}
+	expect(asked).toEqual([]);
+});
+it.each([
+	["an older server, that says nothing of updates", 1, undefined, "update-server", null],
+	["a newer one, with a state unknown here", 99, { enabled: true, progress: { state: "checking", version: "0.99.0" } }, "update-app", { enabled: true, progress: null }],
+])("understands %s", async (_what, protocol, sent, state, expected) => {
+	const target = await pairWith(codeNow());
+	await door.close();
+	const old = createHttps({ key: certificate.key, cert: certificate.certificate }).listen(port, "127.0.0.1");
+	await once(old, "listening");
+	const sockets = new WebSocketServer({ server: old });
+	const got: string[] = [];
+	sockets.on("connection", (client) => {
+		client.send(JSON.stringify({ hello: { protocol, version: "0.1.0", name: "x", id: "y", upgrade: sent } }));
+		client.on("message", (data) => got.push(String(data)));
+	});
+	try {
+		const { link } = connected(target);
+		await vi.waitFor(() => expect(link.state()).toBe(state));
+		expect(link.about()).toEqual({ version: "0.1.0", upgrade: expected });
+		if (expected) {
+			link.upgrade("0.99.1");
+			await vi.waitFor(() => expect(got).toEqual(['{"upgrade":"0.99.1"}']));
+		}
+	} finally {
+		for (const client of sockets.clients) client.terminate();
+		old.close();
+	}
 });
 
 it("tells every computer of a change, but the page that made it", async () => {

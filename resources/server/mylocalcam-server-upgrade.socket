@@ -1,0 +1,16 @@
+[Unit]
+Description=MyLocalCam server: updates asked by the app
+Documentation=https://github.com/Lucas-Gardini/my-local-cam
+
+# Off until the administrator runs: mylocalcam-server updates on
+[Socket]
+ListenStream=/run/mylocalcam-server-upgrade.sock
+SocketUser=mylocalcam
+SocketGroup=mylocalcam
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

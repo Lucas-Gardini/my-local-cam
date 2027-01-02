@@ -10,6 +10,7 @@ if [ "$1" = configure ]; then
 	if [ -d /run/systemd/system ]; then
 		systemctl daemon-reload
 		systemctl enable --quiet mylocalcam-server.service
+		systemctl enable --quiet mylocalcam-server-upgrade-recover.service
 		systemctl restart mylocalcam-server.service
 	fi
 fi

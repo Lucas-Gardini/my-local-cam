@@ -3,3 +3,4 @@ set -e
 if [ "$1" = remove ] && [ -f /etc/mylocalcam-bridge/site ]; then
 	/usr/bin/mylocalcam-bridge remove || true
 fi
+if [ "$1" = remove ]; then rm -rf /var/lib/mylocalcam-bridge-upgrade; fi

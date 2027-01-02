@@ -5,12 +5,14 @@ import { type AddressInfo, connect, type Socket } from "node:net";
 import { type Duplex, Readable } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
+import { VERSION } from "@shared/versions";
 import { type Caller, createCaller } from "../../main/commands";
 import type { Access, StoredDevice } from "../../main/remote/access";
 import { isPrivateAddress } from "../../main/remote/address";
 import { sendFile } from "../../main/remote/sendFile";
 import { type Admit, openUpstream } from "../../main/remote/upstream";
 import { decodeWire, encodeWire, PROTOCOL } from "../../main/wire";
+import type { Upgrades } from "../upgrade";
 import type { Certificate } from "./certificate";
 
 /** A whole backup fits. */
@@ -22,6 +24,7 @@ interface Dependencies {
 	certificate: Certificate;
 	access: Access;
 	about: { name: string; version: string };
+	upgrades: Pick<Upgrades, "view" | "request">;
 	/** Only what the server answers. */
 	run(channel: string, caller: Caller, args: unknown[], language: "pt" | "en"): Promise<unknown>;
 	/** Of the cameras registered now, or opened by the server itself. */
@@ -43,7 +46,12 @@ const requestSchema = z.object({
 	language: z.enum(["pt", "en"]),
 	args: z.array(z.unknown()).max(10),
 });
-const messageSchema = z.union([requestSchema, z.object({ gone: z.string().max(64) })]);
+const messageSchema = z.union([
+	requestSchema,
+	z.object({ gone: z.string().max(64) }),
+	// Understood by any PROTOCOL: a server left behind must still be able to update.
+	z.strictObject({ upgrade: z.string().regex(VERSION) }),
+]);
 
 // go2rtc's socket also accepts other commands. Only what the page of the app sends gets through.
 const videoSchema = z.union([
@@ -156,7 +164,7 @@ export function createDoor(deps: Dependencies) {
 	function talk(client: WebSocket) {
 		const pages = new Map<string, ReturnType<typeof createCaller>>();
 		const prefix = crypto.randomUUID();
-		client.send(encodeWire({ hello: { ...deps.about, protocol: PROTOCOL, id: prefix } }));
+		client.send(encodeWire({ hello: { ...deps.about, protocol: PROTOCOL, id: prefix, upgrade: deps.upgrades.view() } }));
 		client.on("message", async (data, binary) => {
 			if (binary) return;
 			let message: z.infer<typeof messageSchema>;
@@ -170,6 +178,7 @@ export function createDoor(deps: Dependencies) {
 				pages.delete(message.gone);
 				return;
 			}
+			if ("upgrade" in message) return deps.upgrades.request(message.upgrade);
 			const { id, page, channel, args, language } = message;
 			let entry = pages.get(page);
 			if (!entry) {
@@ -243,6 +252,10 @@ export function createDoor(deps: Dependencies) {
 		/** `except` is the caller that made the change. */
 		publish(event: string, except?: string, data?: unknown) {
 			for (const [client, { control }] of open) if (control && client.readyState === WebSocket.OPEN) client.send(encodeWire({ event, except, data }));
+		},
+		/** Tells every computer how the update is going, whatever its version. */
+		tellUpgrade() {
+			for (const [client, { control }] of open) if (control && client.readyState === WebSocket.OPEN) client.send(encodeWire({ upgrade: deps.upgrades.view() }));
 		},
 		/** A computer that was removed loses everything it has open. */
 		sweep() {

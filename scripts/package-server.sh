@@ -23,9 +23,12 @@ lib=$root/usr/lib/mylocalcam-server
 doc=$root/usr/share/doc/mylocalcam-server
 install -D -m 755 "$work/node-$NODE-linux-x64/bin/node" "$lib/node"
 install -D -m 644 out-server/server.mjs "$lib/server.mjs"
+install -m 644 out-server/upgrade.mjs "$lib/upgrade.mjs"
 install -D -m 755 resources/go2rtc/linux-x64/go2rtc "$lib/resources/go2rtc/linux-x64/go2rtc"
 install -D -m 755 resources/server/mylocalcam-server "$root/usr/bin/mylocalcam-server"
 install -D -m 644 resources/server/mylocalcam-server.service "$root/usr/lib/systemd/system/mylocalcam-server.service"
+install -m 644 resources/server/mylocalcam-server-upgrade.socket resources/server/mylocalcam-server-upgrade@.service \
+	resources/server/mylocalcam-server-upgrade-recover.service "$root/usr/lib/systemd/system/"
 install -D -m 644 LICENSE "$doc/copyright"
 install -m 644 "$work/node-$NODE-linux-x64/LICENSE" "$doc/node-LICENSE"
 install -m 644 resources/go2rtc/LICENSE "$doc/go2rtc-LICENSE"

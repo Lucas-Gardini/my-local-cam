@@ -15,8 +15,8 @@ const { freePort } = require("./camera.cjs");
 const root = path.join(__dirname, "..");
 const node = process.env.SMOKE_NODE ?? process.execPath;
 
-/** `mediaPort` is what go2rtc announces to the page: the port of the tunnel, and not its own. */
-async function startServer({ mediaPort } = {}) {
+/** `version` makes it look older. `mediaPort` is what go2rtc announces to the page: the port of the tunnel, and not its own. */
+async function startServer({ mediaPort, version } = {}) {
 	const base = fs.mkdtempSync(path.join(os.tmpdir(), "mylocalcam-server-"));
 	const [api, rtc, port, directPort] = [await freePort(), await freePort(), await freePort(), await freePort()];
 	const env = {
@@ -27,6 +27,8 @@ async function startServer({ mediaPort } = {}) {
 		MYLOCALCAM_ADDRESS: "127.0.0.1",
 		MYLOCALCAM_PORT: String(port),
 		MYLOCALCAM_DIRECT_PORT: String(directPort),
+		MYLOCALCAM_UPGRADE_SOCKET: path.join(base, "upgrade.sock"),
+		MYLOCALCAM_UPGRADE_STATE: path.join(base, "upgrade.json"),
 	};
 	const disk = path.join(base, "discos", "teste");
 	fs.mkdirSync(env.MYLOCALCAM_DATA);
@@ -37,7 +39,8 @@ async function startServer({ mediaPort } = {}) {
 		.replaceAll("1984", api)
 		.replaceAll("8555", rtc)
 		.replace(/candidates: \[`[^`]+`\]/, `candidates: ["127.0.0.1:${mediaPort ?? rtc}"]`);
-	fs.writeFileSync(program, code);
+	const { version: own } = require("../package.json");
+	fs.writeFileSync(program, version ? code.replaceAll(`"${own}"`, `"${version}"`) : code);
 
 	const state = { service: null, output: "" };
 	const command = (...args) => execFileSync(node, [program, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -76,9 +79,19 @@ async function startServer({ mediaPort } = {}) {
 		const secret = Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
 		fs.writeFileSync(path.join(env.MYLOCALCAM_DATA, "fora.json"), JSON.stringify({ enabled: true, link: { name, secret } }));
 	}
-	const socket = path.join(base, "fora.sock");
+	const place = (socket) => (process.platform === "win32" ? `\\\\.\\pipe\\${socket.replace(/[^\w.-]/g, "_")}` : socket);
 	/** Where nginx delivers the visits. */
-	const entrance = process.platform === "win32" ? `\\\\.\\pipe\\${socket.replace(/[^\w.-]/g, "_")}` : socket;
+	const entrance = place(path.join(base, "fora.sock"));
+	/** In place of systemd and of the program that installs. */
+	const upgrade = {
+		asked: [],
+		tell: (state) => fs.writeFileSync(env.MYLOCALCAM_UPGRADE_STATE, JSON.stringify({ at: Date.now(), ...state })),
+		async turnOn() {
+			upgrade.server = net.createServer((client) => client.on("error", () => {}).on("data", (part) => upgrade.asked.push(String(part))));
+			upgrade.server.listen(place(env.MYLOCALCAM_UPGRADE_SOCKET));
+			await once(upgrade.server, "listening");
+		},
+	};
 	/** One visit, as nginx hands it over. */
 	const visit = (name, url, { method = "GET", headers = {}, body } = {}) =>
 		new Promise((resolve, reject) => {
@@ -149,10 +162,11 @@ async function startServer({ mediaPort } = {}) {
 	}
 	await start();
 	return {
-		openInternet, linkOutside, entrance, visit,
+		openInternet, linkOutside, entrance, visit, upgrade,
 		base, disk, data: env.MYLOCALCAM_DATA, state, command, start, kill,
 		async stop() {
 			await kill();
+			upgrade.server?.close();
 			await wait(500);
 			fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 		},

@@ -1,0 +1,12 @@
+[Unit]
+Description=MyLocalCam server: finish an update that was interrupted
+# Exists only while an update is running.
+ConditionPathExists=/var/lib/mylocalcam-server-upgrade/work
+After=local-fs.target mylocalcam-server.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/flock --nonblock /run/mylocalcam-server-upgrade.lock /usr/lib/mylocalcam-server/node /usr/lib/mylocalcam-server/upgrade.mjs server --recover
+
+[Install]
+WantedBy=multi-user.target

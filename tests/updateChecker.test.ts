@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { UPDATE_REFUSED } from "../src/shared/settings.types";
-import { createUpdateChecker, fetchLatestVersion, isNewer } from "../src/main/updates/updateChecker";
+import { isNewer } from "@shared/versions";
+import { createUpdateChecker, fetchLatestVersion } from "../src/main/updates/updateChecker";
 
 const HOUR = 3_600_000;
 

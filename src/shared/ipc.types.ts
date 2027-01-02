@@ -196,6 +196,8 @@ export interface MyLocalCamApi {
 		forget(): Promise<void>;
 		/** Sends the cameras and layouts of this computer to an empty server. */
 		copy(): Promise<{ ok: true } | { ok: false; message: string }>;
+		/** Asks the server to install the newest version, when its administrator allowed it. */
+		upgrade(): Promise<void>;
 		computers(): Promise<PairedComputers>;
 		/** Creates a one-time code for another computer. */
 		pairComputer(): Promise<void>;
@@ -413,6 +415,7 @@ export const IPC_CHANNELS = {
 	serverMove: "server:move",
 	serverForget: "server:forget",
 	serverCopy: "server:copy",
+	serverUpgrade: "server:upgrade",
 	computersList: "computers:list",
 	computersPair: "computers:pair",
 	computersRemove: "computers:remove",

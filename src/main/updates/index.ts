@@ -8,16 +8,10 @@ import { notify } from "../ipc/windowHandlers";
 import { applicationStore } from "../storage/applicationStore";
 import { downloadInstaller } from "./download";
 import { createInstaller } from "./installer";
+import { ORIGIN, REPOSITORY } from "./origin";
 import { verifyProvenance } from "./provenance";
 import { canReplaceItself, runInstaller } from "./selfInstall";
 import { createUpdateChecker, fetchLatestVersion } from "./updateChecker";
-
-const REPOSITORY = "Lucas-Gardini/my-local-cam";
-/** Renaming the workflow file or the branch stops the installed versions from updating. */
-const ORIGIN = {
-	workflow: `https://github.com/${REPOSITORY}/.github/workflows/release.yml@refs/heads/master`,
-	repositoryId: 1311595794,
-};
 
 const checker = createUpdateChecker({
 	version: app.getVersion(),
@@ -28,6 +22,8 @@ const checker = createUpdateChecker({
 });
 
 export const checkForUpdates = () => void checker.tick();
+/** Without asking anyone: the version of this app was published too. */
+export const newestKnown = (): string => checker.latest() ?? app.getVersion();
 
 let replaceable: boolean | undefined;
 let stopApp = async () => {};

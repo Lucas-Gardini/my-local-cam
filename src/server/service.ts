@@ -31,6 +31,7 @@ import { openOutside } from "./outside";
 import { findDevice } from "./outside/devices";
 import { createDoor } from "./door/door";
 import { gateKey } from "./recording/gate";
+import { createUpgrades } from "./upgrade";
 import { createAdmission } from "./viewing";
 import { WEBRTC_PORT } from "../main/bridge/go2rtcConfig";
 import { go2rtcBaseUrl, go2rtcService } from "../main/bridge/go2rtcService";
@@ -62,6 +63,8 @@ export interface Places {
 	port: number;
 	/** Video for phones with access from outside, when they are in the house. */
 	directPort: number;
+	/** How the program that installs is asked, and where it writes the result. */
+	upgrade: { socket: string; file: string };
 }
 export interface ServiceState {
 	version: string;
@@ -146,7 +149,9 @@ export async function startService(places: Places) {
 		// A computer that stayed off for a month must not lose the server.
 		validity: Number.POSITIVE_INFINITY,
 	});
+	const upgrades = createUpgrades({ ...places.upgrade, version, changed: () => door.tellUpgrade() });
 	const door = createDoor({
+		upgrades,
 		certificate,
 		access,
 		about: { name: hostname(), version },
@@ -317,7 +322,10 @@ export async function startService(places: Places) {
 		log: say,
 	});
 	const bridgeCode = z.string().max(4096);
-	shared.handle(C.outsideState, () => outside.state());
+	shared.handle(C.outsideState, () => {
+		outside.look();
+		return outside.state();
+	});
 	shared.handle(C.outsideLink, (_caller, code) => outside.link(bridgeCode.parse(code)));
 	shared.handle(C.outsideEnable, (_caller, on) => outside.enable(z.boolean().parse(on)));
 	shared.handle(C.outsideForget, () => outside.forget());
@@ -400,7 +408,6 @@ export async function startService(places: Places) {
 		},
 	};
 
-	const control = await openControl(places.control, commands);
 	await go2rtcService.start(listResolvedCameras()).catch((error) => logError("go2rtc", error));
 	await disks.inspect();
 	await recording.clean();
@@ -418,6 +425,7 @@ export async function startService(places: Places) {
 		});
 	}
 	await openDoor();
+	const control = await openControl(places.control, commands);
 
 	let troubledSince = 0;
 	let reviving = false;
@@ -443,6 +451,7 @@ export async function startService(places: Places) {
 			recording.update();
 			reportWarnings();
 			watchBridge();
+			upgrades.tick();
 		}, UPDATE),
 		setInterval(() => void disks.inspect(), INSPECT),
 		setInterval(() => void recording.clean(), CLEAN),

@@ -26,6 +26,8 @@ const SUCCESS = "debug1: remote forward success for: listen /var/lib/mylocalcam-
 const link = { address: "203.0.113.10", port: 2222, hostKey: "AAAAhost", key: "PRIVATE\n" };
 let folder: string;
 let started: { args: string[]; process: Process }[];
+let said: { code: number | null; output: string };
+let questions: string[][];
 let changed: ReturnType<typeof vi.fn<() => void>>;
 function open() {
 	return createTunnel({
@@ -37,6 +39,10 @@ function open() {
 			started.push({ args, process });
 			return process as unknown as ChildProcess;
 		},
+		async ask(args) {
+			questions.push(args);
+			return said;
+		},
 		changed,
 	});
 }
@@ -46,6 +52,8 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	folder = mkdtempSync(path.join(tmpdir(), "mylocalcam-fora-"));
 	started = [];
+	questions = [];
+	said = { code: 255, output: "" };
 	changed = vi.fn<() => void>();
 });
 afterEach(() => {
@@ -73,6 +81,49 @@ it("is connected only when the other side opens the port", async () => {
 	expect(tunnel.status()).toBe("connected");
 	expect(tunnel.failure()).toBeNull();
 	expect(changed).toHaveBeenCalledOnce();
+	await tunnel.stop();
+});
+it("learns the version of the other side through a connection of its own", async () => {
+	said = { code: 0, output: "0.53.0\n" };
+	const tunnel = open();
+	tunnel.askVersion();
+	expect(questions).toEqual([]);
+	expect(tunnel.version()).toBeUndefined();
+	last().say(SUCCESS);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(tunnel.version()).toBe("0.53.0");
+	expect(changed).toHaveBeenCalledTimes(2);
+	expect(questions[0].slice(0, 2)).toEqual(["-F", "none"]);
+	expect(questions[0]).not.toContain("-R");
+	expect(questions[0].at(-1)).toBe("mylocalcam-bridge@203.0.113.10");
+	// Whoever looks at the screen all the time does not open a connection each time.
+	said = { code: 0, output: "0.54.0\n" };
+	tunnel.askVersion();
+	expect(questions).toHaveLength(1);
+	await vi.advanceTimersByTimeAsync(60_000);
+	tunnel.askVersion();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(tunnel.version()).toBe("0.54.0");
+	// A question without an answer changes nothing.
+	said = { code: 255, output: "" };
+	await vi.advanceTimersByTimeAsync(60_000);
+	tunnel.askVersion();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(tunnel.version()).toBe("0.54.0");
+	expect(changed).toHaveBeenCalledTimes(3);
+	await tunnel.stop();
+});
+it.each([
+	["an old package, whose key only says no", { code: 1, output: "" }, null],
+	["an answer that is not a version", { code: 0, output: "0.53.0; <b>" }, undefined],
+	["a connection that failed", { code: 255, output: "" }, undefined],
+	["a question that took too long", { code: null, output: "" }, undefined],
+])("understands %s", async (_what, answer, version) => {
+	said = answer;
+	const tunnel = open();
+	last().say(SUCCESS);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(tunnel.version()).toBe(version);
 	await tunnel.stop();
 });
 it.each([
