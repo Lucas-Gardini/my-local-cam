@@ -30,6 +30,8 @@ let access: Access;
 let stored: StoredDevice[];
 let bridge: WebSocketServer;
 let asked: string[];
+/** What go2rtc was told. */
+let told: string[];
 let listening: boolean;
 let home: string | null;
 /** The direct way, as the server sees it. */
@@ -40,6 +42,7 @@ beforeEach(async () => {
 	socket = path.join(folder, "fora.sock");
 	stored = [];
 	asked = [];
+	told = [];
 	home = null;
 	way = { open: true, ended: 0 };
 	bridge = new WebSocketServer({ port: 0, host: "127.0.0.1" });
@@ -47,6 +50,7 @@ beforeEach(async () => {
 	bridge.on("connection", (client, { url }) => {
 		asked.push(url ?? "");
 		client.on("message", (data) => {
+			told.push(String(data));
 			if (!String(data).includes("webrtc")) return client.send(Buffer.from([1, 2, 3]));
 			client.send(JSON.stringify({ type: "webrtc/candidate", value: "candidate:1 1 udp 1 127.0.0.1 8555 typ host" }));
 			client.send(JSON.stringify({ type: "webrtc/answer", value: "answer of go2rtc" }));
@@ -62,7 +66,7 @@ beforeEach(async () => {
 		local: () => home,
 		direct: {
 			ready: () => way.open,
-			checkOffer: (sdp) => sdp === "good",
+			cleanOffer: (sdp) => (sdp === "good" ? "clean" : null),
 			admit: async (answer) => (way.open ? { answer: `house: ${answer}`, end: () => void way.ended++ } : null),
 		},
 		changed: () => {},
@@ -237,8 +241,12 @@ it("arranges the video inside the house, and says nothing of go2rtc", async () =
 	const cookie = await enter(["sala"]);
 	const client = await watch(cookie, "camera=sala&path=direct");
 	client.send(offer("good"));
+	// Neither what was offered, nor what comes after it.
+	client.send(JSON.stringify({ type: "webrtc/candidate", value: "candidate:1 1 tcp 1 192.168.0.1 80 typ host" }));
+	client.send(offer("good"));
 	expect(JSON.parse(String((await once(client, "message"))[0]))).toEqual({ type: "webrtc/answer", value: "house: answer of go2rtc" });
 	expect(asked).toEqual(["/api/ws?src=Sala_low"]);
+	expect(told).toEqual([offer("clean")]);
 	expect(await open("camera=porta&path=direct", { cookie })).toBe(404);
 	expect(await open("camera=sala&path=direct", {})).toBe(401);
 	// Without the access, the video that goes another way also ends.
