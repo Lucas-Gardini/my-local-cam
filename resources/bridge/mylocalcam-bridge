@@ -51,7 +51,24 @@ reload_ssh() {
 	sshd -t || return 1
 	systemctl try-reload-or-restart ssh.service
 }
-end_sessions() { pkill -KILL -u "$USER_NAME" 2>/dev/null || true; }
+# Only what this user opened through ssh. A program in a container may have the same number, and must not be touched.
+SESSIONS="^(sshd(-session)?: $USER_NAME|(/bin/)?sh (-c )?/usr/lib/mylocalcam-bridge/enroll)"
+end_sessions() {
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		pkill -KILL -u "$USER_NAME" -f "$SESSIONS" 2>/dev/null || return 0
+		sleep 0.2
+	done
+}
+# A number that nobody has, far from 999 and its neighbors, which are common in containers (databases, mostly).
+free_number() {
+	for number in $(seq 899 -1 600); do
+		if getent passwd "$number" >/dev/null || getent group "$number" >/dev/null; then continue; fi
+		if pgrep -u "$number" >/dev/null || pgrep -G "$number" >/dev/null; then continue; fi
+		echo "$number"
+		return 0
+	done
+	return 1
+}
 
 # The names other sites answer by, one per line.
 other_sites() {
@@ -154,12 +171,12 @@ undo() {
 	reload_nginx || { left=1; echo "nginx was not reloaded, because its configuration has an error, and still answers as $name. Fix it and reload: nginx -t" >&2; }
 	reload_ssh || { left=1; echo "ssh was not reloaded, because its configuration has an error. See: sshd -t" >&2; }
 	if [ "$own" = yes ]; then certbot delete --non-interactive --cert-name "$name" >/dev/null 2>&1 || true; fi
-	# A session takes a moment to end, and holds the user until then.
-	for _ in 1 2 3 4 5 6 7 8 9 10; do
-		getent passwd "$USER_NAME" >/dev/null || break
+	if getent passwd "$USER_NAME" >/dev/null; then
 		end_sessions
-		userdel "$USER_NAME" >/dev/null 2>&1 || sleep 0.5
-	done
+		# Without force, a program of someone else with the same number would hold the user here.
+		userdel --force "$USER_NAME" >/dev/null 2>&1 || true
+	fi
+	if getent group "$USER_NAME" >/dev/null; then groupdel "$USER_NAME" >/dev/null 2>&1 || true; fi
 	if getent passwd "$USER_NAME" >/dev/null; then left=1; echo "The user $USER_NAME could not be removed. Use: sudo userdel $USER_NAME" >&2; fi
 	rm -rf "$HOME_DIR" "$CONFIG" "$WEBROOT"
 	return $left
@@ -232,7 +249,9 @@ setup() {
 	install -d -m 755 "$CONFIG" "$WEBROOT"
 	port=$(sshd -T | awk '$1 == "port" { print $2; exit }')
 	printf 'name=%s\naddress=%s\nport=%s\n' "$name" "$address" "$port" > "$SITE"
-	useradd --system --user-group --home-dir "$HOME_DIR" --no-create-home --shell /bin/sh --password '*' "$USER_NAME"
+	number=$(free_number) || fail "There is no free number for a new user."
+	groupadd --system --gid "$number" "$USER_NAME"
+	useradd --system --uid "$number" --gid "$number" --home-dir "$HOME_DIR" --no-create-home --shell /bin/sh --password '*' "$USER_NAME"
 	install -d -o "$USER_NAME" -g "$USER_NAME" -m 711 "$HOME_DIR"
 	visitors=$(awk '$1 == "user" { sub(/;$/, "", $2); print $2; exit }' /etc/nginx/nginx.conf)
 	install -d -o "$USER_NAME" -g "$(id -g "${visitors:-www-data}")" -m 710 "$DOOR"

@@ -90,9 +90,23 @@ falhas() {
 		must_fail "um ssh que só aceita outros nomes" "Add mylocalcam-bridge to the AllowUsers line" cameras.teste --address 127.0.0.1 --certificate /certificado
 		echo "AllowUsers root mylocalcam-bridge" > /etc/ssh/sshd_config.d/10.conf
 		before=$(shot)
+		# Um banco em contêiner tem só um número, que o sistema daria a um usuário novo.
+		neighbor() { systemd-run -q --unit="vizinho-$1" setpriv --reuid "$1" --regid "$1" --clear-groups sleep infinity; }
+		neighbors() { for uid in $numbers; do systemctl is-active -q "vizinho-$uid" || { echo "FALHOU: $1 derrubou um programa com o número $uid"; exit 1; }; done; }
+		numbers=
+		for uid in 899 $(seq 980 999); do getent passwd "$uid" >/dev/null || { neighbor "$uid"; numbers="$numbers $uid"; }; done
+		sleep 1; neighbors "o próprio teste"
 		mylocalcam-bridge setup cameras.teste --address 127.0.0.1 --certificate /certificado | grep -q "^mlcb1:" || { echo "FALHOU: com o nome liberado, não instalou"; exit 1; }
+		neighbors setup
+		own=$(id -u mylocalcam-bridge)
+		case " $numbers " in *" $own "*) echo "FALHOU: o usuário ficou com o número de outro programa"; exit 1 ;; esac
+		# Um contêiner que chega depois pode usar o mesmo número.
+		neighbor "$own"; numbers="$numbers $own"; sleep 1
+		mylocalcam-bridge link >/dev/null; neighbors link
 		old || { echo "FALHOU: instalar derrubou um site antigo"; exit 1; }
 		mylocalcam-bridge remove | grep -q "Everything was undone" && [ "$(shot)" = "$before" ] || { echo "FALHOU: remover deixou mudanças"; exit 1; }
+		neighbors remove
+		echo "ok: nenhum programa de outro com o mesmo número é encerrado"
 		echo "ok: instala com o nome liberado no ssh, e remover volta ao que era"
 		echo "Match User x" > /etc/ssh/sshd_config.d/zz.conf; echo "Invalido sim" >> /etc/ssh/sshd_config.d/zz.conf
 		before=$(shot)
@@ -206,6 +220,9 @@ ok "a casa seguiu funcionando sem internet"
 docker restart -t 5 "$vps" >/dev/null
 until_ok "a ligação volta depois de a VPS reiniciar" 90 page
 old || fail "o site antigo depois de reiniciar"
+on "$vps" "mylocalcam-bridge link" >/dev/null || fail "um código novo"
+until_ok "um código novo encerra a ligação anterior" 15 offline
+until_ok "a casa diz que não é mais aceita" 90 says "no longer accepts"
 }
 
 # Sem nada escrito, os três.
