@@ -94,14 +94,15 @@ export function openOutside({
 	timer.unref();
 	let active: { entry: ReturnType<typeof createEntry>; direct: ReturnType<typeof createDirect>; tunnel: ReturnType<typeof createTunnel> } | null = null;
 	let disposed = false;
+	/** How many times it was turned off. */
+	let offs = 0;
 	let queue: Promise<unknown> = Promise.resolve();
 
 	async function stop() {
 		const closing = active;
 		active = null;
-		await closing?.tunnel.stop();
-		await closing?.entry.close();
-		await closing?.direct.close();
+		// Who is watching leaves now. ssh may take seconds to end.
+		await Promise.all([closing?.entry.close(), closing?.direct.close(), closing?.tunnel.stop()]);
 	}
 	async function start() {
 		const { enabled, link } = store.store;
@@ -113,6 +114,11 @@ export function openOutside({
 		await entry.listenAt(socket);
 		// Without it, the video goes on through the server in the cloud.
 		await direct.listen(home.port, home.host).catch((error: Error) => log(`outside access: no direct video in the house: ${error.message}`));
+		// Turned off meanwhile, without waiting for this.
+		if (disposed || !store.store.enabled) {
+			await Promise.all([entry.close(), direct.close()]);
+			return;
+		}
 		try {
 			active = { entry, direct, tunnel: createTunnel({ link: secret, folder: run, socket, spawn, ask, changed }) };
 		} catch (error) {
@@ -177,6 +183,21 @@ export function openOutside({
 		await stop();
 		await start();
 	}
+	/** At once, also while the VPS makes a new link wait: that one then ends turned off. */
+	async function turnOff(): Promise<OutsideState> {
+		try {
+			store.store = { ...store.store, enabled: false };
+			offs++;
+			access.cancel();
+			const stopping = stop();
+			queue = Promise.all([queue, stopping]).catch(() => {});
+			changed();
+			await stopping;
+			return state();
+		} finally {
+			changed();
+		}
+	}
 	const ready = start().catch((error: Error) => log(`outside access: ${error.message}`));
 	queue = ready;
 
@@ -186,17 +207,26 @@ export function openOutside({
 		state,
 		/** Somebody is looking: the version may have changed. */
 		look: () => active?.tunnel.askVersion(),
-		link: (typed: string) =>
-			change(async () => {
+		link(typed: string) {
+			const before = offs;
+			return change(async () => {
 				const code = decodeBridgeCode(typed);
 				if (!code) throw new Error(t("Este não é um código da VPS. Copie-o inteiro e tente de novo."));
 				const { key, publicKey } = await createKey(run);
 				await enroll(code, publicKey, run);
 				const { address, port, hostKey, name } = code;
-				await save({ ...store.store, enabled: true, link: { name, secret: cipher.encrypt(JSON.stringify({ address, port, hostKey, key })) } });
-			}),
-		enable: (on: boolean) => change(() => save({ ...store.store, enabled: on && !!store.store.link })),
-		forget: () => change(() => save(EMPTY)),
+				await save({ ...store.store, enabled: offs === before, link: { name, secret: cipher.encrypt(JSON.stringify({ address, port, hostKey, key })) } });
+			});
+		},
+		enable(on: boolean) {
+			const before = offs;
+			// What was asked before turning off, and waited, does not turn it on again.
+			return on ? change(() => save({ ...store.store, enabled: offs === before && !!store.store.link })) : turnOff();
+		},
+		async forget() {
+			await turnOff();
+			return change(() => save(EMPTY));
+		},
 		pair: (cameraIds: string[], { recordings = false, control = false }: OutsidePermissions = {}) =>
 			change(async () => {
 				if (!active) throw new Error(t("Acesso desligado."));
@@ -219,7 +249,7 @@ export function openOutside({
 		async dispose() {
 			disposed = true;
 			clearInterval(timer);
-			await queue;
+			await Promise.all([queue, stop()]);
 			await stop();
 		},
 	};
