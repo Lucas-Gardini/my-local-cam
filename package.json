@@ -1,7 +1,7 @@
 {
 	"name": "mylocalcam",
 	"productName": "MyLocalCam",
-	"version": "0.52.1",
+	"version": "0.52.2",
 	"description": "Visualizador local de câmeras ONVIF, RTSP e XMEye",
 	"main": "./out/main/index.js",
 	"type": "module",
@@ -59,7 +59,8 @@
 		"tailwindcss": "^3.4.17",
 		"typescript": "^7.1.2",
 		"vite": "^8.4.6",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"werift": "^0.29.5"
 	},
 	"allowScripts": {
 		"esbuild@0.25.12": true,

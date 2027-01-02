@@ -1692,6 +1692,8 @@ async function checkAway(run, server) {
 		await android.page(`document.querySelector('[aria-label="Trocar a qualidade"]').click()`);
 		await until(android.page, way("Rede de casa"), "O vídeo não passou para a rede de casa", 20_000);
 		assert.equal(await android.page(videos), 1, "Ficaram dois vídeos da mesma câmera");
+		assert.ok(internet.seen.some(url => url.includes("path=data&formats=")), "Missing local MSE negotiation");
+		assert.equal(await android.page("window.links.some(l => l.sctp?.state === 'connected')"), true, "No active data channel");
 		await android.photo("em casa");
 		await android.page("window.links.forEach(l => l.close())");
 		await until(android.page, `${way("Internet")} && ${playing} && !document.querySelector("video.direct")`, "O vídeo não voltou pela internet", 8000);

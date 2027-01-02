@@ -102,7 +102,7 @@ An address on the internet for the recording server, through a VPS of yours, wit
 
 The app keeps its own page on the phone to open at once, and never a picture. When the server has a new version, it shows **Updating the app…** and opens again by itself.
 
-On the home Wi-Fi, the video comes straight from the server, and goes back to the internet when the phone leaves. The enlarged camera says which: **Home network** or **Internet**. If the server has a firewall, allow TCP port 8391 from the home network only; with it closed, everything works through the internet. H.265 cameras always use the internet, and those with AAC sound change to it when the sound is turned on.
+On home Wi-Fi, the app tries to stream directly from the server, including H.265 video and AAC audio when supported by the browser. Authorization still needs internet access. The enlarged camera shows **Home network** or **Internet**. If the direct connection fails or you leave home, video switches back to the internet. If the server has a firewall, allow UDP ports 8392–8423 from the home network only. The previous transport uses TCP 8391. Do not forward these ports on your router.
 
 Access expires after 14 days without use, and removing a phone ends its video at once. Up to 3 phones watch at the same time, each with one HD video. These phones are separate from the ones of the local network.
 

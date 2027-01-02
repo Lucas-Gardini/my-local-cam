@@ -58,6 +58,138 @@ export function createWatch({ now, asking, reaching, opening, silence }) {
 	};
 }
 
+// Each camera keeps its own authorized WebSocket. Only the local transport is shared.
+let shared;
+function acquire() {
+	if (!shared || shared.next > 1023) {
+		const link = new RTCPeerConnection({ iceServers: [] });
+		const ready = {};
+		ready.promise = new Promise(resolve => { ready.resolve = resolve; });
+		shared = { link, next: 0, count: 0, ready };
+	}
+	const group = shared;
+	const id = group.next++;
+	group.count++;
+	const channel = group.link.createDataChannel("video", { negotiated: true, id });
+	channel.binaryType = "arraybuffer";
+	return { group, channel, id, release() {
+		channel.close();
+		if (--group.count) return;
+		if (shared === group) shared = null;
+		group.link.close();
+	} };
+}
+
+export function assembleVideo(append) {
+	let parts = [];
+	let size = 0;
+	return (packet) => {
+		const bytes = new Uint8Array(packet);
+		size += bytes.length - 1;
+		if (bytes.length < 2 || bytes[0] > 1 || size > 8 * 1024 * 1024) throw Error("Invalid video fragment");
+		parts.push(bytes.subarray(1));
+		if (!bytes[0]) return;
+		const combined = new Uint8Array(size);
+		let offset = 0;
+		for (const part of parts) {
+			combined.set(part, offset);
+			offset += part.length;
+		}
+		parts = [];
+		size = 0;
+		append(combined.buffer);
+	};
+}
+
+export function openDataVideo({ address, formats, connected, shown, ended, VideoMSE }) {
+	const { group, channel, id, release } = acquire();
+	const { link, ready } = group;
+	const socket = new WebSocket(`${address}&formats=${encodeURIComponent(formats)}`);
+	const video = document.createElement("video");
+	Object.assign(video, { muted: true, autoplay: true, playsInline: true, className: "direct" });
+	const near = { video, shown: false, sound: false, close };
+	const watch = createWatch({ now: () => performance.now(), asking: 6000, reaching: 3000, opening: 10000, silence: 3000 });
+	let answered = false;
+	let over = false;
+	let started = false;
+	let opened = false;
+	function stop() {
+		over = true;
+		clearInterval(timer);
+		if (!id && !answered) ready.resolve(null);
+		socket.close();
+		release();
+	}
+	function close() {
+		if (!over) stop();
+		video.removeAttribute("src");
+		video.srcObject = null;
+		video.remove();
+	}
+	function end(reason) {
+		if (over) return;
+		stop();
+		ended(reason ?? (channel.readyState === "open" ? "camera" : "network"));
+	}
+	const timer = setInterval(() => {
+		const connected = channel.readyState === "open";
+		const pictures = video.videoWidth && !video.paused ? video.currentTime : 0;
+		const state = watch.seen(pictures, !document.hidden, connected ? "connected" : answered ? "answered" : "asked");
+		if (state === "lost") end(near.shown || !connected ? "network" : "camera");
+		else if (state === "playing" && !near.shown && video.videoWidth) {
+			near.shown = true;
+			shown();
+		}
+	}, 250);
+	async function start() {
+		if (started || over || !opened || socket.readyState !== WebSocket.OPEN) return;
+		started = true;
+		try {
+			if (!id) {
+				await link.setLocalDescription(await link.createOffer());
+				if (!over) socket.send(JSON.stringify({ id, offer: link.localDescription.sdp }));
+			} else {
+				const peer = await ready.promise;
+				if (!peer) return end("network");
+				answered = true;
+				if (!over) socket.send(JSON.stringify({ id, peer }));
+			}
+		} catch { end("network"); }
+	}
+	socket.onopen = start;
+	socket.onmessage = async ({ data }) => {
+		try {
+			const { peer, sdp } = JSON.parse(data);
+			await link.setRemoteDescription({ type: "answer", sdp });
+			answered = true;
+			ready.resolve(peer);
+		} catch { end("network"); }
+	};
+	socket.onclose = () => end();
+	channel.onopen = () => { if (!over) connected(); };
+	channel.onclose = channel.onerror = () => end("network");
+	video.onerror = () => end("format");
+	const mse = new VideoMSE(video, {
+		isActive: () => !over,
+		isCurrent: handler => handler === mse.appendBuffer,
+		onOpen() { opened = true; start(); },
+		onError: () => end("camera"),
+	});
+	const receive = assembleVideo(mse.appendBuffer);
+	channel.onmessage = ({ data }) => {
+		if (over) return;
+		try {
+			if (typeof data !== "string") return receive(data);
+			const { type, value } = JSON.parse(data);
+			if (type !== "mse") return end("camera");
+			near.sound = /mp4a|flac|opus|alaw|ulaw/i.test(value);
+			mse.addSourceBuffer(value);
+		} catch { end("format"); }
+	};
+	video.play().catch(() => {});
+	return near;
+}
+
 /** go2rtc accepts the sound alone when it cannot send the format of the picture, and says nothing. */
 export function carriesPicture(sdp) {
 	const video = /^m=video [1-9][\s\S]*?(?=^m=|$(?![\s\S]))/m.exec(sdp)?.[0];
