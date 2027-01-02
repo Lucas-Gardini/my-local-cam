@@ -57,3 +57,47 @@ if (typeof registerProcessor === "function")
 			}
 		},
 	);
+
+/** In the page: the microphone is open only between `start` and `stop`. */
+export function createVoice({ opened, part, failed }) {
+	let current = null;
+	const silence = (stream) => stream?.getTracks().forEach((track) => track.stop());
+	function stop() {
+		const ending = current;
+		current = null;
+		silence(ending?.stream);
+		ending?.context.close().catch(() => {});
+	}
+	/** The browser may take long to give it, and by then this voice may have ended for any reason. */
+	async function listen(mine) {
+		const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+		if (current === mine) mine.stream = stream;
+		else silence(stream);
+		return stream;
+	}
+	return {
+		stop,
+		async start() {
+			stop();
+			// An iPhone only lets it work if it is born in the touch itself.
+			const mine = { context: new AudioContext(), stream: null };
+			current = mine;
+			try {
+				const [stream] = await Promise.all([listen(mine), mine.context.audioWorklet.addModule("/microphone.js")]);
+				if (current !== mine) return;
+				stream.getTracks()[0].addEventListener("ended", () => current === mine && failed());
+				const { context } = mine;
+				const filter = new BiquadFilterNode(context, { type: "lowpass", frequency: 3400 });
+				const voice = new AudioWorkletNode(context, "voice", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+				voice.port.onmessage = ({ data }) => current === mine && part(data);
+				context.createMediaStreamSource(stream).connect(filter).connect(voice);
+				await context.resume();
+				if (current === mine) opened();
+			} catch (error) {
+				if (current !== mine) return;
+				stop();
+				failed(error);
+			}
+		},
+	};
+}

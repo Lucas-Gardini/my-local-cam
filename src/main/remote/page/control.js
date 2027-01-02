@@ -1,5 +1,6 @@
 // Moving the camera on screen and speaking through it, for who has that permission.
 import { button, element } from "/dom.js";
+import { createVoice } from "/microphone.js";
 import { t } from "/text.js";
 import { createHold } from "/view.js";
 
@@ -45,47 +46,6 @@ function holdable(node, start, end) {
 		clearTimeout(keyTimer);
 		end();
 	});
-}
-
-/** The microphone is open only between `start` and `stop`. */
-function createVoice({ opened, part, failed }) {
-	let current = null;
-	function stop() {
-		const ending = current;
-		current = null;
-		for (const track of ending?.stream?.getTracks() ?? []) track.stop();
-		ending?.context.close().catch(() => {});
-	}
-	return {
-		stop,
-		async start() {
-			stop();
-			// An iPhone only lets it work if it is born in the touch itself.
-			const mine = { context: new AudioContext(), stream: null };
-			current = mine;
-			try {
-				const [stream] = await Promise.all([
-					navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }),
-					mine.context.audioWorklet.addModule("/microphone.js"),
-				]);
-				mine.stream = stream;
-				// The finger went up while the browser was asking.
-				if (current !== mine) return void stream.getTracks().forEach((track) => track.stop());
-				stream.getTracks()[0].addEventListener("ended", () => current === mine && failed());
-				const { context } = mine;
-				const filter = new BiquadFilterNode(context, { type: "lowpass", frequency: 3400 });
-				const voice = new AudioWorkletNode(context, "voice", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
-				voice.port.onmessage = ({ data }) => current === mine && part(data);
-				context.createMediaStreamSource(stream).connect(filter).connect(voice);
-				await context.resume();
-				if (current === mine) opened();
-			} catch (error) {
-				if (current !== mine) return mine.stream?.getTracks().forEach((track) => track.stop());
-				stop();
-				failed(error);
-			}
-		},
-	};
 }
 
 /** `video` is silent while somebody speaks, or its sound would go back into the microphone. */

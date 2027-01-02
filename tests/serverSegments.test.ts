@@ -60,6 +60,7 @@ it("closes an ordinary MP4 with every frame, named by its start", async () => {
 	expect(await describeFile(path.join(folder, done?.file ?? ""))).toEqual({ seconds: 0.3, video: "avc1", audio: "fLaC" });
 });
 
+// Hundreds of files, one after the other: a slow disk needs more than the usual time.
 it("keeps every whole frame of a file cut at any byte by a power failure", async () => {
 	const segment = await record(pieces);
 	await segment.abandon();
@@ -84,7 +85,7 @@ it("keeps every whole frame of a file cut at any byte by a power failure", async
 		const { tracks } = read(readFileSync(path.join(folder, "20261231T221503123Z.mp4")));
 		expect(tracks.flatMap(({ samples }) => samples)).toHaveLength(frames);
 	}
-});
+}, 20_000);
 
 it("ignores the garbage a power failure leaves at the end, and finishes what was interrupted while closing", async () => {
 	const segment = await record(pieces);

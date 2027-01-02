@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain script of the remote page
-import { aLaw, createEncoder } from "../src/main/remote/page/microphone.js";
+import { aLaw, createEncoder, createVoice } from "../src/main/remote/page/microphone.js";
 // @ts-expect-error plain script of the remote page
 import { createHold } from "../src/main/remote/page/view.js";
 
@@ -68,4 +68,107 @@ it.each([48_000, 44_100, 16_000, 8000])("turns %i samples a second into 8000, in
 	const rises = heard.filter((level, index) => index > 0 && heard[index - 1] < 0 && level >= 0).length;
 	expect(Math.abs((rises * 8000) / heard.length - 440)).toBeLessThan(6);
 	expect(Math.max(...heard)).toBeGreaterThan(15_000);
+});
+
+describe("the microphone", () => {
+	const deferred = <T>() => Promise.withResolvers<T>();
+	let asked: ReturnType<typeof deferred<unknown>>;
+	let loaded: ReturnType<typeof deferred<void>>;
+	let contexts: { close: ReturnType<typeof vi.fn> }[];
+	let track: { stop: ReturnType<typeof vi.fn>; addEventListener(name: string, heard: () => void): void };
+	let unplug: () => void;
+	const told = { opened: vi.fn(), part: vi.fn(), failed: vi.fn() };
+	const settle = () => vi.advanceTimersByTimeAsync(0);
+	const give = () => asked.resolve({ getTracks: () => [track] });
+	beforeEach(() => {
+		vi.clearAllMocks();
+		asked = deferred();
+		loaded = deferred();
+		contexts = [];
+		track = { stop: vi.fn(), addEventListener: (_, heard) => (unplug = heard) };
+		const node = { connect: () => node, port: {} };
+		vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => asked.promise } });
+		vi.stubGlobal("AudioContext", class {
+			audioWorklet = { addModule: () => loaded.promise };
+			close = vi.fn(async () => {});
+			resume = async () => {};
+			createMediaStreamSource = () => node;
+			constructor() {
+				contexts.push(this);
+			}
+		});
+		for (const name of ["BiquadFilterNode", "AudioWorkletNode"]) vi.stubGlobal(name, function () { return node; });
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("closes the one that arrives after the script of the sound failed", async () => {
+		const voice = createVoice(told);
+		void voice.start();
+		loaded.reject(new Error("no network"));
+		await settle();
+		expect(told.failed).toHaveBeenCalledOnce();
+		give();
+		await settle();
+		expect(track.stop).toHaveBeenCalledOnce();
+		expect(told.opened).not.toHaveBeenCalled();
+		expect(contexts[0].close).toHaveBeenCalledOnce();
+	});
+	it.each(["before", "after", "never"])("closes the one allowed after the finger went up, with the script loaded %s", async (script) => {
+		const voice = createVoice(told);
+		void voice.start();
+		if (script === "before") loaded.resolve();
+		await settle();
+		voice.stop();
+		give();
+		await settle();
+		expect(track.stop).toHaveBeenCalledOnce();
+		if (script === "after") loaded.resolve();
+		else loaded.reject(new Error("no network"));
+		await settle();
+		expect(told.opened).not.toHaveBeenCalled();
+		expect(told.failed).not.toHaveBeenCalled();
+	});
+	it("closes it when the finger goes up, or the script fails, with the microphone already open", async () => {
+		const voice = createVoice(told);
+		void voice.start();
+		give();
+		await settle();
+		expect(track.stop).not.toHaveBeenCalled();
+		voice.stop();
+		expect(track.stop).toHaveBeenCalledOnce();
+		void voice.start();
+		await settle();
+		loaded.reject(new Error("no network"));
+		await settle();
+		expect(track.stop).toHaveBeenCalledTimes(2);
+		expect(told.failed).toHaveBeenCalledOnce();
+	});
+	it("a new touch closes the one of the touch before, and a refusal opens nothing", async () => {
+		const voice = createVoice(told);
+		void voice.start();
+		const first = asked;
+		asked = deferred();
+		void voice.start();
+		first.resolve({ getTracks: () => [track] });
+		await settle();
+		expect(track.stop).toHaveBeenCalledOnce();
+		asked.reject(Object.assign(new Error("no"), { name: "NotAllowedError" }));
+		await settle();
+		expect(told.failed).toHaveBeenCalledWith(expect.objectContaining({ name: "NotAllowedError" }));
+		expect(contexts.every(({ close }) => close.mock.calls.length === 1)).toBe(true);
+	});
+	it("opens with both, and says when the microphone goes away", async () => {
+		const voice = createVoice(told);
+		void voice.start();
+		give();
+		loaded.resolve();
+		await settle();
+		expect(told.opened).toHaveBeenCalledOnce();
+		unplug();
+		expect(told.failed).toHaveBeenCalledOnce();
+		voice.stop();
+		unplug();
+		expect(told.failed).toHaveBeenCalledOnce();
+		expect(track.stop).toHaveBeenCalledOnce();
+	});
 });
