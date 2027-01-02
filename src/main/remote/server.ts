@@ -1,6 +1,6 @@
 import { t } from "@shared/i18n";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, isIP } from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
@@ -14,7 +14,6 @@ import type { RemoteLayout } from "./shared";
 import { type Admit, openUpstream } from "./upstream";
 import { createHeaderRepair } from "./videoHeader";
 
-const COOKIE = "mlc";
 const MAX_WATCHERS = 4;
 const MAX_STREAMS_PER_DEVICE = 9;
 const MAX_REQUESTS = 4;
@@ -25,7 +24,7 @@ const MAX_FILES_PER_DEVICE = 12;
 const FILE_SILENCE = 5 * 60_000;
 const PORT_BUSY = "EADDRINUSE";
 
-interface SharedCamera {
+export interface SharedCamera {
 	id: string;
 	name: string;
 	orientation: Orientation;
@@ -40,6 +39,21 @@ export interface Recordings {
 	cut(camera: string): Promise<void>;
 	warnings(): RecordingWarning[];
 }
+interface Entrance {
+	/** The only name it answers by, always in HTTPS. */
+	name: string;
+	/** Seconds the cookie lasts. */
+	maxAge: number;
+	watchers: number;
+	highPerDevice: number;
+}
+/** The video inside the house, without going through the internet. */
+export interface Direct {
+	ready(): boolean;
+	checkOffer(sdp: string): boolean;
+	/** Null when the phone would have nowhere to call. */
+	admit(answer: string): Promise<{ answer: string; end(): void } | null>;
+}
 interface Dependencies {
 	access: Access;
 	/** Only the cameras the user chose to share with this device. */
@@ -51,11 +65,19 @@ interface Dependencies {
 	hostname?(): string | null;
 	admit?: Admit;
 	recordings?: Recordings;
+	/** For who comes from the internet, through the server in the cloud. Without it, the rules of the local network. */
+	entrance?: Entrance;
+	direct?: Direct;
+	/** The page in the local network, for who comes from the internet. */
+	local?(): string | null;
 	assets: Record<string, { type: string; body: string | Buffer }>;
 }
 interface Stream {
 	deviceId: string;
 	cameraId: string;
+	high: boolean;
+	/** Only keeps the access: the video goes another way. */
+	direct: boolean;
 	client: WebSocket;
 	alive: boolean;
 	close(): void;
@@ -67,7 +89,10 @@ const requestSchema = z.union([
 	z.strictObject({ type: z.literal("mjpeg") }),
 ]);
 
-const HEADERS = {
+/** Only through the way that leaves nothing else pass. */
+const offerSchema = z.strictObject({ type: z.literal("webrtc/offer"), value: z.string() });
+
+export const HEADERS = {
 	"Cache-Control": "no-store",
 	"Content-Security-Policy":
 		"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -86,10 +111,48 @@ function deviceName(agent = ""): string {
 	if (/Linux/.test(agent)) return "Linux";
 	return t("Aparelho");
 }
-const tokenOf = (request: IncomingMessage) =>
-	new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{43})(?:;|$)`).exec(request.headers.cookie ?? "")?.[1] ?? "";
-const sameOrigin = (request: IncomingMessage) =>
-	!!request.headers.host && request.headers.origin === `http://${request.headers.host}`;
+
+/** What changes between the two ways in. */
+interface Rules {
+	knows(request: IncomingMessage): boolean;
+	/** The answer to who calls it by another name. */
+	stranger: number;
+	scheme: "http" | "https";
+	address(request: IncomingMessage): string;
+	cookie: { name: string; end: string };
+	watchers: number;
+	highPerDevice: number;
+}
+const localRules = (hostname?: () => string | null): Rules => ({
+	knows(request) {
+		const host = request.headers.host?.toLowerCase();
+		const port = request.socket.localPort;
+		const address = request.socket.localAddress?.replace(/^::ffff:/i, "");
+		const name = hostname?.();
+		return (!!address && host === `${address}:${port}`) ||
+			(address === "127.0.0.1" && host === `localhost:${port}`) ||
+			(!!name && (host === `${name}:${port}` || host === `${name}.:${port}`));
+	},
+	stranger: 403,
+	scheme: "http",
+	address: (request) => request.socket.remoteAddress ?? "",
+	cookie: { name: "mlc", end: `Max-Age=${30 * 24 * 60 * 60}` },
+	watchers: MAX_WATCHERS,
+	highPerDevice: MAX_STREAMS_PER_DEVICE,
+});
+const entranceRules = ({ name, maxAge, watchers, highPerDevice }: Entrance): Rules => ({
+	knows: (request) => request.headers.host?.toLowerCase() === name,
+	stranger: 421,
+	scheme: "https",
+	// Only for the limits and to show in the list: nobody gets in because of it.
+	address(request) {
+		const address = String(request.headers["x-real-ip"] ?? "");
+		return isIP(address) ? address : "";
+	},
+	cookie: { name: "__Host-mlc", end: `Max-Age=${maxAge}; Secure` },
+	watchers,
+	highPerDevice,
+});
 
 async function readBody(request: IncomingMessage) {
 	let body = "";
@@ -108,24 +171,23 @@ export function createRemoteServer(deps: Dependencies) {
 	const streams = new Set<Stream>();
 	/** Recorded files on their way to a device. */
 	const files = new Set<{ deviceId: string; cameraId: string; response: ServerResponse }>();
-	function expectedHost(request: IncomingMessage): boolean {
-		const host = request.headers.host?.toLowerCase();
-		const port = request.socket.localPort;
-		const address = request.socket.localAddress?.replace(/^::ffff:/i, "");
-		const hostname = deps.hostname?.();
-		return (!!address && host === `${address}:${port}`) ||
-			(address === "127.0.0.1" && host === `localhost:${port}`) ||
-			(!!hostname && (host === `${hostname}:${port}` || host === `${hostname}.:${port}`));
-	}
+	const rules = deps.entrance ? entranceRules(deps.entrance) : localRules(deps.hostname);
+	const tokenPattern = new RegExp(`(?:^|;\\s*)${rules.cookie.name}=([\\w-]{43})(?:;|$)`);
+	const sameOrigin = ({ headers }: IncomingMessage) => !!headers.host && headers.origin === `${rules.scheme}://${headers.host}`;
 	const watchers = () => new Set([...streams].map((stream) => stream.deviceId));
+	/** Whether others already hold every place. */
+	function full(deviceId: string) {
+		const active = watchers();
+		return !active.has(deviceId) && active.size >= rules.watchers;
+	}
 
 	function authorize(request: IncomingMessage) {
-		const token = tokenOf(request);
-		const device = token ? deps.access.device(token) : null;
-		return device && { device, token };
+		const token = tokenPattern.exec(request.headers.cookie ?? "")?.[1];
+		const device = token ? deps.access.device(token, rules.address(request)) : null;
+		return token && device ? { device, token } : null;
 	}
 	const cookie = (token: string) =>
-		`${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${30 * 24 * 60 * 60}`;
+		`${rules.cookie.name}=${token}; Path=/; HttpOnly; SameSite=Strict; ${rules.cookie.end}`;
 
 	/** The answer never says where a file is, and nothing here changes the cameras or the recordings. */
 	async function replay(request: IncomingMessage, response: ServerResponse, recordings: Recordings, send: (status: number, body?: string, headers?: object) => void) {
@@ -161,16 +223,18 @@ export function createRemoteServer(deps: Dependencies) {
 	async function handle(request: IncomingMessage, response: ServerResponse) {
 		const send = (status: number, body: string | Buffer = "", headers = {}) =>
 			response.writeHead(status, { ...HEADERS, ...headers }).end(body);
-		if (!expectedHost(request)) return send(403);
+		if (!rules.knows(request)) return send(rules.stranger);
 		const path = (request.url ?? "").split("?")[0];
 		if (path === "/api/pair") {
 			if (request.method !== "POST") return send(405);
 			if (!sameOrigin(request)) return send(403);
 			const { code } = z.object({ code: z.string().max(32) }).parse(JSON.parse(await readBody(request)));
+			const address = rules.address(request);
+			if (deps.access.mustWait(address)) return send(429);
 			const token = deps.access.redeem(
 				code,
 				deviceName(request.headers["user-agent"]),
-				request.socket.remoteAddress ?? "",
+				address,
 			);
 			if (!token) return send(403);
 			deps.changed();
@@ -189,13 +253,14 @@ export function createRemoteServer(deps: Dependencies) {
 		const recordings = !!deps.recordings && session.device.recordings !== false;
 		const names = new Set(allowed.map(({ name }) => name));
 		const warnings = recordings && !locked ? deps.recordings?.warnings().filter((warning) => warning.kind !== "camera" || names.has(warning.name)) : [];
-		return send(200, JSON.stringify({ locked, cameras, layouts: deps.layouts(allowed), recordings, warnings }), {
+		return send(200, JSON.stringify({ locked, cameras, layouts: deps.layouts(allowed), recordings, warnings, busy: full(session.device.id), direct: deps.direct?.ready() ?? false, local: deps.local?.() }), {
 			"Content-Type": "application/json",
 			"Set-Cookie": cookie(session.token),
 		});
 	}
 
-	const server = createServer((request, response) => {
+	// Node looks for slow requests every 30 s, and a stranger could hold every place until then.
+	const server = createServer(deps.entrance ? { connectionsCheckingInterval: 2000 } : {}, (request, response) => {
 		handle(request, response).catch(() => {
 			if (!response.headersSent) response.writeHead(400, HEADERS);
 			response.end();
@@ -204,16 +269,31 @@ export function createRemoteServer(deps: Dependencies) {
 	server.maxConnections = 100;
 	server.headersTimeout = 10_000;
 	server.requestTimeout = 10_000;
-	// A port forwarded in the router by mistake must not open the cameras to the internet.
-	server.on("connection", (socket) => {
-		if (!isPrivateAddress(socket.remoteAddress)) socket.destroy();
-	});
+	if (deps.entrance) {
+		// nginx keeps its connections for 60 s, and must be the one to close them.
+		server.keepAliveTimeout = 75_000;
+		// It keeps some of them open for each of its processes.
+		server.maxConnections = 200;
+	} else {
+		// A port forwarded in the router by mistake must not open the cameras to the internet.
+		server.on("connection", (socket) => {
+			if (!isPrivateAddress(socket.remoteAddress)) socket.destroy();
+		});
+	}
 
 	server.on("error", () => {}); // listen() reports its own failures
 
 	const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+	const offers = new WebSocketServer({ noServer: true, maxPayload: 65_536 });
 	server.on("upgrade", (request, socket: Duplex, head) => {
 		socket.on("error", () => socket.destroy());
+		try {
+			upgrade(request, socket, head);
+		} catch {
+			socket.end("HTTP/1.1 500 Failed\r\nConnection: close\r\n\r\n");
+		}
+	});
+	function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer) {
 		const refuse = (status: number): void => {
 			socket.end(`HTTP/1.1 ${status} Refused\r\nConnection: close\r\n\r\n`);
 		};
@@ -221,31 +301,51 @@ export function createRemoteServer(deps: Dependencies) {
 		if (!URL.canParse(request.url ?? "", "http://local")) return refuse(400);
 		const { pathname, searchParams } = new URL(request.url ?? "", "http://local");
 		if (pathname !== "/ws") return refuse(404);
-		if (!expectedHost(request) || !sameOrigin(request)) return refuse(403);
+		if (!rules.knows(request)) return refuse(rules.stranger);
+		if (!sameOrigin(request)) return refuse(403);
 		const session = authorize(request);
 		if (!session) return refuse(401);
 		if (deps.isLocked()) return refuse(423);
 		const camera = deps.cameras(session.device).find((entry) => entry.id === searchParams.get("camera"));
 		if (!camera) return refuse(404);
-		const active = watchers();
-		const own = [...streams].filter((stream) => stream.deviceId === session.device.id).length;
-		if ((!active.has(session.device.id) && active.size >= MAX_WATCHERS) || own >= MAX_STREAMS_PER_DEVICE)
-			return refuse(503);
-		const source = searchParams.get("quality") === "high" ? camera.highStreamName : camera.lowStreamName;
-		sockets.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera.id, source));
-	});
+		const formats = searchParams.get("formats");
+		const first = formats === null ? null : requestSchema.safeParse({ type: "mse", value: formats });
+		if (first && !first.success) return refuse(400);
+		const direct = searchParams.get("path") === "direct";
+		if (direct && !deps.direct?.ready()) return refuse(404);
+		const own = [...streams].filter((stream) => stream.deviceId === session.device.id && stream.direct === direct);
+		if (full(session.device.id)) return refuse(503);
+		const high = searchParams.get("quality") === "high";
+		// One that is saying goodbye no longer counts: changing cameras opens the next at the same time.
+		const inHigh = own.filter((stream) => stream.high && stream.client.readyState === WebSocket.OPEN);
+		const crowded = high && !direct && inHigh.length >= rules.highPerDevice ? inHigh : own.length >= MAX_STREAMS_PER_DEVICE ? own : [];
+		if (crowded.length) {
+			// A phone that changes network leaves its video behind, and comes back for the same camera.
+			const lost = crowded.find((stream) => stream.cameraId === camera.id);
+			if (!lost) return refuse(503);
+			lost.close();
+		}
+		if (direct) return offers.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, null));
+		sockets.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, first?.data));
+	}
 
-	function relay(client: WebSocket, deviceId: string, cameraId: string, source: string) {
-		let requests = 0;
+	function relay(client: WebSocket, deviceId: string, camera: SharedCamera, high: boolean, first?: z.infer<typeof requestSchema> | null) {
+		/** Null: this one only arranges the video, which goes straight through the network of the house. */
+		const direct = first === null ? deps.direct : undefined;
+		let route: { end(): void } | null = null;
+		let requests = first ? 1 : 0;
 		const stream: Stream = {
 			deviceId,
-			cameraId,
+			cameraId: camera.id,
+			high,
+			direct: !!direct,
 			client,
 			alive: true,
 			close() {
 				if (!streams.delete(stream)) return;
 				client.terminate();
 				upstream.close();
+				route?.end();
 				deps.changed();
 			},
 		};
@@ -254,28 +354,43 @@ export function createRemoteServer(deps: Dependencies) {
 			stream.alive = true;
 		});
 		client.on("message", (data, binary) => {
-			if (binary || requests >= MAX_REQUESTS) return;
+			if (binary || requests >= (direct ? 1 : MAX_REQUESTS)) return;
 			let text: string;
 			try {
-				text = JSON.stringify(requestSchema.parse(JSON.parse(String(data))));
+				const asked = (direct ? offerSchema : requestSchema).parse(JSON.parse(String(data)));
+				if (asked.type === "webrtc/offer" && !direct?.checkOffer(asked.value)) return stream.close();
+				text = JSON.stringify(asked);
 			} catch {
 				return;
 			}
 			requests++;
 			upstream.send(text);
 		});
+		/** Of what go2rtc says, only the answer matters, and with another address. */
+		async function arrange(way: Direct, data: string | Buffer) {
+			const { type, value } = typeof data === "string" ? (JSON.parse(data) as { type?: string; value?: unknown }) : {};
+			if (type === "error") return client.send(JSON.stringify({ type, value: "webrtc" }));
+			if (type !== "webrtc/answer") return;
+			const admitted = await way.admit(String(value));
+			if (!admitted) return stream.close();
+			if (!streams.has(stream)) return admitted.end();
+			route = admitted;
+			client.send(JSON.stringify({ type, value: admitted.answer }));
+		}
 		const repair = createHeaderRepair();
 		const upstream = openUpstream({
 			bridgeUrl: deps.bridgeUrl(),
-			stream: source,
+			stream: high ? camera.highStreamName : camera.lowStreamName,
 			admit: deps.admit,
 			message(data) {
+				if (direct) return void arrange(direct, data).catch(stream.close);
 				// A device that can't keep up would pile the video up in memory.
 				if (client.bufferedAmount > MAX_BACKLOG) stream.close();
 				else for (const part of repair(data)) client.send(part);
 			},
 			close: stream.close,
 		});
+		if (first) upstream.send(JSON.stringify(first));
 		client.on("close", stream.close);
 		client.on("error", stream.close);
 		deps.changed();
@@ -299,6 +414,16 @@ export function createRemoteServer(deps: Dependencies) {
 				}
 			}
 			throw new Error(t("Nenhuma porta disponível."));
+		},
+		/** In a Unix socket, where only who may open it arrives. */
+		async listenAt(socket: string): Promise<void> {
+			await new Promise<void>((resolve, reject) => {
+				server.once("error", reject);
+				server.listen(socket, () => {
+					server.off("error", reject);
+					resolve();
+				});
+			});
 		},
 		/** Devices watching right now. */
 		watching: () => watchers().size,

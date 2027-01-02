@@ -23,6 +23,7 @@ import type { ClipState } from "./clips";
 import type { CameraHistory, CameraReport } from "./history";
 import type { StreamStats } from "./streamStats";
 import type { PlaybackState, RecordingDay } from "./recordings";
+import type { OutsideState } from "./outside.types";
 import type { RemoteKeepAwake, RemoteState } from "./remote.types";
 import type { DownloadState, SavedDay } from "./savedRecordings";
 import type { PairedComputers, RecordingPlaces, RecordingSummary, ServerState } from "./server.types";
@@ -202,6 +203,18 @@ export interface MyLocalCamApi {
 		recording(): Promise<RecordingSummary>;
 		places(): Promise<RecordingPlaces>;
 		setCamera(id: string, change: { disk?: string | null; sound?: boolean }): Promise<void>;
+	};
+	/** Only with the recording server: the way in from the internet, through a server of the user. */
+	outside: {
+		state(): Promise<OutsideState>;
+		link(code: string): Promise<OutsideState>;
+		enable(on: boolean): Promise<OutsideState>;
+		forget(): Promise<OutsideState>;
+		/** Creates a one-time code for a phone, which sees only these cameras. */
+		pair(cameraIds: string[]): Promise<OutsideState>;
+		changeDevice(id: string, input: { name?: string; cameraIds?: string[] }): Promise<OutsideState>;
+		/** Null removes all of them. */
+		revoke(id: string | null): Promise<OutsideState>;
 	};
 	/** What the recording server keeps. */
 	saved: {
@@ -403,6 +416,13 @@ export const IPC_CHANNELS = {
 	computersList: "computers:list",
 	computersPair: "computers:pair",
 	computersRemove: "computers:remove",
+	outsideState: "outside:state",
+	outsideLink: "outside:link",
+	outsideEnable: "outside:enable",
+	outsideForget: "outside:forget",
+	outsidePair: "outside:pair",
+	outsideChangeDevice: "outside:changeDevice",
+	outsideRevoke: "outside:revoke",
 	recordingSummary: "recording:summary",
 	recordingPlaces: "recording:places",
 	recordingSetCamera: "recording:setCamera",

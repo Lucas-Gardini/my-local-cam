@@ -24,7 +24,12 @@ export function buildGo2rtcInlineConfig(): string {
 			// Electron supplies a same-origin header for trusted viewers.
 		},
 		rtsp: { listen: "" },
-		webrtc: { listen: `${GO2RTC_HOST}:${WEBRTC_PORT}`, candidates: [`${GO2RTC_HOST}:${WEBRTC_PORT}`] },
+		webrtc: {
+			listen: `${GO2RTC_HOST}:${WEBRTC_PORT}`,
+			candidates: [`${GO2RTC_HOST}:${WEBRTC_PORT}`],
+			// Left out otherwise: who calls by TCP without candidates of its own would never be answered.
+			filters: { loopback: true },
+		},
 		log: { level: "warn" },
 	});
 }

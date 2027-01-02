@@ -135,6 +135,8 @@ it("autoriza com cookie protegido e lista só id, nome e posição da imagem", a
 		locked: false,
 		recordings: true,
 		warnings: expect.any(Array),
+		busy: false,
+		direct: false,
 		cameras: [
 			{ id: "sala", name: "Sala", rotation: 90, mirrored: true },
 			{ id: "porta", name: "Porta", rotation: 0, mirrored: false },
@@ -181,7 +183,7 @@ it("bloquear o app derruba o vídeo e esconde a lista", async () => {
 	await once(socket, "close");
 	expect(server.watching()).toBe(0);
 	const state = await call("/api/state", { headers: { cookie } });
-	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], layouts: [], recordings: true, warnings: [] });
+	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], layouts: [], recordings: true, warnings: [], busy: false, direct: false });
 	expect(await open("/ws?camera=sala", { origin: origin(), cookie })).toBe(423);
 });
 
@@ -301,7 +303,7 @@ it("keeps the recordings from who may not see them", async () => {
 	access.change(stored[0].id, { recordings: false });
 	expect((await call(DAY, { headers: { cookie } })).status).toBe(403);
 	expect((await call(FILE, { headers: { cookie } })).status).toBe(403);
-	expect(JSON.parse((await call("/api/state", { headers: { cookie } })).body)).toMatchObject({ recordings: false, warnings: [] });
+	expect(JSON.parse((await call("/api/state", { headers: { cookie } })).body)).toMatchObject({ recordings: false, warnings: [], busy: false });
 	access.change(stored[0].id, { recordings: true });
 	locked = true;
 	expect((await call(FILE, { headers: { cookie } })).status).toBe(423);
@@ -332,4 +334,26 @@ it("ends a recording being watched when the permission is taken away", async () 
 	});
 	expect(await ended).toBe("cut");
 	expect(server.isWatching(stored[0].id)).toBe(false);
+});
+
+it("does not take the cookie of who comes from the internet, and keeps its own rules", async () => {
+	const cookie = await login();
+	expect((await call("/api/state", { headers: { cookie: `__Host-${cookie}` } })).status).toBe(401);
+	const { headers } = await call("/api/state", { headers: { cookie } });
+	expect((headers["set-cookie"] as string[])[0]).toMatch(/^mlc=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=2592000$/);
+});
+
+it("asks for the video by itself when the address already says the formats", async () => {
+	const cookie = await login();
+	const formats = encodeURIComponent("avc1.640029,mp4a.40.2");
+	for (let times = 1; times <= 2; times++) {
+		const socket = (await open(`/ws?camera=sala&formats=${formats}`, { origin: origin(), cookie })) as WebSocket;
+		expect(String((await once(socket, "message"))[0])).toContain("mse");
+		expect(upstream).toHaveLength(times);
+		expect(upstream[times - 1].messages).toEqual([MSE]);
+		socket.close();
+		await once(socket, "close");
+	}
+	for (const wrong of ["", "a%22b", "x".repeat(401)]) expect(await open(`/ws?camera=sala&formats=${wrong}`, { origin: origin(), cookie })).toBe(400);
+	expect(upstream).toHaveLength(2);
 });

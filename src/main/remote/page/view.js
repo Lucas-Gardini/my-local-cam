@@ -1,5 +1,22 @@
 // Calculations of the remote page, apart from the screen so that they can be tested.
 
+/** What arrives before somebody can take it, in order. More than the limit, and nothing is kept. */
+export function holdBack(limit) {
+	let waiting = [];
+	let size = 0;
+	return {
+		add(deliver, bytes) {
+			size += bytes;
+			if (size > limit) waiting = [];
+			else waiting.push(deliver);
+			return size <= limit;
+		},
+		release() {
+			for (const deliver of waiting) deliver();
+		},
+	};
+}
+
 const inside = (value, from, size) => value >= from && value < from + size;
 
 /** Closes the lines and columns where no camera is left, and puts the tiles in reading order. */

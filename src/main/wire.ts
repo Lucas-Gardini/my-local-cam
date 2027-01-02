@@ -1,5 +1,5 @@
 /** Between the app and the recording server. Raise it with any change that the other side would not understand. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 5;
 
 /** Chosen among the free ones, next to the remote access. */
 export const SERVER_PORT = 8390;

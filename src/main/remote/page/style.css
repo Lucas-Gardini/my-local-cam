@@ -14,6 +14,16 @@ button { cursor: pointer; }
 .message p { max-width: 34em; color: #a1a1aa; }
 .message input { width: 11em; padding: 12px; border: 1px solid #52525b; border-radius: 12px; background: #18181b; text-align: center; font: 22px monospace; letter-spacing: 0.12em; text-transform: uppercase; }
 .primary { padding: 12px 24px; border: 0; border-radius: 99px; background: #fff; color: #09090b; font-weight: 600; }
+.message ol { display: grid; gap: 8px; padding-left: 1.4em; text-align: left; }
+.message .code { color: #f4f4f5; font: 600 28px monospace; letter-spacing: 0.12em; user-select: text; -webkit-user-select: text; }
+.message button:not(.primary) { min-height: 44px; padding: 0 20px; border: 1px solid #ffffff40; border-radius: 99px; background: #18181b; }
+.message button.link { border: 0; background: none; color: #a1a1aa; text-decoration: underline; }
+.home { color: #f4f4f5; padding: 12px; }
+#updating { position: fixed; z-index: 5; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 16px; border-radius: 99px; background: #1d4ed8; color: #fff; font-size: 14px; pointer-events: none; }
+#updating[hidden] { display: none; }
+#offer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; background: #18181b; font-size: 14px; }
+#offer span { flex: 1 1 12em; }
+#offer button { min-height: 44px; padding: 0 16px; border: 1px solid #ffffff40; border-radius: 99px; background: none; }
 .error { color: #fca5a5 !important; }
 .grid { min-height: 100%; display: grid; gap: 4px; padding: 4px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-content: center; }
 .camera { position: relative; overflow: hidden; background: #000; border: 0; padding: 0; width: 100%; aspect-ratio: 16 / 9; display: block; text-align: left; }
@@ -32,9 +42,13 @@ button { cursor: pointer; }
 .single .camera { height: 100%; aspect-ratio: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .picture { position: absolute; inset: 0; transform-origin: 0 0; }
 .camera video { width: 100%; height: 100%; object-fit: contain; }
+.camera video.direct { position: absolute; top: 0; left: 0; opacity: 0; }
+.camera video.direct.shown { opacity: 1; background: #000; }
 .placed { position: absolute; left: 50%; top: 50%; }
 .name { position: absolute; left: 12px; bottom: 10px; font-weight: 600; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .single .name { left: 16px; bottom: max(20px, env(safe-area-inset-bottom)); }
+.way { position: absolute; left: 50%; bottom: max(70px, calc(env(safe-area-inset-bottom) + 58px)); transform: translateX(-50%); padding: 2px 10px; border-radius: 99px; background: #000000a0; color: #d4d4d8; font-size: 13px; pointer-events: none; }
+.way:empty { display: none; }
 .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: #d4d4d8; pointer-events: none; }
 .controls { position: absolute; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .controls button, .back { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid #ffffff40; border-radius: 99px; background: #000000a0; }

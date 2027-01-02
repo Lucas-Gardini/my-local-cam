@@ -1,9 +1,22 @@
 import { expect, it } from "vitest";
 // @ts-expect-error plain script of the remote page
-import { arrange, clampZoom, clock, neighbor, panZoom, shiftDay, swipe, zoomPicture } from "../src/main/remote/page/view.js";
+import { arrange, clampZoom, clock, holdBack, neighbor, panZoom, shiftDay, swipe, zoomPicture } from "../src/main/remote/page/view.js";
 
 const tile = (camera: string, x: number, y: number, width: number, height: number) => ({ camera, x, y, width, height });
 
+it("holds the start of the video in order, and never without end", () => {
+	const delivered: number[] = [];
+	const line = holdBack(10);
+	expect(line.add(() => delivered.push(1), 6)).toBe(true);
+	expect(line.add(() => delivered.push(2), 4)).toBe(true);
+	line.release();
+	expect(delivered).toEqual([1, 2]);
+	const full = holdBack(10);
+	full.add(() => delivered.push(3), 6);
+	expect(full.add(() => delivered.push(4), 5)).toBe(false);
+	full.release();
+	expect(delivered).toEqual([1, 2]);
+});
 it("mantém a disposição do layout, na ordem de leitura", () => {
 	expect(arrange([tile("b", 6, 0, 6, 4), tile("a", 0, 0, 6, 4), tile("c", 0, 4, 12, 2)])).toEqual({
 		columns: 12, rows: 6,

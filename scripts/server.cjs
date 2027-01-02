@@ -90,6 +90,41 @@ async function checkPhone() {
 	console.log("celular e computador: ok");
 }
 
+/** Who comes from the internet, as nginx hands it over. */
+async function checkOutside() {
+	const { WebSocket } = require("ws");
+	const net = require("node:net");
+	const name = "cameras.example.org";
+	const pair = (...cameras) => command("outside", "pair", ...cameras).match(/[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
+	assert.throws(() => command("outside", "pair", "Nenhuma"), /No camera named/);
+	const code = pair("portão");
+	const redeem = (typed) => server.visit(name, "/api/pair", { method: "POST", body: JSON.stringify({ code: typed }) });
+	assert.equal((await server.visit(name, "/api/state")).status, 401);
+	assert.equal((await redeem("AAAA-AAAA")).status, 403);
+	const { status, cookie } = await redeem(code);
+	assert.equal(status, 204);
+	assert.equal((await redeem(code)).status, 403, "O código valeu duas vezes");
+	const headers = { Cookie: cookie };
+	const shown = (await server.visit(name, "/api/state", { headers })).text;
+	assert.deepEqual(JSON.parse(shown).cameras.map((entry) => entry.name), ["Portão"]);
+	assert.doesNotMatch(shown, /Sala|rtsp|segredo|_low|_high/);
+	assert.equal((await server.visit("outro.example.org", "/api/state", { headers })).status, 421);
+	const open = (camera) => new WebSocket(`ws://${name}/ws?camera=${camera}&formats=avc1.640029,avc1.64002A,avc1.640033`, { headers: { ...headers, Origin: `https://${name}` }, createConnection: () => net.connect(server.entrance) });
+	const [, refused] = await once(open("sala-1"), "unexpected-response");
+	assert.equal(refused.statusCode, 404);
+	const video = open("portao-1");
+	let bytes = 0;
+	video.on("message", (data, binary) => (bytes += binary ? data.length : 0));
+	await until(() => bytes > 10_000, "O vídeo não chegou a quem vem da internet");
+	assert.match(command("outside", "devices"), /1 camera, watching now, 203\.0\.113\.7/);
+	const ended = once(video, "close");
+	command("outside", "revoke", command("outside", "devices").trim().split(":")[0]);
+	await ended;
+	assert.equal((await server.visit(name, "/api/state", { headers })).status, 401);
+	assert.doesNotMatch(fs.readFileSync(path.join(server.data, "fora.json"), "utf8"), new RegExp(cookie.split("=")[1]));
+	console.log("acesso fora de casa: ok");
+}
+
 async function main() {
 	const rtsp = await startCamera();
 	const dvr = await startDvr({ password: "segredo" });
@@ -123,6 +158,7 @@ async function main() {
 		assert.equal(files().filter((name) => name.endsWith(".gravando.mp4")).length, 2);
 		// The phone closes one file more.
 		const known = files().length;
+		server.linkOutside("cameras.example.org");
 		await server.start();
 		await until(() => files().filter((name) => name.endsWith(".gravando.mp4")).length === 2 && files().length === known + 2, "Os arquivos interrompidos não foram concluídos");
 		for (const name of files().filter((entry) => !entry.endsWith(".gravando.mp4"))) {
@@ -137,6 +173,7 @@ async function main() {
 				if (error.code !== "ENOENT") throw error;
 			}
 		}
+		await checkOutside();
 		assert.ok(refusing.log.refused <= 2, `A senha recusada foi tentada ${refusing.log.refused} vezes`);
 
 		assert.match(command("camera", "portão", "--audio", "off"), /updated/);

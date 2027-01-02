@@ -6,7 +6,7 @@ const MAX = 64 * 1024 * 1024;
 export type Commands = Record<string, (args: unknown[]) => Promise<unknown>>;
 
 /** Windows, used only to develop, has no sockets in files. */
-const addressOf = (file: string) => (process.platform === "win32" ? `\\\\.\\pipe\\${file.replace(/[^\w.-]/g, "_")}` : file);
+export const addressOf = (file: string) => (process.platform === "win32" ? `\\\\.\\pipe\\${file.replace(/[^\w.-]/g, "_")}` : file);
 
 /** One line of JSON. */
 function receive(socket: net.Socket): Promise<unknown> {

@@ -1,0 +1,327 @@
+#!/bin/sh
+# Prepares a server in the cloud to receive the visits to the cameras and hand them to the server at home.
+# It only adds files. The sites that already exist are never edited.
+set -eu
+
+USER_NAME=mylocalcam-bridge
+HOME_DIR=/var/lib/mylocalcam-bridge
+CONFIG=/etc/mylocalcam-bridge
+SITE=$CONFIG/site
+# The first site nginx reads answers for the names nobody claims, so this one comes last.
+NGINX=/etc/nginx/conf.d/zz-mylocalcam-bridge.conf
+if grep -Eqs '^[[:space:]]*include[[:space:]]+/etc/nginx/sites-enabled/\*;' /etc/nginx/nginx.conf; then NGINX=/etc/nginx/sites-enabled/zz-mylocalcam-bridge; fi
+DOOR=$HOME_DIR/door
+SSHD=/etc/ssh/sshd_config.d/mylocalcam-bridge.conf
+WEBROOT=/var/www/mylocalcam-bridge
+HOST_KEY=/etc/ssh/ssh_host_ed25519_key.pub
+OFFLINE='This page is not available right now.'
+
+fail() {
+	echo "$*" >&2
+	exit 1
+}
+usage() {
+	cat <<'HELP'
+Usage: sudo mylocalcam-bridge <command>
+
+  setup <name> [--address <ip>] [--certificate <folder>]
+                 prepare this server to answer as <name>, such as cameras.example.com
+                 --address      public IPv4 address, if it is not on this machine
+                 --certificate  use fullchain.pem and privkey.pem from this folder
+  link           show a new code. The home server linked before loses access
+  status         whether the home server is connected
+  update         write the site again after a new version of this package, which does it by itself
+  remove         undo everything setup did
+HELP
+}
+need_root() { [ "$(id -u)" = 0 ] || fail "Run this command with sudo."; }
+need_site() { [ -f "$SITE" ] || fail "Nothing is set up. Use: sudo mylocalcam-bridge setup <name>"; }
+need_setup() {
+	need_site
+	[ "$(saved finished)" = yes ] || fail "The last setup did not finish. Use remove, and then setup again."
+}
+saved() { sed -n "s/^$1=//p" "$SITE"; }
+
+reload_nginx() {
+	nginx -t >/dev/null 2>&1 || return 1
+	if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl start nginx; fi
+}
+# With activation by socket, the service may not be running, and then it reads the files when it starts.
+reload_ssh() {
+	mkdir -p /run/sshd
+	sshd -t || return 1
+	systemctl try-reload-or-restart ssh.service
+}
+# Only what this user opened through ssh. A program in a container may have the same number, and must not be touched.
+SESSIONS="^(sshd(-session)?: $USER_NAME|(/bin/)?sh (-c )?/usr/lib/mylocalcam-bridge/enroll)"
+end_sessions() {
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		pkill -KILL -u "$USER_NAME" -f "$SESSIONS" 2>/dev/null || return 0
+		sleep 0.2
+	done
+}
+# A number that nobody has, far from 999 and its neighbors, which are common in containers (databases, mostly).
+free_number() {
+	for number in $(seq 899 -1 600); do
+		if getent passwd "$number" >/dev/null || getent group "$number" >/dev/null; then continue; fi
+		if pgrep -u "$number" >/dev/null || pgrep -G "$number" >/dev/null; then continue; fi
+		echo "$number"
+		return 0
+	done
+	return 1
+}
+
+# The names other sites answer by, one per line.
+other_sites() {
+	nginx -T 2>/dev/null | awk -v own="# configuration file $NGINX:" '
+		/^# configuration file / { skip = ($0 == own) }
+		!skip && $1 == "server_name" { for (i = 2; i <= NF; i++) { sub(/;$/, "", $i); if ($i ~ /^[A-Za-z0-9.-]+$/) print tolower($i) } }' | sort -u
+}
+# Also by address and by a name nobody claims: another site may be the one that answers them.
+answers() {
+	{ other_sites; echo 127.0.0.1; echo nobody.invalid; } | while read -r site; do
+		printf '%s %s %s\n' "$site" \
+			"$(curl -sko /dev/null -m 10 -w '%{http_code}' --resolve "$site:80:127.0.0.1" "http://$site/" || true)" \
+			"$(curl -sko /dev/null -m 10 -w '%{http_code}' --resolve "$site:443:127.0.0.1" "https://$site/" || true)"
+	done
+}
+
+write_nginx() { # name certificate-folder (empty: only what the certificate needs)
+	cat > "$NGINX" <<CONF
+# Created by mylocalcam-bridge. Use "mylocalcam-bridge remove" to undo.
+server {
+	listen 80;
+	server_name $1;
+	access_log off;
+	if (\$host != $1) { return 444; }
+	location /.well-known/acme-challenge/ { root $WEBROOT; }
+	location / { return 301 https://$1\$request_uri; }
+}
+CONF
+	[ -n "$2" ] || return 0
+	cat >> "$NGINX" <<CONF
+limit_req_zone \$binary_remote_addr zone=mylocalcam_requests:1m rate=20r/s;
+limit_conn_zone \$binary_remote_addr zone=mylocalcam_connections:1m;
+# Without a connection kept open, each request would wait for one more round trip to the house.
+upstream mylocalcam_home {
+	server unix:$DOOR/home.sock;
+	keepalive 8;
+}
+map \$http_upgrade \$mylocalcam_connection {
+	default upgrade;
+	'' '';
+}
+server {
+	listen 443 ssl;
+	server_name $1;
+	ssl_certificate $2/fullchain.pem;
+	ssl_certificate_key $2/privkey.pem;
+	ssl_protocols TLSv1.2 TLSv1.3;
+	# Who visits is known only at home.
+	access_log off;
+	error_log /dev/null;
+	if (\$host != $1) { return 444; }
+	client_max_body_size 4k;
+	client_body_timeout 10s;
+	limit_req zone=mylocalcam_requests burst=60 nodelay;
+	limit_conn mylocalcam_connections 40;
+	add_header Strict-Transport-Security "max-age=31536000" always;
+	location / {
+		proxy_pass http://mylocalcam_home;
+		proxy_http_version 1.1;
+		proxy_set_header Host $1;
+		proxy_set_header X-Real-IP \$remote_addr;
+		proxy_set_header X-Forwarded-For "";
+		proxy_set_header Upgrade \$http_upgrade;
+		proxy_set_header Connection \$mylocalcam_connection;
+		# Who is slow waits here, without holding a place in the house. Only the page passes by this memory,
+		# never the disk, and the video goes by WebSocket, which does not use it.
+		proxy_buffers 16 16k;
+		proxy_buffer_size 16k;
+		proxy_busy_buffers_size 32k;
+		proxy_max_temp_file_size 0;
+		proxy_read_timeout 1h;
+		proxy_send_timeout 1h;
+		error_page 502 504 =503 @offline;
+	}
+	location @offline {
+		default_type text/plain;
+		return 503 "$OFFLINE\n";
+	}
+}
+CONF
+}
+write_sshd() {
+	cat > "$SSHD" <<CONF
+# Created by mylocalcam-bridge. Use "mylocalcam-bridge remove" to undo.
+Match User $USER_NAME
+	AuthenticationMethods publickey
+	AuthorizedKeysFile $HOME_DIR/authorized_keys
+	AllowTcpForwarding remote
+	PermitListen none
+	AllowStreamLocalForwarding remote
+	StreamLocalBindUnlink yes
+	StreamLocalBindMask 0111
+	AllowAgentForwarding no
+	X11Forwarding no
+	PermitTTY no
+	PermitTunnel no
+	ClientAliveInterval 15
+	ClientAliveCountMax 3
+CONF
+	chmod 644 "$SSHD"
+}
+
+# A new version of the package may bring another site. The link, the user and the certificate stay as they are.
+update() {
+	certificate=$(sed -n 's|^[[:space:]]*ssl_certificate \(.*\)/fullchain\.pem;$|\1|p' "$NGINX" 2>/dev/null || true)
+	[ -n "$certificate" ] || fail "$NGINX is not as setup left it. Nothing was changed."
+	previous=$(mktemp)
+	cp -p "$NGINX" "$previous"
+	# nginx only reads the files when told to, so until then nothing changes for who visits.
+	trap 'cp -p "$previous" "$NGINX"; rm -f "$previous"' EXIT
+	trap 'exit 1' INT TERM HUP
+	write_nginx "$(saved name)" "$certificate"
+	nginx -t >/dev/null 2>&1 || fail "nginx refused the new site, or has an error in another one, and the previous was kept. See nginx -t, and then use: sudo mylocalcam-bridge update"
+	if systemctl is-active --quiet nginx; then systemctl reload nginx || fail "nginx did not reload, and the previous site was kept."; fi
+	trap - EXIT INT TERM HUP
+	rm -f "$previous"
+}
+
+# Fails when something stayed behind.
+undo() {
+	left=0
+	name=$(saved name 2>/dev/null || true)
+	own=$(saved own_certificate 2>/dev/null || true)
+	rm -f "$NGINX" "$SSHD"
+	reload_nginx || { left=1; echo "nginx was not reloaded, because its configuration has an error, and still answers as $name. Fix it and reload: nginx -t" >&2; }
+	reload_ssh || { left=1; echo "ssh was not reloaded, because its configuration has an error. See: sshd -t" >&2; }
+	if [ "$own" = yes ]; then certbot delete --non-interactive --cert-name "$name" >/dev/null 2>&1 || true; fi
+	if getent passwd "$USER_NAME" >/dev/null; then
+		end_sessions
+		# Without force, a program of someone else with the same number would hold the user here.
+		userdel --force "$USER_NAME" >/dev/null 2>&1 || true
+	fi
+	if getent group "$USER_NAME" >/dev/null; then groupdel "$USER_NAME" >/dev/null 2>&1 || true; fi
+	if getent passwd "$USER_NAME" >/dev/null; then left=1; echo "The user $USER_NAME could not be removed. Use: sudo userdel $USER_NAME" >&2; fi
+	rm -rf "$HOME_DIR" "$CONFIG" "$WEBROOT"
+	return $left
+}
+
+make_code() {
+	work=$(mktemp -d)
+	ssh-keygen -q -t ed25519 -N '' -C '' -f "$work/key"
+	# The key that was in use stops here.
+	expires=$(date -d '+10 minutes' +%Y%m%d%H%M%S)
+	printf 'restrict,command="/usr/lib/mylocalcam-bridge/enroll",expiry-time="%s" %s\n' "$expires" "$(cat "$work/key.pub")" > "$work/authorized_keys"
+	install -o "$USER_NAME" -g "$USER_NAME" -m 600 "$work/authorized_keys" "$HOME_DIR/authorized_keys"
+	install -o "$USER_NAME" -g "$USER_NAME" -m 600 /dev/null "$HOME_DIR/pending"
+	end_sessions
+	code="mlcb1:$(saved address):$(saved port):$(saved name):$(awk '{ print $2 }' "$HOST_KEY"):$(sed '1d;$d' "$work/key" | tr -d '\n')"
+	rm -rf "$work"
+	cat <<TEXT
+
+In MyLocalCam, open Settings > Access away from home and paste this code:
+
+$code
+
+It works once, for 10 minutes. For another one: sudo mylocalcam-bridge link
+TEXT
+}
+
+setup() {
+	name=
+	address=
+	certificate=
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--address) address=${2:?Missing value for --address.}; shift 2 ;;
+			--certificate) certificate=${2:?Missing value for --certificate.}; shift 2 ;;
+			-*) fail "Unknown option: $1" ;;
+			*) [ -z "$name" ] || fail "Type only one name."; name=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]'); shift ;;
+		esac
+	done
+	[ -n "$name" ] || fail "Type the name, such as: sudo mylocalcam-bridge setup cameras.example.com"
+	printf '%s\n' "$name" | grep -Eqx '([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*' || fail "$name is not a valid name."
+	if [ -f "$SITE" ]; then need_setup; fi
+	[ ! -f "$SITE" ] || fail "Already set up for $(saved name). Use link for a new code, or remove to start over."
+	nginx -t >/dev/null 2>&1 || fail "nginx already has an error in its configuration. See: nginx -t"
+	mkdir -p /run/sshd
+	sshd -t || fail "ssh already has an error in its configuration."
+	grep -Eqs '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config || fail "/etc/ssh/sshd_config does not include /etc/ssh/sshd_config.d/*.conf."
+	[ -f "$HOST_KEY" ] || fail "This server has no ed25519 identity. Create it with: ssh-keygen -A"
+	for option in AllowUsers AllowGroups; do
+		allowed=$(sshd -T | awk -v option="$option" '$1 == tolower(option) { for (i = 2; i <= NF; i++) print $i }')
+		if [ -n "$allowed" ] && ! printf '%s\n' "$allowed" | grep -Fqx "$USER_NAME"; then
+			fail "ssh only accepts chosen names here. Add $USER_NAME to the $option line of its configuration and try again."
+		fi
+	done
+	if other_sites | grep -Fqx "$name"; then fail "nginx already has a site for $name. Nothing was changed."; fi
+	if [ -e "$NGINX" ] || [ -e "$SSHD" ]; then fail "$NGINX or $SSHD already exists. Nothing was changed."; fi
+	if [ -z "$address" ]; then
+		address=$(getent ahostsv4 "$name" | awk 'NR == 1 { print $1 }')
+		[ -n "$address" ] || fail "$name does not exist in the DNS yet. Create an A record with the address of this server and try again in a few minutes."
+		ip -4 -o addr | grep -Fq " $address/" || fail "$name points to $address, which is not this server. In Cloudflare, turn the proxy off for it (grey cloud). If this server is behind NAT, use --address."
+	fi
+	if [ -n "$certificate" ]; then
+		certificate=$(readlink -f "$certificate")
+		if [ ! -f "$certificate/fullchain.pem" ] || [ ! -f "$certificate/privkey.pem" ]; then fail "fullchain.pem and privkey.pem are not in that folder."; fi
+	fi
+
+	before=$(answers)
+	# The terminal may be gone, and then not even a message can be written.
+	trap 'trap - EXIT; trap "" INT TERM HUP; set +e; echo "Undoing." 2>/dev/null >&2; undo; exit 1' EXIT
+	trap 'exit 1' INT TERM HUP
+	install -d -m 755 "$CONFIG" "$WEBROOT"
+	port=$(sshd -T | awk '$1 == "port" { print $2; exit }')
+	printf 'name=%s\naddress=%s\nport=%s\n' "$name" "$address" "$port" > "$SITE"
+	number=$(free_number) || fail "There is no free number for a new user."
+	groupadd --system --gid "$number" "$USER_NAME"
+	useradd --system --uid "$number" --gid "$number" --home-dir "$HOME_DIR" --no-create-home --shell /bin/sh --password '*' "$USER_NAME"
+	install -d -o "$USER_NAME" -g "$USER_NAME" -m 711 "$HOME_DIR"
+	visitors=$(awk '$1 == "user" { sub(/;$/, "", $2); print $2; exit }' /etc/nginx/nginx.conf)
+	install -d -o "$USER_NAME" -g "$(id -g "${visitors:-www-data}")" -m 710 "$DOOR"
+	if [ -z "$certificate" ]; then
+		echo "Asking Let's Encrypt for the certificate of $name."
+		write_nginx "$name" ""
+		reload_nginx || fail "nginx refused the new site."
+		certificate=/etc/letsencrypt/live/$name
+		[ -d "$certificate" ] || echo "own_certificate=yes" >> "$SITE"
+		contact=
+		[ -n "$(find /etc/letsencrypt/accounts -name regr.json 2>/dev/null | head -n 1)" ] || contact=--register-unsafely-without-email
+		# shellcheck disable=SC2086
+		certbot certonly --non-interactive --agree-tos $contact --keep-until-expiring --webroot -w "$WEBROOT" \
+			--cert-name "$name" -d "$name" --deploy-hook "systemctl reload nginx" || fail "The certificate was not issued. See the message above."
+	fi
+	write_nginx "$name" "$certificate"
+	nginx -t >/dev/null 2>&1 || { nginx -t || true; fail "nginx refused the new site."; }
+	reload_nginx || fail "nginx did not reload."
+	write_sshd
+	reload_ssh || fail "ssh refused the new configuration."
+
+	# nginx takes a moment to change.
+	tries=0
+	until curl -sk -m 10 --resolve "$name:443:127.0.0.1" "https://$name/" | grep -Fq "$OFFLINE"; do
+		tries=$((tries + 1))
+		[ $tries -lt 10 ] || fail "The new site does not answer."
+		sleep 1
+	done
+	[ "$before" = "$(answers)" ] || fail "Another site stopped answering as before."
+	echo "finished=yes" >> "$SITE"
+	make_code
+	trap - EXIT
+}
+
+case ${1:-} in
+	setup) need_root; shift; setup "$@" ;;
+	link) need_root; need_setup; make_code ;;
+	status)
+		need_root
+		need_setup
+		if curl -s -o /dev/null -m 10 --unix-socket "$DOOR/home.sock" http://home/; then echo "https://$(saved name): the home server is connected."; else echo "https://$(saved name): the home server is not connected."; fi
+		;;
+	update) need_root; need_setup; update; echo "The site is up to date." ;;
+	remove) need_root; need_site; undo || fail "Not everything was undone. See above."; echo "Everything was undone." ;;
+	'' | help | --help | -h) usage ;;
+	*) usage >&2; exit 1 ;;
+esac

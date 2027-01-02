@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { pageAssets } from "../src/main/remote/assets";
+import { outsideAssets, pageAssets } from "../src/main/remote/assets";
 import { en as remote } from "../src/main/remote/page/text.js";
 import { ptzMoveSchema } from "../src/shared/schemas";
 import { en } from "../src/shared/en";
@@ -38,7 +38,7 @@ it("usa português só em sistemas em português", () => {
 });
 
 it("tem em inglês todos os textos da página remota", () => {
-	const page = ["/app.js", "/replay.js"].map((file) => String(pageAssets[file].body)).join("\n");
+	const page = ["/app.js", "/replay.js"].map((file) => String({ ...pageAssets, ...outsideAssets }[file]?.body)).join("\n");
 	const used = [...page.matchAll(/\bt\(([^)]*?"[^"]+"[^)]*)/g)].flatMap(([, inside]) => [...inside.matchAll(/"([^"]+)"/g)].map(([, text]) => text)).filter((text) => text !== "layout");
 	expect(used.length).toBeGreaterThan(25);
 	for (const text of used) expect(remote, text).toHaveProperty([text]);
