@@ -61,7 +61,8 @@ export interface Direct {
 		): { send(part: string | Buffer): void; end(): void };
 	};
 	ready(): boolean;
-	checkOffer(sdp: string): boolean;
+	/** What may be told to go2rtc of this offer, or null when it asks for something else. */
+	cleanOffer(sdp: string): string | null;
 	/** Null when the phone would have nowhere to call. */
 	admit(answer: string): Promise<{ answer: string; end(): void } | null>;
 }
@@ -411,7 +412,11 @@ export function createRemoteServer(deps: Dependencies) {
 			let text: string;
 			try {
 				const asked = (direct ? offerSchema : requestSchema).parse(JSON.parse(String(data)));
-				if (asked.type === "webrtc/offer" && !direct?.checkOffer(asked.value)) return stream.close();
+				if (asked.type === "webrtc/offer") {
+					const offer = direct?.cleanOffer(asked.value);
+					if (!offer) return stream.close();
+					asked.value = offer;
+				}
 				text = JSON.stringify(asked);
 			} catch {
 				return;
