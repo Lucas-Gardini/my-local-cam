@@ -1076,6 +1076,21 @@ async function checkRemotePage(run, origin, id, main) {
 	assert.ok(right[0] > left[0] + left[2] - 1 && left[1] === right[1] && left[3] <= 600, "O layout não cabe lado a lado");
 	await until(page, `[...document.querySelectorAll("video")].every(v => v.videoWidth === 320)`, "Sem vídeo no layout", 20_000);
 	await save(window, "remoto-layout.png");
+	// The others stay connected behind the camera on screen, so going back opens nothing again.
+	await page(`window.before = [...document.querySelectorAll(".wall remote-camera")].map(v => [v, v.ws]); 0`);
+	const same = `[...document.querySelectorAll(".wall remote-camera")].every((v, i) => v === window.before[i][0] && v.ws === window.before[i][1] && v.ws.readyState === 1)`;
+	await push("Ampliar Quintal");
+	assert.equal(await page(`document.querySelectorAll("#view remote-camera").length`), 1);
+	await press("ArrowRight");
+	assert.equal(await page(`document.querySelector(".single remote-camera") === window.before[0][0]`), true, "A câmera do lado abriu de novo");
+	await page("history.back()");
+	await until(page, `${names} === "Cofre,Quintal"`, "Voltar não levou à grade");
+	assert.equal(await page(same), true, "Voltar para a grade abriu as câmeras de novo");
+	assert.equal(await page(`document.querySelectorAll("remote-camera").length`), 2, "Sobrou vídeo fora da tela");
+	const position = `[...document.querySelectorAll(".wall video")].map(v => v.currentTime)`;
+	const earlier = await page(position);
+	await wait(1000);
+	assert.ok((await page(position)).every((time, index) => time > earlier[index]), "Um vídeo parou ao voltar para a grade");
 	await push("Ampliar Quintal");
 	await press("ArrowRight");
 	assert.equal(await page(names), "Cofre", "A seta não foi para a próxima câmera");

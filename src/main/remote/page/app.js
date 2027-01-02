@@ -2,11 +2,18 @@ import { VideoRTC } from "/video-rtc.js";
 import { createPath, openDirect } from "/direct.js";
 import { ask, button, element, homeLink } from "/dom.js";
 import { cleanCode, firstStep, isApple } from "/install.js";
-import { openReplay } from "/replay.js";
+import { isTv, openReplay } from "/replay.js";
 import { t } from "/text.js";
 import { arrange, holdBack, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
 
 const view = document.getElementById("view");
+/** The cameras that left the screen for the enlarged one, still connected, so going back does not open them again. */
+const kept = element("div", { id: "kept", inert: true, ariaHidden: "true" });
+document.body.append(kept);
+/** After this the phone stops spending its data with what nobody sees. */
+const KEEP = 2 * 60_000;
+/** The server gives nine videos to each device, and the one on screen needs a place. */
+const MAX_KEPT = 8;
 let shown = ""; // what is on screen, so polling doesn't restart the videos
 let cameras = [];
 let layouts = [];
@@ -28,6 +35,8 @@ let direct = false;
 const path = createPath({ now: Date.now });
 /** How long a camera that failed by the short way goes without it. */
 const HOLD = 60_000;
+/** Videos in a format that only comes through the internet. Asking again each time would delay them. */
+const farOnly = new Set();
 /** Ends what the screen had open. */
 let leave = null;
 /** Whether the cameras are on screen, and not a message. */
@@ -85,7 +94,7 @@ class RemoteCamera extends VideoRTC {
 		return super.onconnect();
 	}
 	mayGoNear() {
-		return direct && !this.onlyFar && Date.now() >= (this.heldUntil ?? 0) && !document.hidden && !this.video.webkitDisplayingFullscreen && !!window.RTCPeerConnection;
+		return direct && !this.onlyFar && !farOnly.has(this.address) && Date.now() >= (this.heldUntil ?? 0) && !document.hidden && !this.video.webkitDisplayingFullscreen && !!window.RTCPeerConnection;
 	}
 	/** Straight through the network of the house. What is on screen only leaves when the other has a picture. */
 	goNear() {
@@ -107,6 +116,7 @@ class RemoteCamera extends VideoRTC {
 			ended: (reason) => {
 				if (reason === "network") path.failed();
 				else path.cancel();
+				if (reason === "format") farOnly.add(this.address);
 				if (reason === "never") this.onlyFar = true;
 				if (reason === "camera") this.heldUntil = Date.now() + HOLD;
 				if (near.shown) this.replace();
@@ -160,6 +170,7 @@ class RemoteCamera extends VideoRTC {
 	}
 	connectedCallback() {
 		clearTimeout(this.hiddenTID);
+		clearTimeout(this.keptTID);
 		this.moving = false;
 		super.connectedCallback();
 		this.near?.video.play().catch(() => {});
@@ -293,7 +304,7 @@ function player(camera, high) {
 	const quality = high ? "&quality=high" : "";
 	const address = `${location.origin.replace(/^http/, "ws")}/ws?camera=${encodeURIComponent(camera.id)}${quality}`;
 	// The same video only changes places: opening it again would take seconds.
-	const old = [...view.querySelectorAll("remote-camera")].find((entry) => entry.address === address);
+	const old = [...document.querySelectorAll("remote-camera")].find((entry) => entry.address === address);
 	const status = element("span", { className: "status", textContent: old ? old.status.textContent : t("Conectando…") });
 	const video = old ?? document.createElement("remote-camera");
 	video.status = status;
@@ -304,17 +315,30 @@ function player(camera, high) {
 		if (!old.muted) old.muted = true;
 		return { video, status };
 	}
+	video.camera = camera.id;
 	video.address = address;
 	video.src = address;
 	return { video, status };
 }
 
-function show(key, build) {
+function keep(video) {
+	if (video.address.includes("&quality=high") || kept.childElementCount >= MAX_KEPT) return;
+	if (!video.muted) video.muted = true;
+	video.changed = null;
+	video.moving = true;
+	kept.append(video);
+	video.keptTID = setTimeout(() => video.remove(), KEEP);
+}
+/** `over`: one camera over the others, which stay connected. Most TVs have no room for that, and turning by itself would never let them go. */
+function show(key, build, over = false) {
 	if (shown === key) return;
 	shown = key;
 	if (leave) leave();
 	leave = null;
-	view.replaceChildren(build());
+	const next = build();
+	if (over && !isTv && !pace) for (const video of view.querySelectorAll("remote-camera")) keep(video);
+	view.replaceChildren(next);
+	if (!over) kept.replaceChildren();
 	const first = view.querySelector("input,button.camera") ?? view.querySelector("button");
 	if (first) first.focus({ preventScroll: true });
 }
@@ -563,7 +587,7 @@ function replay(camera) {
 		const { node, close } = openReplay(camera, selected.replay, { turn: place, back: () => history.back(), fullscreen });
 		leave = close;
 		return node;
-	});
+	}, true);
 }
 
 function single(camera) {
@@ -618,7 +642,7 @@ function single(camera) {
 		gestures(frame, picture);
 		box.append(frame);
 		return box;
-	});
+	}, true);
 }
 
 function render() {
@@ -628,6 +652,7 @@ function render() {
 }
 function draw() {
 	const camera = selected && cameras.find((entry) => entry.id === selected.id);
+	for (const video of kept.querySelectorAll("remote-camera")) if (!cameras.some((entry) => entry.id === video.camera)) video.remove();
 	if (camera && selected.replay && recordings) replay(camera);
 	else if (camera) single(camera);
 	else if (cameras.length) grid();
@@ -752,7 +777,7 @@ if (outside) {
 		if (!document.hidden) path.again();
 	});
 	setInterval(() => {
-		for (const video of view.querySelectorAll("remote-camera"))
+		for (const video of document.querySelectorAll("remote-camera"))
 			if (video.ws && !video.near && video.mayGoNear() && path.shouldTry()) video.goNear();
 	}, 1000);
 }
