@@ -7,6 +7,8 @@ export interface RemoteDevice {
 	cameraIds: string[] | null;
 	/** Whether it may watch what the recording server kept. */
 	recordings: boolean;
+	/** Whether it may move the cameras. */
+	control: boolean;
 }
 
 /** When the computer stays on for the devices watching. The screen may still turn off. */

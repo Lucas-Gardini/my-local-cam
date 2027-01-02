@@ -25,6 +25,16 @@ function Choice({ label, cameras, chosen, onChange }: { label: string; cameras: 
 	);
 }
 
+/** What was recorded shows much more than a look at the present, so it is never chosen for the user. */
+function Recordings({ allowed, onChange }: { allowed: boolean; onChange: (allowed: boolean) => void }) {
+	return (
+		<label className="inline-flex cursor-pointer items-center gap-2 self-start text-xs text-zinc-300">
+			<input type="checkbox" checked={allowed} onChange={(event) => onChange(event.target.checked)} />
+			{t("Ver gravações")}
+		</label>
+	);
+}
+
 function NewCode({ name, pairing: created }: { name: string; pairing: OutsideState["pairing"] }) {
 	const pairing = usePairing(created);
 	if (!pairing) return null;
@@ -44,16 +54,16 @@ function NewCode({ name, pairing: created }: { name: string; pairing: OutsideSta
 	);
 }
 
-function describe({ cameraIds, lastSeen, lastAddress, watching }: OutsideDevice) {
+function describe({ cameraIds, recordings, lastSeen, lastAddress, watching }: OutsideDevice) {
 	const cameras = [t("Nenhuma câmera"), t("1 câmera")][cameraIds.length] ?? t("{0} câmeras", cameraIds.length);
 	const use = watching
 		? t("Assistindo agora")
 		: t("Último uso: {0}", new Date(lastSeen).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }));
-	return [cameras, use, lastAddress].filter(Boolean).join(" · ");
+	return [cameras, recordings && t("vê gravações"), use, lastAddress].filter(Boolean).join(" · ");
 }
 
 function Device({ device, cameras, run }: { device: OutsideDevice; cameras: Cameras; run: Run }) {
-	const [draft, setDraft] = useState<{ name: string; cameraIds: string[] } | null>(null);
+	const [draft, setDraft] = useState<{ name: string; cameraIds: string[]; recordings: boolean } | null>(null);
 	const { outside } = window.myLocalCam;
 	async function save(event: FormEvent) {
 		event.preventDefault();
@@ -72,7 +82,7 @@ function Device({ device, cameras, run }: { device: OutsideDevice; cameras: Came
 							type="button"
 							aria-label={t("Editar {0}", device.name)}
 							className="settings-secondary"
-							onClick={() => setDraft({ name: device.name, cameraIds: device.cameraIds })}
+							onClick={() => setDraft({ name: device.name, cameraIds: device.cameraIds, recordings: device.recordings })}
 						>
 							{t("Editar")}
 						</button>
@@ -104,6 +114,7 @@ function Device({ device, cameras, run }: { device: OutsideDevice; cameras: Came
 						chosen={draft.cameraIds}
 						onChange={(cameraIds) => setDraft({ ...draft, cameraIds })}
 					/>
+					<Recordings allowed={draft.recordings} onChange={(recordings) => setDraft({ ...draft, recordings })} />
 					<div className="flex gap-2">
 						<button type="submit" className="settings-primary" disabled={!draft.name.trim()}>
 							{t("Salvar")}
@@ -121,7 +132,7 @@ function Device({ device, cameras, run }: { device: OutsideDevice; cameras: Came
 /** Who may come from the internet. The code is only born here, in the local network. */
 export function OutsideDevices({ state, name, busy, run }: { state: OutsideState; name: string; busy: boolean; run: Run }) {
 	const [cameras, setCameras] = useState<Cameras>([]);
-	const [chosen, setChosen] = useState<string[] | null>(null);
+	const [chosen, setChosen] = useState<{ cameraIds: string[]; recordings: boolean } | null>(null);
 	const [ending, setEnding] = useState(false);
 	const { outside } = window.myLocalCam;
 	useEffect(() => {
@@ -134,7 +145,7 @@ export function OutsideDevices({ state, name, busy, run }: { state: OutsideState
 
 	async function create(event: FormEvent) {
 		event.preventDefault();
-		if (chosen && (await run(() => outside.pair(chosen)))) setChosen(null);
+		if (chosen && (await run(() => outside.pair(chosen.cameraIds, { recordings: chosen.recordings })))) setChosen(null);
 	}
 	return (
 		<>
@@ -142,7 +153,7 @@ export function OutsideDevices({ state, name, busy, run }: { state: OutsideState
 				<div className="flex items-center justify-between gap-4">
 					<p className="text-xs text-zinc-400">{t("O acesso vence após 14 dias sem uso.")}</p>
 					{!chosen && (
-						<button type="button" className="settings-secondary shrink-0" onClick={() => setChosen([])}>
+						<button type="button" className="settings-secondary shrink-0" onClick={() => setChosen({ cameraIds: [], recordings: false })}>
 							{state.pairing ? t("Gerar outro código") : t("Liberar um celular")}
 						</button>
 					)}
@@ -151,9 +162,10 @@ export function OutsideDevices({ state, name, busy, run }: { state: OutsideState
 			{state.enabled && chosen && (
 				<form onSubmit={(event) => void create(event)} className="flex flex-col gap-3">
 					<div className="text-sm text-zinc-100">{t("Câmeras que ele poderá ver")}</div>
-					<Choice label={t("Câmeras que ele poderá ver")} cameras={cameras} chosen={chosen} onChange={setChosen} />
+					<Choice label={t("Câmeras que ele poderá ver")} cameras={cameras} chosen={chosen.cameraIds} onChange={(cameraIds) => setChosen({ ...chosen, cameraIds })} />
+					<Recordings allowed={chosen.recordings} onChange={(recordings) => setChosen({ ...chosen, recordings })} />
 					<div className="flex gap-2">
-						<button type="submit" className="settings-primary" disabled={busy || !chosen.length}>
+						<button type="submit" className="settings-primary" disabled={busy || !chosen.cameraIds.length}>
 							{t("Criar código")}
 						</button>
 						<button type="button" className="settings-secondary" onClick={() => setChosen(null)}>

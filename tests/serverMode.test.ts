@@ -351,8 +351,8 @@ it("only a paired computer, in the local network, grants access from the interne
 	const { IPC_CHANNELS: C } = await import("@shared/ipc.types");
 	for (const channel of [C.outsidePair, C.outsideChangeDevice, C.outsideRevoke]) expect(isServerChannel(channel), channel).toBe(true);
 	const { link } = connected(await pairWith(codeNow()));
-	await link.call(C.outsidePair, page, [["a"]]);
-	expect(run).toHaveBeenCalledWith(C.outsidePair, expect.anything(), [["a"]], expect.anything());
+	await link.call(C.outsidePair, page, [["a"], { recordings: true }]);
+	expect(run).toHaveBeenCalledWith(C.outsidePair, expect.anything(), [["a"], { recordings: true }], expect.anything());
 	access.revoke(computers[0].id);
 	door.sweep();
 	await vi.waitFor(() => expect(link.state()).toBe("refused"));

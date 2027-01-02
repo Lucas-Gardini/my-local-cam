@@ -16,7 +16,14 @@ const CLEAN_EVERY = 60 * 1000;
 // No 0/O or 1/I/L: the code may be typed with a TV remote.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-export interface StoredDevice {
+/** What a device may do besides watching live. */
+export interface Permissions {
+	/** Watch what was recorded. Absent is yes in the local network, and no for who comes from the internet. */
+	recordings?: boolean;
+	/** Move the cameras and speak through them. Only when it is exactly true, anywhere. */
+	control?: boolean;
+}
+export interface StoredDevice extends Permissions {
 	id: string;
 	name: string;
 	/** SHA-256 of the access token. The token itself only exists in the device. */
@@ -24,13 +31,11 @@ export interface StoredDevice {
 	lastSeen: number;
 	/** Absent sees every shared camera. */
 	cameraIds?: string[];
-	/** False may only watch live. */
-	recordings?: boolean;
 	/** Only of who comes from the internet. */
 	lastAddress?: string;
 }
-/** What the device that uses the code may see. */
-type Grant = Pick<StoredDevice, "cameraIds" | "recordings">;
+/** What the device that uses the code may see and do. */
+type Grant = Pick<StoredDevice, "cameraIds" | keyof Permissions>;
 interface Dependencies {
 	read(): StoredDevice[];
 	write(devices: StoredDevice[]): void;
@@ -159,7 +164,7 @@ export function createAccess({
 			if (device) touch(device.id, address);
 			return device;
 		},
-		change(id: string, changes: Partial<Pick<StoredDevice, "name" | "cameraIds" | "recordings">>) {
+		change(id: string, changes: Partial<Pick<StoredDevice, "name"> & Grant>) {
 			write(list().map((device) => (device.id === id ? { ...device, ...changes } : device)));
 		},
 		revoke(id: string) {

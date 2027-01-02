@@ -5,7 +5,7 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { encodePairing } from "@shared/pairingCode";
 import type { PairedComputers, RecordingPlaces, RecordingSummary } from "@shared/server.types";
 import type { OfflineAlerts } from "@shared/settings.types";
-import { changeOutsideDeviceSchema, offlineAlertsSchema, outsideCamerasSchema } from "@shared/schemas";
+import { changeOutsideDeviceSchema, offlineAlertsSchema, outsideCamerasSchema, outsidePermissionsSchema } from "@shared/schemas";
 import type { OutsideState } from "@shared/outside.types";
 import type { RecordingWarning } from "@shared/recordingWarnings";
 import type { Protection } from "@shared/savedRecordings";
@@ -329,7 +329,9 @@ export async function startService(places: Places) {
 	shared.handle(C.outsideLink, (_caller, code) => outside.link(bridgeCode.parse(code)));
 	shared.handle(C.outsideEnable, (_caller, on) => outside.enable(z.boolean().parse(on)));
 	shared.handle(C.outsideForget, () => outside.forget());
-	shared.handle(C.outsidePair, (_caller, cameraIds) => outside.pair(outsideCamerasSchema.parse(cameraIds)));
+	shared.handle(C.outsidePair, (_caller, cameraIds, permissions) =>
+		outside.pair(outsideCamerasSchema.parse(cameraIds), outsidePermissionsSchema.parse(permissions ?? {})),
+	);
 	shared.handle(C.outsideChangeDevice, (_caller, id, input) => outside.changeDevice(z.string().max(64).parse(id), changeOutsideDeviceSchema.parse(input)));
 	shared.handle(C.outsideRevoke, (_caller, id) => outside.revoke(z.string().max(64).nullable().parse(id)));
 

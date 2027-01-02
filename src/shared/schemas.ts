@@ -83,13 +83,15 @@ export const changeDeviceInputSchema = z
 			.regex(/^\P{Cc}+$/u),
 		cameraIds: z.array(z.string().max(1024)).max(1000).nullable(),
 		recordings: z.boolean(),
+		control: z.boolean(),
 	})
 	.partial();
 
 /** From the internet there is no "every camera": each one is chosen. */
 export const outsideCamerasSchema = z.array(z.string().max(1024)).max(1000);
-export const changeOutsideDeviceSchema = z
-	.strictObject({ name: changeDeviceInputSchema.shape.name.unwrap(), cameraIds: outsideCamerasSchema })
+export const outsidePermissionsSchema = z.strictObject({ recordings: z.boolean(), control: z.boolean() }).partial();
+export const changeOutsideDeviceSchema = outsidePermissionsSchema
+	.extend({ name: changeDeviceInputSchema.shape.name.unwrap(), cameraIds: outsideCamerasSchema })
 	.partial();
 
 export const updateRemoteInputSchema = z
