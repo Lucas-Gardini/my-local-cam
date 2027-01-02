@@ -11,6 +11,8 @@ if [ "$1" = configure ]; then
 		systemctl daemon-reload
 		systemctl enable --quiet mylocalcam-server.service
 		systemctl enable --quiet mylocalcam-server-upgrade-recover.service
+		# A rollback through a release without this unit can leave it active without a listener.
+		systemctl try-restart mylocalcam-server-upgrade.socket
 		systemctl restart mylocalcam-server.service
 	fi
 fi
