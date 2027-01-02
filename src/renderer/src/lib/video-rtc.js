@@ -688,7 +688,7 @@ export class VideoRTC extends HTMLElement {
     }
 }
 
-class VideoMSE {
+export class VideoMSE {
     /**
      * Check whether the current browser supports a MIME type for MSE.
      * @param {string} mimeType

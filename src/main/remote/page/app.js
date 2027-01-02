@@ -1,5 +1,5 @@
-import { VideoRTC } from "/video-rtc.js";
-import { createPath, openDirect } from "/direct.js";
+import { VideoRTC, VideoMSE } from "/video-rtc.js";
+import { createPath, openDirect, openDataVideo } from "/direct.js";
 import { ask, button, element, homeLink } from "/dom.js";
 import { cleanCode, firstStep, isApple } from "/install.js";
 import { isTv, openReplay } from "/replay.js";
@@ -32,6 +32,7 @@ let recordings = false;
 let busy = false;
 /** Whether the house answers in its own network. */
 let direct = false;
+let dataVideo = false;
 const path = createPath({ now: Date.now });
 /** How long a camera that failed by the short way goes without it. */
 const HOLD = 60_000;
@@ -98,8 +99,13 @@ class RemoteCamera extends VideoRTC {
 	}
 	/** Straight through the network of the house. What is on screen only leaves when the other has a picture. */
 	goNear() {
-		const near = openDirect({
-			address: `${this.address}&path=direct`,
+		const useData = dataVideo && (window.ManagedMediaSource || window.MediaSource);
+		const open = useData ? openDataVideo : openDirect;
+		const near = open({
+			VideoMSE,
+			connected: () => path.worked(),
+			formats: useData ? this.codecs(VideoMSE.isTypeSupported) : "",
+			address: `${this.address}&path=${useData ? "data" : "direct"}`,
 			muted: this.video.muted,
 			shown: () => {
 				path.worked();
@@ -107,6 +113,7 @@ class RemoteCamera extends VideoRTC {
 					this.onlyFar = true;
 					return this.closeNear();
 				}
+				near.video.muted = this.video.muted;
 				this.lost = false;
 				this.stopFar();
 				near.video.classList.add("shown");
@@ -710,6 +717,7 @@ async function refresh() {
 	recordings = !!state.recordings;
 	busy = !!state.busy;
 	direct = outside && !!state.direct;
+	dataVideo = !!state.dataVideo;
 	if (outside) saved.write("local", state.local ?? "");
 	warn(state.locked ? [] : (state.warnings ?? []));
 	if (state.locked) return message(t("MyLocalCam bloqueado"), t("Desbloqueie o app no computador para ver as câmeras."));

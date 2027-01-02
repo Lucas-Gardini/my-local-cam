@@ -49,6 +49,17 @@ interface Entrance {
 }
 /** The video inside the house, without going through the internet. */
 export interface Direct {
+	data?: {
+		attach(
+			device: string,
+			request: { id: number; peer?: string; offer?: string },
+			callbacks: {
+				open(): void;
+				close(): void;
+				answer(peer: string, sdp: string): void;
+			},
+		): { send(part: string | Buffer): void; end(): void };
+	};
 	ready(): boolean;
 	checkOffer(sdp: string): boolean;
 	/** Null when the phone would have nowhere to call. */
@@ -90,6 +101,11 @@ const requestSchema = z.union([
 ]);
 
 /** Only through the way that leaves nothing else pass. */
+const dataSchema = z.strictObject({
+	id: z.number().int().min(0).max(1023),
+	peer: z.uuid().optional(),
+	offer: z.string().optional(),
+});
 const offerSchema = z.strictObject({ type: z.literal("webrtc/offer"), value: z.string() });
 
 export const HEADERS = {
@@ -253,10 +269,24 @@ export function createRemoteServer(deps: Dependencies) {
 		const recordings = !!deps.recordings && session.device.recordings !== false;
 		const names = new Set(allowed.map(({ name }) => name));
 		const warnings = recordings && !locked ? deps.recordings?.warnings().filter((warning) => warning.kind !== "camera" || names.has(warning.name)) : [];
-		return send(200, JSON.stringify({ locked, cameras, layouts: deps.layouts(allowed), recordings, warnings, busy: full(session.device.id), direct: deps.direct?.ready() ?? false, local: deps.local?.() }), {
-			"Content-Type": "application/json",
-			"Set-Cookie": cookie(session.token),
-		});
+		return send(
+			200,
+			JSON.stringify({
+				locked,
+				cameras,
+				layouts: deps.layouts(allowed),
+				recordings,
+				warnings,
+				busy: full(session.device.id),
+				dataVideo: deps.direct?.data ? true : undefined,
+				direct: deps.direct?.ready() ?? false,
+				local: deps.local?.(),
+			}),
+			{
+				"Content-Type": "application/json",
+				"Set-Cookie": cookie(session.token),
+			},
+		);
 	}
 
 	// Node looks for slow requests every 30 s, and a stranger could hold every place until then.
@@ -311,7 +341,9 @@ export function createRemoteServer(deps: Dependencies) {
 		const formats = searchParams.get("formats");
 		const first = formats === null ? null : requestSchema.safeParse({ type: "mse", value: formats });
 		if (first && !first.success) return refuse(400);
-		const direct = searchParams.get("path") === "direct";
+		const data = searchParams.get("path") === "data";
+		if (data && (!deps.direct?.data || !first?.success)) return refuse(400);
+		const direct = data || searchParams.get("path") === "direct";
 		if (direct && !deps.direct?.ready()) return refuse(404);
 		const own = [...streams].filter((stream) => stream.deviceId === session.device.id && stream.direct === direct);
 		if (full(session.device.id)) return refuse(503);
@@ -325,14 +357,15 @@ export function createRemoteServer(deps: Dependencies) {
 			if (!lost) return refuse(503);
 			lost.close();
 		}
-		if (direct) return offers.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, null));
+		if (direct) return offers.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, null, data ? first?.data : undefined));
 		sockets.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, first?.data));
 	}
 
-	function relay(client: WebSocket, deviceId: string, camera: SharedCamera, high: boolean, first?: z.infer<typeof requestSchema> | null) {
+	function relay(client: WebSocket, deviceId: string, camera: SharedCamera, high: boolean, first?: z.infer<typeof requestSchema> | null, video?: z.infer<typeof requestSchema>) {
 		/** Null: this one only arranges the video, which goes straight through the network of the house. */
 		const direct = first === null ? deps.direct : undefined;
 		let route: { end(): void } | null = null;
+		let channel: { send(part: string | Buffer): void; end(): void } | undefined;
 		let requests = first ? 1 : 0;
 		const stream: Stream = {
 			deviceId,
@@ -344,7 +377,8 @@ export function createRemoteServer(deps: Dependencies) {
 			close() {
 				if (!streams.delete(stream)) return;
 				client.terminate();
-				upstream.close();
+				upstream?.close();
+				channel?.end();
 				route?.end();
 				deps.changed();
 			},
@@ -354,6 +388,25 @@ export function createRemoteServer(deps: Dependencies) {
 			stream.alive = true;
 		});
 		client.on("message", (data, binary) => {
+			if (video) {
+				if (binary || channel || !direct?.data) return stream.close();
+				try {
+					channel = direct.data.attach(deviceId, dataSchema.parse(JSON.parse(String(data))), {
+						open() {
+							if (!streams.has(stream) || upstream) return;
+							upstream = start();
+							upstream.send(JSON.stringify(video));
+						},
+						close: stream.close,
+						answer(peer, sdp) {
+							client.send(JSON.stringify({ peer, sdp }));
+						},
+					});
+				} catch {
+					stream.close();
+				}
+				return;
+			}
 			if (binary || requests >= (direct ? 1 : MAX_REQUESTS)) return;
 			let text: string;
 			try {
@@ -364,7 +417,7 @@ export function createRemoteServer(deps: Dependencies) {
 				return;
 			}
 			requests++;
-			upstream.send(text);
+			upstream?.send(text);
 		});
 		/** Of what go2rtc says, only the answer matters, and with another address. */
 		async function arrange(way: Direct, data: string | Buffer) {
@@ -378,19 +431,25 @@ export function createRemoteServer(deps: Dependencies) {
 			client.send(JSON.stringify({ type, value: admitted.answer }));
 		}
 		const repair = createHeaderRepair();
-		const upstream = openUpstream({
-			bridgeUrl: deps.bridgeUrl(),
-			stream: high ? camera.highStreamName : camera.lowStreamName,
-			admit: deps.admit,
-			message(data) {
-				if (direct) return void arrange(direct, data).catch(stream.close);
-				// A device that can't keep up would pile the video up in memory.
-				if (client.bufferedAmount > MAX_BACKLOG) stream.close();
-				else for (const part of repair(data)) client.send(part);
-			},
-			close: stream.close,
-		});
-		if (first) upstream.send(JSON.stringify(first));
+		const start = () =>
+			openUpstream({
+				bridgeUrl: deps.bridgeUrl(),
+				stream: high ? camera.highStreamName : camera.lowStreamName,
+				admit: deps.admit,
+				message(data) {
+					if (channel) {
+						for (const part of repair(data)) channel.send(part);
+						return;
+					}
+					if (direct) return void arrange(direct, data).catch(stream.close);
+					// A device that can't keep up would pile the video up in memory.
+					if (client.bufferedAmount > MAX_BACKLOG) stream.close();
+					else for (const part of repair(data)) client.send(part);
+				},
+				close: stream.close,
+			});
+		let upstream = video ? undefined : start();
+		if (first) upstream?.send(JSON.stringify(first));
 		client.on("close", stream.close);
 		client.on("error", stream.close);
 		deps.changed();

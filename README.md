@@ -445,7 +445,7 @@ Até 3 celulares assistem ao mesmo tempo, cada um com um vídeo em HD. Este cada
 
 O app guarda a própria página no celular para abrir na hora, sem guardar nenhuma imagem. Quando o servidor tem uma versão nova, ele mostra **Atualizando o app…** e abre de novo sozinho.
 
-No Wi-Fi de casa, o vídeo vem direto do servidor, sem gastar a internet, e volta a vir por ela quando o celular sai. A câmera ampliada diz por onde vem: **Rede de casa** ou **Internet**. Se o servidor tiver firewall, libere a porta TCP 8391 só para a rede de casa; com ela fechada, tudo funciona pela internet. Câmeras em H.265 vêm sempre pela internet, e as que têm som em AAC passam para ela ao ligar o som.
+No Wi-Fi de casa, o app tenta receber o vídeo direto do servidor, inclusive em H.265 e com áudio AAC quando o navegador aceita esses formatos. A autorização ainda depende da internet. A câmera ampliada mostra **Rede de casa** ou **Internet**. Se a conexão direta falhar ou você sair de casa, o vídeo volta pela internet. Se houver firewall no servidor, permita UDP de 8392 a 8423 apenas para a rede de casa. O caminho anterior usa TCP 8391. Não encaminhe essas portas no roteador.
 
 A instalação só acrescenta um site ao nginx e uma regra ao SSH. Os outros sites não são alterados e, se algo falhar, ela desfaz o que fez. O certificado é do Let's Encrypt e se renova sozinho. A conexão sempre parte de casa; se a VPS ou a internet cair, a gravação continua e a ligação volta sozinha.
 

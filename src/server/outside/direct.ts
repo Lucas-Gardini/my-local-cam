@@ -1,3 +1,4 @@
+import { createDataVideo } from "./dataVideo";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { isPrivateAddress } from "../../main/remote/address";
 import type { Direct } from "../../main/remote/server";
@@ -33,6 +34,7 @@ export function checkOffer(sdp: string): boolean {
 }
 
 interface Dependencies {
+	host?: string;
 	/** Of go2rtc, in this computer. */
 	webrtcPort: number;
 	address(): Promise<string | undefined>;
@@ -41,7 +43,8 @@ interface Dependencies {
 	patience?: number;
 }
 /** The port for video inside the house. Nothing passes before a phone is authorized, through the other way. */
-export function createDirect({ webrtcPort, address, allowed = isPrivateAddress, patience = 5000 }: Dependencies) {
+export function createDirect({ host, webrtcPort, address, allowed = isPrivateAddress, patience = 5000 }: Dependencies) {
+	const data = createDataVideo(address, host);
 	const sessions = new Map<string, Set<Socket>>();
 	const waiting = new Set<Socket>();
 
@@ -103,6 +106,7 @@ export function createDirect({ webrtcPort, address, allowed = isPrivateAddress, 
 		},
 		/** Null while closed. */
 		port,
+		data,
 		ready: () => server.listening,
 		checkOffer,
 		async admit(answer: string) {
@@ -126,6 +130,7 @@ export function createDirect({ webrtcPort, address, allowed = isPrivateAddress, 
 			};
 		},
 		async close() {
+			data.close();
 			if (!server.listening) return;
 			const closed = new Promise<void>((resolve) => server.close(() => resolve()));
 			for (const socket of [...waiting, ...[...sessions.values()].flatMap((session) => [...session])]) socket.destroy();
