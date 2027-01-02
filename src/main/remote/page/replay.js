@@ -9,7 +9,7 @@ const STEPS = [-600, -60, -10, 10, 60, 600];
 const JUST_NOW = 120000;
 const REFRESH = 20000;
 /** Most TVs decode one video at a time. */
-const isTv = /TV|Tizen|Web0S|BRAVIA|CrKey/i.test(navigator.userAgent);
+export const isTv = /TV|Tizen|Web0S|BRAVIA|CrKey/i.test(navigator.userAgent);
 
 async function ask(camera, day, cut) {
 	const query = new URLSearchParams({ camera, dia: day, ...(cut && { agora: "1" }) });
