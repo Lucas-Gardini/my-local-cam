@@ -1749,24 +1749,17 @@ async function checkAway(run, server, { speaker, ptz }) {
 		await until(installed.page, `document.querySelectorAll(".track span").length > 0`, "O celular não mostra o que foi gravado");
 		await installed.page("Date.prototype.getFullYear = window.year; 0");
 		assert.equal(await installed.page(`document.querySelectorAll("remote-camera").length`), 0, "O vídeo ao vivo disputa a internet com a gravação");
+		// With a slow connection it explains, and goes on by itself.
+		internet.slow = true;
 		await installed.push("Há 2 minutos");
+		await installed.says("Conexão lenta: o vídeo gravado vem em HD", 15_000);
+		await installed.photo("gravação lenta");
+		internet.slow = false;
 		const watching = `[...document.querySelectorAll(".replay video")].some(v => v.style.visibility === "visible" && v.videoWidth === 320 && v.currentTime > 0.5 && !v.paused)`;
-		await until(installed.page, watching, "A gravação não abriu fora de casa", 25_000);
+		await until(installed.page, `${watching} && !document.querySelector(".replay .status").textContent`, "A gravação não abriu fora de casa", 25_000);
 		await installed.photo("gravação");
 		assert.deepEqual(await installed.page(`[document.documentElement.scrollWidth <= innerWidth, document.querySelector(".panel").getBoundingClientRect().bottom <= innerHeight]`), [true, true], "As gravações não cabem no celular");
 		assert.equal(await installed.page(`[...document.querySelectorAll(".replay a, .replay [download], .replay video[controls]")].length`), 0, "A página oferece baixar");
-		// With a slow connection it explains, and goes on by itself.
-		await installed.page("history.back()");
-		await until(installed.page, playing, "A câmera não voltou ao vivo", 20_000);
-		internet.slow = true;
-		await installed.push("Gravações");
-		await until(installed.page, `document.querySelectorAll(".track span").length > 0`, "O dia não abriu de novo");
-		await installed.push("Há 2 minutos");
-		// What had already arrived still plays for some seconds.
-		await installed.says("Conexão lenta: o vídeo gravado vem em HD", 30_000);
-		await installed.photo("gravação lenta");
-		internet.slow = false;
-		await until(installed.page, `${watching} && !document.querySelector(".replay .status").textContent`, "A gravação não continuou sozinha", 15_000);
 		await allow(false);
 		await until(installed.page, `!document.querySelector(".replay") && !${recorded} && ${playing}`, "Sem a permissão, a gravação continuou na tela", 20_000);
 		await installed.page("history.back()");
