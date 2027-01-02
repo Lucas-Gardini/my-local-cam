@@ -179,6 +179,29 @@ it("grants a phone only the chosen cameras", async () => {
 	expect(outside.state()).toMatchObject({ pairing: null, devices: [{ name: "iPhone", cameraIds: ["a", "b"], lastAddress: "203.0.113.1", watching: false }] });
 	expect(JSON.stringify(outside.state())).not.toContain("tokenHash");
 });
+it("a phone may only watch live until somebody says otherwise, also one granted before", async () => {
+	const first = open();
+	await first.link(code());
+	await first.dispose();
+	const file = path.join(folder, "fora.json");
+	writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), devices: [PHONE] }));
+	const outside = open();
+	await outside.ready;
+	const allowed = () => outside.state().devices.map(({ recordings, control }) => [recordings, control]);
+	expect(allowed()).toEqual([[false, false]]);
+	for (const permissions of [undefined, {}, { recordings: true }, { control: true }]) {
+		const { pairing } = await outside.pair(["a"], permissions);
+		outside.access.redeem(pairing?.code ?? "", "Android", "203.0.113.1");
+	}
+	expect(allowed()).toEqual([[false, false], [false, false], [false, false], [true, false], [false, true]]);
+	await outside.changeDevice("p", { recordings: true });
+	expect(allowed()[0]).toEqual([true, false]);
+	// A change of something else leaves them as they are, and they are in the disk.
+	await outside.changeDevice("p", { name: "Mãe", control: true });
+	expect(devicesSaved()[0]).toMatchObject({ name: "Mãe", recordings: true, control: true });
+	await outside.changeDevice("p", { recordings: false });
+	expect(allowed()[0]).toEqual([false, true]);
+});
 it("does not create a code without cameras, with one that does not exist or while it is off", async () => {
 	const outside = open();
 	await expect(outside.pair(["a"])).rejects.toThrow(/desligado/);
@@ -223,4 +246,12 @@ it("finds a phone by its name or its ID, and never guesses between two", async (
 	expect(findDevice(list, "2").id).toBe("2");
 	expect(() => findDevice(list, "iPhone")).toThrow(/1, 2/);
 	expect(() => findDevice(list, "x")).toThrow(/No device/);
+});
+it("takes as a permission only true or false", async () => {
+	const { changeOutsideDeviceSchema, outsidePermissionsSchema } = await import("@shared/schemas");
+	expect(changeOutsideDeviceSchema.parse({ recordings: true, control: false })).toEqual({ recordings: true, control: false });
+	for (const input of [{ recordings: "true" }, { control: 1 }, { admin: true }]) {
+		expect(changeOutsideDeviceSchema.safeParse(input).success).toBe(false);
+		expect(outsidePermissionsSchema.safeParse(input).success).toBe(false);
+	}
 });

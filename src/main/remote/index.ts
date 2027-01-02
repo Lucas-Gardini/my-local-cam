@@ -132,9 +132,9 @@ export function registerRemoteAccess({
 			name: hostname && REMOTE_NAME.test(hostname) ? remoteNameOf(hostname) : null,
 			addresses: await localAddresses(),
 			cameraIds: listed,
-			devices: access.list().map(({ id, name, lastSeen, cameraIds, recordings = true }) => {
+			devices: access.list().map(({ id, name, lastSeen, cameraIds, recordings = true, control }) => {
 				const watching = server?.isWatching(id) ?? false;
-				return { id, name, lastSeen, watching, recordings, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
+				return { id, name, lastSeen, watching, recordings, control: control === true, cameraIds: cameraIds?.filter((camera) => listed.includes(camera)) ?? null };
 			}),
 			pairing: access.pairing(),
 		};
@@ -171,12 +171,13 @@ export function registerRemoteAccess({
 	});
 	commands.handle(IPC_CHANNELS.remoteChangeDevice, (_caller, rawId: unknown, raw: unknown) => {
 		const id = z.string().max(64).parse(rawId);
-		const { name, cameraIds, recordings } = changeDeviceInputSchema.parse(raw);
+		const { name, cameraIds, recordings, control } = changeDeviceInputSchema.parse(raw);
 		const current = access.list().find((device) => device.id === id);
 		if (!current) throw new Error(t("Aparelho não encontrado."));
 		access.change(id, {
 			...(name !== undefined && { name }),
 			...(recordings !== undefined && { recordings }),
+			...(control !== undefined && { control }),
 			...(cameraIds !== undefined && {
 				cameraIds: chosenForDevice(cameraIds, current.cameraIds, shared().map((camera) => camera.id)),
 			}),

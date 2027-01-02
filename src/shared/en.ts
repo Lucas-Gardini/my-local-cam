@@ -1129,6 +1129,8 @@ export const en = {
 	"Liberar um celular": "Grant access to a phone",
 	"O acesso vence após 14 dias sem uso.": "The access expires after 14 days without use.",
 	"Câmeras que ele poderá ver": "Cameras it may see",
+	"Ver gravações": "Watch recordings",
+	"vê gravações": "watches recordings",
 	"Criar código": "Create code",
 	"No celular, leia o QR code com a câmera.": "On the phone, scan the QR code with the camera.",
 	"Instale o app na tela de início, como a página mostrar.": "Install the app on the home screen, as the page shows.",

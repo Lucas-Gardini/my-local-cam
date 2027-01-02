@@ -2,7 +2,7 @@ import { type ChildProcess, spawn as spawnProcess } from "node:child_process";
 import { renameSync } from "node:fs";
 import path from "node:path";
 import { t } from "@shared/i18n";
-import type { OutsideState } from "@shared/outside.types";
+import type { OutsidePermissions, OutsideState } from "@shared/outside.types";
 import { z } from "zod";
 import type { ConnectionCipher } from "../../main/storage/connectionStorage";
 import { openJsonStore } from "../files";
@@ -20,6 +20,9 @@ const deviceSchema = z.object({
 	lastSeen: z.number(),
 	// Absent would mean every camera, which does not exist here.
 	cameraIds: z.array(z.string()),
+	// Absent is no, as in the phones granted before these existed.
+	recordings: z.boolean().optional(),
+	control: z.boolean().optional(),
 	lastAddress: z.string().optional(),
 });
 const savedSchema = z.object({
@@ -125,9 +128,18 @@ export function openOutside({
 		failure: active?.tunnel.failure() ?? null,
 		direct: active?.direct.port() ?? null,
 		version: active?.tunnel.version(),
-		devices: access.list().map(({ id, name, lastSeen, lastAddress = null, cameraIds = [] }) => {
+		devices: access.list().map(({ id, name, lastSeen, lastAddress = null, cameraIds = [], recordings, control }) => {
 			const known = shown.known();
-			return { id, name, lastSeen, lastAddress, cameraIds: cameraIds.filter((camera) => known.includes(camera)), watching: active?.entry.isWatching(id) ?? false };
+			return {
+				id,
+				name,
+				lastSeen,
+				lastAddress,
+				cameraIds: cameraIds.filter((camera) => known.includes(camera)),
+				recordings: recordings === true,
+				control: control === true,
+				watching: active?.entry.isWatching(id) ?? false,
+			};
 		}),
 		pairing: access.pairing(),
 	});
@@ -185,14 +197,14 @@ export function openOutside({
 			}),
 		enable: (on: boolean) => change(() => save({ ...store.store, enabled: on && !!store.store.link })),
 		forget: () => change(() => save(EMPTY)),
-		pair: (cameraIds: string[]) =>
+		pair: (cameraIds: string[], { recordings = false, control = false }: OutsidePermissions = {}) =>
 			change(async () => {
 				if (!active) throw new Error(t("Acesso desligado."));
 				if (!cameraIds.length) throw new Error(t("Escolha ao menos uma câmera."));
 				check(cameraIds);
-				access.pair({ cameraIds });
+				access.pair({ cameraIds, recordings, control });
 			}),
-		changeDevice: (id: string, input: { name?: string; cameraIds?: string[] }) =>
+		changeDevice: (id: string, input: { name?: string; cameraIds?: string[] } & OutsidePermissions) =>
 			changeNow(() => {
 				if (!access.list().some((device) => device.id === id)) throw new Error(t("Aparelho não encontrado."));
 				check(input.cameraIds ?? []);
