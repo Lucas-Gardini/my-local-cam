@@ -1,6 +1,6 @@
 # Acesso fora de casa: desenho
 
-Issue: #96. Estado: **etapas 0, 1 e 2 prontas (0.52.0) e etapa 3, gravações, na 0.54.0**, com o pacote 0.51.0 instalado na VPS do usuário. Medido no 4G: 489 ms de ida e volta e 34 Mbps.
+Issue: #96. Estado: **etapas 0, 1 e 2 prontas (0.52.0) e etapas 3, gravações, 4, PTZ, e 5, fala, na 0.54.0**, com o pacote 0.51.0 instalado na VPS do usuário. Medido no 4G: 489 ms de ida e volta e 34 Mbps.
 
 Medido em 01/01/2027 no iPhone, no 4G, com a 0.51.0: ampliar uma câmera levou de 2,2 a 3,4 s (meta: 2,5 s) e abrir o app, 5,5 s. A 0.52.0 amplia sem reabrir o vídeo e abre a página guardada no celular. Por decisão do usuário, não foi medida de novo no iPhone.
 
@@ -144,14 +144,20 @@ A chave privada nasce em casa, não sai de lá e fica cifrada no disco. O `ssh` 
 
 - Comandos por um WebSocket próprio, e não por pedidos soltos, para manter a ordem.
 - Usa o `createMotion` atual: renovação a cada 0,5 s e parada automática em 1,5 s. Fechar a conexão, perder a permissão ou sair da câmera para na hora.
-- Respeita a proteção de senha recusada já existente.
+- Respeita a proteção de senha recusada já existente. Uma recusa só do ONVIF fica guardada à parte, por 30 minutos ou até a câmera ser editada: há câmeras em que ele recusa a senha que o vídeo aceita, e isso não pode parar a gravação.
+- Mensagens em uma lista fechada (`move`, `stop`, `go`, `talk`, `quiet`). Qualquer outra fecha a conexão. A página recebe só estados, nunca o texto do go2rtc ou da câmera.
+- Velocidade fixa, na metade. As posições são chamadas uma depois da outra, na ordem do toque. Até 2 conexões por aparelho e 16 no total.
 
 ### Fala
 
 - A página capta o microfone só com o botão pressionado, converte para G.711 de 8 kHz e envia pela conexão.
 - O servidor oferece o som ao go2rtc em um endereço de loopback com chave aleatória, e o go2rtc o entrega à câmera (`Play`).
-- Para ao soltar, ao sair da página, ao perder a conexão ou após 2 minutos.
-- **Falta confirmar em teste** que o go2rtc 1.11.0 aceita esse formato ao vivo, e com que atraso. Se não aceitar, a etapa da fala volta para decisão antes de ser construída.
+- Para ao soltar, ao sair da página, ao perder a conexão, após 2 minutos ou após 3 s sem chegar som.
+- **Confirmado em 02/01/2027** com o go2rtc 1.11.0 e câmeras de teste, no mesmo PC: abre em 2 a 4 ms e o som chega à câmera 30 a 130 ms depois, sem interromper o vídeo. Do toque até a câmera ouvir, com a página inteira, foram cerca de 670 ms, com a abertura do microfone. Falta medir no 4G e em câmeras reais.
+- A fala abre uma **conexão própria** com a câmera, só enquanto dura. No mesmo vídeo de quem assiste, o go2rtc encerrava a fala quando qualquer pessoa fechava aquele vídeo. Usa sempre o SD, para não atingir o que está sendo gravado em HD.
+- O endereço do som vale uma vez. O que chega antes de a câmera ouvir, ou mais rápido que o tempo real (0,5 s de folga), é descartado, para a fala nunca atrasar.
+- O som da câmera fica mudo durante a fala e volta depois.
+- "Em uso" vale entre os celulares. A fala pelo app, em casa, não é contada: se as duas acontecerem juntas, quem decide é a câmera.
 
 ### Gravações (etapa 3)
 
@@ -208,8 +214,8 @@ A entrada de fora é pequena, tem lista fechada de rotas e passa por revisão de
 1. **VPS e vínculo:** pacote, código e reconexão, mostrando só uma página de estado.
 2. **Ao vivo:** liberação em casa, permissões, limites e avisos.
 3. **Gravações:** pronta na 0.54.0.
-4. **PTZ**, em casa e fora.
-5. **Fala.**
+4. **PTZ**, em casa e fora: pronta na 0.54.0.
+5. **Fala:** pronta na 0.54.0.
 6. **Revisão de segurança** e guia completo. Até aqui, a função aparece como experimental.
 
 Cada etapa é testada no CI com uma VPS simulada (contêiner com nginx, SSH e certificado de teste). A VPS real só é tocada com confirmação.

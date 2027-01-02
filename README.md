@@ -53,7 +53,7 @@ Acessa câmeras ONVIF, RTSP e XMEye/DVR-IP exclusivamente pela rede local. A int
 - Trechos curtos salvos em MP4 quando você pede, e acesso ao que um DVR XMEye já gravou.
 - Aviso do sistema quando uma câmera cai, e na tela há quanto tempo ela está sem imagem.
 - Câmera flutuante por cima do jogo ou programa em uso, com atalho de teclado.
-- Acesso opcional pelo navegador do celular, da TV ou de outro computador, só para assistir, com câmeras escolhidas por aparelho.
+- Acesso opcional pelo navegador do celular, da TV ou de outro computador, para assistir e, se você permitir, girar as PTZ, com câmeras escolhidas por aparelho.
 - Opção de deixar as câmeras fora de chamadas e capturas de tela, no Windows.
 - Servidor opcional para Debian, que grava as câmeras 24 horas por dia e pode ser controlado pelo app. Veja [como instalar do zero](#instalar-do-zero).
 - Senha para abrir o app, bloqueio na hora, por inatividade ou junto com o sistema, e backup protegido.
@@ -186,7 +186,7 @@ Para um ícone na área de trabalho, um botão do Stream Deck ou uma automação
 
 ### Acesso por outros aparelhos
 
-Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocalCam aberto transmite as câmeras para o navegador de outros aparelhos. É **só para assistir**: nada pode ser alterado de fora.
+Ative em **Ajustes → Acesso por outros aparelhos**. O computador com o MyLocalCam aberto transmite as câmeras para o navegador de outros aparelhos. É **só para assistir**: nenhuma configuração muda por ali. Para um aparelho também girar as câmeras PTZ, edite-o e marque **Mover e falar**, que vem desmarcado. A fala só funciona no [endereço fora de casa](#endereço-fora-de-casa-experimental), porque o navegador exige HTTPS para usar o microfone.
 
 1. Escolha as câmeras liberadas e clique em **Gerar código**.
 2. No celular, leia o QR code. Em outro computador, abra o link de **Copiar link**, que conecta direto. Na TV, abra o endereço mostrado e digite o código.
@@ -429,7 +429,7 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 
 ### Endereço fora de casa (experimental)
 
-Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abrir portas no roteador. Cada celular que você liberar vê **ao vivo** só as câmeras escolhidas para ele e, se você permitir, o que foi gravado delas. Nenhuma configuração muda por fora. Vem desligado.
+Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abrir portas no roteador. Cada celular que você liberar vê **ao vivo** só as câmeras escolhidas para ele e, se você permitir, o que foi gravado delas e os controles para mover e falar. Nenhuma configuração muda por fora. Vem desligado.
 
 1. No DNS do seu domínio, crie um registro `A` de um subdomínio, como `cameras.exemplo.com`, com o IP da VPS. No Cloudflare, deixe a nuvem cinza.
 2. Na VPS (Debian 12 ou 13, ou Ubuntu 24.04), baixe `MyLocalCam-Bridge-<versão>-all.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e rode:
@@ -443,13 +443,18 @@ Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abr
 
 **Liberar um celular**, em casa:
 
-1. Em **Configurações → Acesso fora de casa**, clique em **Liberar um celular**, marque as câmeras e crie o código. Ele vale para um aparelho, por 10 minutos. **Ver gravações** vem desmarcada, e pode ser mudada depois em **Editar**.
+1. Em **Configurações → Acesso fora de casa**, clique em **Liberar um celular**, marque as câmeras e crie o código. Ele vale para um aparelho, por 10 minutos. **Ver gravações** e **Mover e falar** vêm desmarcadas, e podem ser mudadas depois em **Editar**.
 2. Leia o QR code com a câmera do celular.
    - **iPhone e iPad:** a página mostra como instalar: **Compartilhar → Adicionar à Tela de Início**. Abra o app instalado e digite o código. O acesso dado no Safari não passa para o app, por isso o código fica guardado para ele.
    - **Android:** a página já abre as câmeras e oferece **Instalar**.
 3. O acesso vence após 14 dias sem uso. A lista mostra o último uso e o último IP de cada celular, e **Remover** ou **Encerrar todos os acessos** corta o vídeo na hora.
 
 **Gravações fora de casa:** com a permissão, a câmera ampliada mostra o botão **Gravações**, com a mesma linha do tempo da rede de casa. É só para assistir, sem opção de baixar. O vídeo vem em HD, como foi gravado, e passa sempre pela VPS, mesmo no Wi-Fi de casa: depende do envio da sua internet. Se ela não der conta, a página avisa que está carregando e continua sozinha. Com a permissão, o celular também mostra os avisos de gravação.
+
+**Mover e falar fora de casa:** com a permissão, a câmera ampliada mostra o que ela aceita.
+
+- **Mover:** um toque nas setas faz um movimento curto, e segurar continua. As posições salvas na câmera aparecem ao lado, só para ir até elas. Se o celular perder a conexão, a câmera para em até 1,5 segundo.
+- **Segure para falar:** fala enquanto o botão está pressionado, por até 2 minutos. Uma pessoa por vez em cada câmera; a outra vê **Em uso por outra pessoa**. Vale para câmeras RTSP e Tapo com alto-falante e para o primeiro canal de DVR XMEye.
 
 Até 3 celulares assistem ao mesmo tempo, ao vivo ou às gravações, cada um com um vídeo em HD. Este cadastro é separado do de **Acesso por outros aparelhos**. Se a casa ou o celular ficar sem internet, o app instalado avisa e, se o acesso na rede local estiver ligado, oferece **Abrir pela rede de casa**.
 
@@ -488,6 +493,7 @@ Execute `mylocalcam-server --help` para a lista completa. Os comandos de adminis
 | `camera <name> --disk <disk>` | Fixa a câmera em um disco. `auto` desfaz |
 | `camera <name> --audio off` | Grava sem som. `on` volta a gravar com som |
 | `outside`, `outside link`, `outside on`, `off` ou `forget` | Endereço fora de casa, por uma VPS sua |
+| `outside pair <camera>... [--recordings] [--control]` | Libera um celular. As opções deixam ver gravações, e mover e falar |
 | `upgrade` | Baixa, confere e instala a última versão |
 | `updates`, `updates on` ou `off` | Deixa o app atualizar o servidor. Vem desligado |
 | `outside pair <câmera>... [--recordings]`, `outside devices`, `outside revoke <aparelho>` | Celulares que entram por esse endereço. `--recordings` libera também as gravações |
