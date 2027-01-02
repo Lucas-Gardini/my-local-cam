@@ -117,6 +117,21 @@ async function checkOutside() {
 	video.on("message", (data, binary) => (bytes += binary ? data.length : 0));
 	await until(() => bytes > 10_000, "O vídeo não chegou a quem vem da internet");
 	assert.match(command("outside", "devices"), /1 camera, watching now, 203\.0\.113\.7/);
+	// The recordings are another permission, and this phone does not have it.
+	const now = new Date();
+	const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+	const list = (camera, Cookie) => server.visit(name, `/api/gravacoes?camera=${camera}&dia=${day}`, { headers: { Cookie } });
+	assert.equal((await list("portao-1", cookie)).status, 403);
+	const other = await redeem(pair("portão", "--recordings"));
+	assert.match(command("outside", "devices"), /1 camera, with recordings/);
+	const { pieces } = JSON.parse((await list("portao-1", other.cookie)).text);
+	const piece = (Cookie, file = pieces[0].file) => server.visit(name, `/gravacao?${new URLSearchParams({ camera: "portao-1", arquivo: file })}`, { headers: { Cookie, Range: "bytes=4-7" } });
+	assert.deepEqual([(await piece(other.cookie)).status, (await piece(other.cookie)).text], [206, "ftyp"]);
+	assert.equal((await piece(cookie)).status, 403);
+	assert.equal((await piece(other.cookie, "../fora.json")).status, 404);
+	assert.equal((await list("sala-1", other.cookie)).status, 404);
+	command("outside", "revoke", command("outside", "devices").split("\n").find((line) => line.includes("with recordings")).trim().split(":")[0]);
+	assert.equal((await piece(other.cookie)).status, 401);
 	const ended = once(video, "close");
 	command("outside", "revoke", command("outside", "devices").trim().split(":")[0]);
 	await ended;

@@ -23,6 +23,7 @@ import { ensureDefaultLayout, registerLayoutHandlers } from "../main/ipc/layoutH
 import { registerTalkbackStreams, talkbackTarget } from "../main/ipc/talkbackStreams";
 import { closeRecordings, registerRecordings } from "../main/recordings";
 import { cameraControl, registerRemoteAccess } from "../main/remote";
+import type { Recordings } from "../main/remote/server";
 import { createAccess, type StoredDevice } from "../main/remote/access";
 import { localAddresses } from "../main/remote/address";
 import { remoteLayouts } from "../main/remote/shared";
@@ -223,7 +224,8 @@ export async function startService(places: Places) {
 	}
 	// Starting go2rtc again would cut the recording of every camera.
 	shared.handle(C.bridgeRestart, () => (go2rtcService.getStatus().state === "ready" ? syncBridge() : restartBridge()));
-	const remote = registerRemoteAccess({ admit, recordings: { day: saved.day, find: saved.find, cut: saved.cut, warnings: () => recording.warnings() }, host: places.address });
+	const watched: Recordings = { day: saved.day, find: saved.find, cut: saved.cut, warnings: () => recording.warnings() };
+	const remote = registerRemoteAccess({ admit, recordings: watched, host: places.address });
 
 	const chosenAlerts = (): OfflineAlerts => applicationStore.getSettings().offlineAlerts ?? { cameraIds: [], minutes: 2, back: false };
 	const alerts = createOfflineAlerts({
@@ -321,6 +323,7 @@ export async function startService(places: Places) {
 			// Apart from what is shared in the local network: each phone has its own list.
 			cameras: ({ cameraIds = [] }) => listCameras().filter(({ id, enabled }) => enabled && cameraIds.includes(id)).map(toViewModel),
 			layouts: (allowed) => remoteLayouts(applicationStore.getLayouts(), allowed),
+			recordings: watched,
 			admit,
 			control: cameraControl({ admit, talk }),
 			bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
@@ -394,9 +397,9 @@ export async function startService(places: Places) {
 		},
 		"outside enable": async ([on]) => outside.enable(z.boolean().parse(on)),
 		"outside forget": async () => outside.forget(),
-		async "outside pair"([names]) {
+		async "outside pair"([names, permissions]) {
 			setLanguage("en");
-			return outside.pair(z.array(text).parse(names).map((name) => cameraNamed(name).id));
+			return outside.pair(z.array(text).parse(names).map((name) => cameraNamed(name).id), outsidePermissionsSchema.parse(permissions ?? {}));
 		},
 		async "outside revoke"([raw]) {
 			return outside.revoke(findDevice(outside.state().devices, text.parse(raw)).id);

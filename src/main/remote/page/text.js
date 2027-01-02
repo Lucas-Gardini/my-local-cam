@@ -7,6 +7,9 @@ export const en = {
 	"Internet": "Internet",
 	"Rede de casa": "Home network",
 	"Câmera sem sinal.": "No signal from the camera.",
+	"A câmera recusou a senha. Confira em Câmeras, no computador.": "The camera refused the password. Check it in Cameras, on the computer.",
+	"A câmera demorou demais para responder.": "The camera took too long to answer.",
+	"A câmera não responde. Ela pode estar desligada ou fora da rede.": "The camera does not answer. It may be off or out of the network.",
 	"Conectando…": "Connecting…",
 	"Código de acesso": "Access code",
 	"Conectar este aparelho": "Connect this device",
@@ -102,6 +105,10 @@ export const en = {
 	"Você chegou ao momento atual.": "You have reached the present moment.",
 	"Fim das gravações deste dia.": "End of the recordings of this day.",
 	"Abrindo a gravação…": "Opening the recording…",
+	"Carregando o vídeo…": "Loading the video…",
+	"Conexão lenta: ainda buscando as gravações…": "Slow connection: still getting the recordings…",
+	"Conexão lenta: o vídeo gravado vem em HD e ainda está carregando. Ele continua sozinho.": "Slow connection: the recorded video comes in HD and is still loading. It goes on by itself.",
+	"Já há aparelhos demais assistindo. Tente de novo quando um deles parar.": "Too many devices are already watching. Try again when one of them stops.",
 	"Escolha um horário na linha do tempo.": "Choose a time on the timeline.",
 	"O disco {0} não está em uso: foi retirado ou falhou.": "Disk {0} is not in use: it was removed or failed.",
 	"O disco {0} encheu, e nada nele pode ser apagado.": "Disk {0} is full, and nothing on it can be deleted.",
@@ -118,4 +125,13 @@ if (english && typeof document !== "undefined") document.documentElement.lang = 
 
 export function t(text, ...values) {
 	return ((english && en[text]) || text).replace(/\{(\d)\}/g, (_, index) => values[index]);
+}
+
+/** The server sends only the cause of a failure: `mse: timeout`. */
+export function describeFailure(said) {
+	if (/unsupported-codec/.test(said)) return t("Este navegador não abre o formato desta câmera.");
+	if (/authentication/.test(said)) return t("A câmera recusou a senha. Confira em Câmeras, no computador.");
+	if (/timeout/.test(said)) return t("A câmera demorou demais para responder.");
+	if (/unavailable/.test(said)) return t("A câmera não responde. Ela pode estar desligada ou fora da rede.");
+	return t("Câmera sem sinal.");
 }

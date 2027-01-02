@@ -1,10 +1,11 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer } from "node:net";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { addressOf } from "../src/server/control";
 import { openCipher } from "../src/server/key";
 import { openOutside } from "../src/server/outside";
 
@@ -12,6 +13,8 @@ const code = (name = "cameras.exemplo.com") =>
 	`mlcb1:203.0.113.10:22:${name}:AAAAC3NzaC1lZDI1NTE5AAAAI${"a".repeat(43)}:b3BlbnNzaC1rZXktdjEA${"B".repeat(340)}`;
 let folder: string;
 let running: number;
+/** An ssh that only ends by force. */
+let stubborn: boolean;
 let changed: ReturnType<typeof vi.fn<() => void>>;
 let enroll: ReturnType<typeof vi.fn<() => Promise<void>>>;
 const opened: ReturnType<typeof openOutside>[] = [];
@@ -30,7 +33,8 @@ function open(port = 0) {
 			running++;
 			const process = Object.assign(new EventEmitter(), {
 				stderr: new EventEmitter(),
-				kill() {
+				kill(signal?: string) {
+					if (stubborn && signal !== "SIGKILL") return;
 					running--;
 					queueMicrotask(() => process.emit("exit", null));
 				},
@@ -44,6 +48,7 @@ function open(port = 0) {
 beforeEach(() => {
 	folder = mkdtempSync(path.join(tmpdir(), "mylocalcam-vinculo-"));
 	running = 0;
+	stubborn = false;
 	changed = vi.fn<() => void>();
 	enroll = vi.fn<() => Promise<void>>(async () => {});
 });
@@ -238,6 +243,54 @@ it("removes at once, also while the VPS makes another change wait", async () => 
 	await vi.waitFor(() => expect(enroll).toHaveBeenCalledTimes(2));
 	finish();
 	expect((await linking).devices).toEqual([]);
+});
+/** Somebody inside, through the entrance. */
+async function visitor() {
+	const socket = connect(addressOf(path.join(folder, "fora.sock"))).on("error", () => {});
+	await once(socket, "connect");
+	const closed = once(socket, "close").then(() => Date.now());
+	return { closed };
+}
+it.each(["enable", "forget"] as const)("%s ends who is inside at once, without waiting for ssh", async (what) => {
+	const outside = open();
+	await outside.link(code());
+	stubborn = true;
+	const { closed } = await visitor();
+	const start = Date.now();
+	const off = what === "enable" ? outside.enable(false) : outside.forget();
+	expect((await closed) - start).toBeLessThan(500);
+	expect(outside.state().status).toBe("off");
+	await off;
+	expect(Date.now() - start).toBeGreaterThan(2500);
+	expect(running).toBe(0);
+});
+it("turns off while a new link waits for the VPS, and the link ends turned off", async () => {
+	const outside = open();
+	await outside.link(code());
+	const { closed } = await visitor();
+	let finish = () => {};
+	enroll.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+	const linking = outside.link(code("outro.exemplo.com"));
+	await vi.waitFor(() => expect(enroll).toHaveBeenCalledTimes(2));
+	expect(await outside.enable(false)).toMatchObject({ enabled: false, status: "off" });
+	await closed;
+	expect(JSON.parse(readFileSync(path.join(folder, "fora.json"), "utf8")).enabled).toBe(false);
+	finish();
+	expect(await linking).toMatchObject({ link: { name: "outro.exemplo.com" }, enabled: false, status: "off" });
+	expect(running).toBe(0);
+	expect(await outside.enable(true)).toMatchObject({ enabled: true, status: "connecting" });
+	expect(running).toBe(1);
+});
+it.each([0, 1, 2, 3, 5, 10, 20])("turned off %i ms after it began to open, it stays off and leaves nothing open", async (pause) => {
+	const outside = open();
+	await outside.link(code());
+	await outside.enable(false);
+	const opening = outside.enable(true);
+	if (pause) await new Promise((done) => setTimeout(done, pause));
+	await Promise.all([opening, outside.enable(false)]);
+	expect(running).toBe(0);
+	expect(outside.state()).toMatchObject({ enabled: false, status: "off", direct: null });
+	expect(readdirSync(folder)).not.toContain("fora-chave");
 });
 it("finds a phone by its name or its ID, and never guesses between two", async () => {
 	const { findDevice } = await import("../src/server/outside/devices");

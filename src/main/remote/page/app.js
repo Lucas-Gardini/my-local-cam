@@ -4,7 +4,7 @@ import { createPath, openDirect, openDataVideo } from "/direct.js";
 import { ask, button, element, homeLink } from "/dom.js";
 import { cleanCode, firstStep, isApple } from "/install.js";
 import { isTv, openReplay } from "/replay.js";
-import { t } from "/text.js";
+import { describeFailure, t } from "/text.js";
 import { arrange, holdBack, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
 
 const view = document.getElementById("view");
@@ -48,6 +48,10 @@ let leave = null;
 /** Whether the cameras are on screen, and not a message. */
 let watching = false;
 let zoomed = false;
+/** The recordings on screen. */
+let replaying = null;
+/** How many times in a row the house did not answer. */
+let missed = 0;
 
 /** Kept in this device. Some browsers refuse to store. */
 const saved = {
@@ -214,7 +218,7 @@ class RemoteCamera extends VideoRTC {
 		this.failures = 0;
 		this.video.addEventListener("playing", () => {
 			this.failures = 0;
-			this.noSignal = false;
+			this.failure = "";
 			if (this.replacing) this.closeNear();
 			this.report("");
 			this.changed?.();
@@ -241,7 +245,7 @@ class RemoteCamera extends VideoRTC {
 	/** The browser does not say why it was refused, but the server does. */
 	reconnecting() {
 		if (busy) this.report(t("Já há aparelhos demais assistindo. Este abre sozinho quando um deles parar."));
-		else this.report(this.noSignal ? t("Câmera sem sinal.") : t("Reconectando…"));
+		else this.report(this.failure || t("Reconectando…"));
 	}
 	report(text) {
 		const refused = text && this.failures > 2;
@@ -264,14 +268,10 @@ class RemoteCamera extends VideoRTC {
 				}
 				// The server in the house counts the refused passwords, and only it may ask again.
 				if (outside && !format) {
-					this.noSignal = true;
+					this.failure = describeFailure(message.value);
 					return this.ws.close();
 				}
-				this.report(
-					/codec/i.test(message.value)
-						? t("Este navegador não abre o formato desta câmera.")
-						: t("Câmera sem sinal."),
-				);
+				this.report(describeFailure(message.value));
 			}
 			if (start) start(message);
 		};
@@ -594,12 +594,16 @@ function fullscreen(video) {
 	else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
 }
 
+/** From the internet the live videos do not stay behind it: they would take from it what the house can send. */
 function replay(camera) {
 	show(`replay${JSON.stringify(camera)}`, () => {
-		const { node, close } = openReplay(camera, selected.replay, { turn: place, back: () => history.back(), fullscreen });
-		leave = close;
-		return node;
-	}, true);
+		replaying = openReplay(camera, selected.replay, { turn: place, back: () => history.back(), fullscreen, full: () => busy });
+		leave = () => {
+			replaying.close();
+			replaying = null;
+		};
+		return replaying.node;
+	}, !outside);
 }
 
 function single(camera) {
@@ -706,7 +710,10 @@ async function refresh() {
 		response = await ask("/api/state");
 		// The server in the cloud answers this when the house does not.
 		if (response.status >= 500) throw new Error();
+		missed = 0;
 	} catch {
+		// On a slow connection the answer waits behind the recording, which is not a reason to take it away.
+		if (outside && replaying && ++missed < 3) return;
 		message(
 			outside ? t("Sem contato com a casa") : t("Sem contato com o computador"),
 			outside
@@ -739,6 +746,7 @@ async function refresh() {
 	if (state.locked) return message(t("MyLocalCam bloqueado"), t("Desbloqueie o app no computador para ver as câmeras."));
 	watching = true;
 	draw();
+	replaying?.update();
 	for (const video of view.querySelectorAll("remote-camera")) if (video.lost) video.reconnecting();
 	offerInstall();
 }

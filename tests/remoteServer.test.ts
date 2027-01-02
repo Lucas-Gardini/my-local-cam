@@ -24,6 +24,8 @@ let upstream: { url: string; messages: string[]; socket: WebSocket }[];
 let port: number;
 let folder: string;
 let cuts: string[];
+/** What go2rtc says first. */
+let answer: string;
 const hostname = "mylocalcam-aabbcc112233.local";
 
 beforeEach(async () => {
@@ -32,6 +34,7 @@ beforeEach(async () => {
 	stored = [];
 	upstream = [];
 	cuts = [];
+	answer = '{"type":"mse","value":"video/mp4"}';
 	folder = mkdtempSync(path.join(tmpdir(), "mlc-remoto-"));
 	writeFileSync(path.join(folder, "a.mp4"), "0123456789");
 	bridge = new WebSocketServer({ port: 0, host: "127.0.0.1" });
@@ -41,7 +44,7 @@ beforeEach(async () => {
 		upstream.push(entry);
 		socket.on("message", (data) => {
 			entry.messages.push(String(data));
-			socket.send('{"type":"mse","value":"video/mp4"}');
+			socket.send(answer);
 			socket.send(Buffer.from([1, 2, 3]));
 		});
 	});
@@ -357,4 +360,20 @@ it("asks for the video by itself when the address already says the formats", asy
 	}
 	for (const wrong of ["", "a%22b", "x".repeat(401)]) expect(await open(`/ws?camera=sala&formats=${wrong}`, { origin: origin(), cookie })).toBe(400);
 	expect(upstream).toHaveLength(2);
+});
+it("of a failure, a device only learns the cause, and nothing that go2rtc says beyond it", async () => {
+	const cookie = await login();
+	for (const [said, heard] of [
+		['{"type":"error","value":"mse: streams: dial tcp 192.168.0.9:554: i/o timeout"}', '{"type":"error","value":"mse: timeout"}'],
+		['{"type":"webrtc/candidate","value":"192.168.0.9"}', null],
+		["dial tcp 192.168.0.9", null],
+	]) {
+		answer = said as string;
+		const socket = (await open("/ws?camera=sala", { cookie, origin: origin() })) as WebSocket;
+		const messages: string[] = [];
+		socket.on("message", (data, binary) => messages.push(binary ? "video" : String(data)));
+		socket.send(MSE);
+		await expect.poll(() => messages).toEqual(heard ? [heard, "video"] : ["video"]);
+		socket.close();
+	}
 });

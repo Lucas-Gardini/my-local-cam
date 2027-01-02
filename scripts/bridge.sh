@@ -159,6 +159,23 @@ JS
 }
 trocar() { visit /api/pair "-o /dev/null -w %{http_code} -c /teste/cookie -A Linux -H 'Origin: https://cameras.teste' -d '{\"code\":\"$1\"}'"; }
 assiste() { on "$casa" "NODE_NO_WARNINGS=1 NODE_TLS_REJECT_UNAUTHORIZED=0 /usr/lib/mylocalcam-server/node /teste/assistir.mjs $1 '${2:-}'"; }
+# As gravações passam pelo nginx como ele é: por partes, inteiras, e cortadas ao tirar o acesso. Nada vai para o disco da VPS.
+gravacoes() {
+	local day file first="$cookie"
+	on "$casa" "mkdir -p /teste/disco && chmod 755 /teste && mylocalcam-server disk add /teste/disco --limit 2GB" >/dev/null || fail "escolher o disco das gravações"
+	[ "$(visit "/api/gravacoes?camera=portao-1&dia=2027-01-01" "-o /dev/null -w %{http_code} -H 'Cookie: $first'")" = 403 ] || fail "as gravações sem permissão"
+	[ "$(trocar "$(outside "pair Portão --recordings" | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}')")" = 204 ] || fail "liberar as gravações"
+	on "$casa" "awk '\$6 == \"__Host-mlc\" { print \$6 \"=\" \$7 }' /teste/cookie" > "$work/gravacoes"
+	sleep 15
+	day=$(on "$casa" "date +%F")
+	file=$(visit "/api/gravacoes?camera=portao-1&dia=$day&agora=1" "-H 'Cookie: $(cat "$work/gravacoes")'" | grep -oE '"file":"[^"]+' | head -n 1 | cut -d'"' -f4)
+	[ -n "$file" ] || fail "a lista das gravações pela VPS"
+	[ "$(visit "/gravacao?camera=portao-1&arquivo=$file" "-r 4-7 -H 'Cookie: $(cat "$work/gravacoes")'")" = ftyp ] || fail "uma parte da gravação pela VPS"
+	visit "/gravacao?camera=portao-1&arquivo=$file" "-o /teste/inteira.mp4 -H 'Cookie: $(cat "$work/gravacoes")'" || fail "a gravação inteira pela VPS"
+	on "$casa" "cmp /teste/inteira.mp4 \$(find /teste/disco -name '*.mp4' ! -name '*.gravando.mp4' | sort | head -n 1)" || fail "a gravação chegou diferente"
+	[ "$(visit "/gravacao?camera=sala-1&arquivo=$file" "-o /dev/null -w %{http_code} -H 'Cookie: $(cat "$work/gravacoes")'")" = 404 ] || fail "a gravação de outra câmera"
+	ok "as gravações passam pela VPS, só com a permissão"
+}
 main() { on "$casa" "systemctl show -p MainPID --value mylocalcam-server"; }
 
 # ---- O caminho de quem usa, igual nos dois pares de máquinas.
@@ -203,6 +220,7 @@ assiste portao-1 "$cookie" || fail "o vídeo pela VPS"
 ! assiste sala-1 "$cookie" || fail "o vídeo de uma câmera que não foi liberada"
 ! assiste portao-1 || fail "o vídeo sem autorização"
 ok "o celular assiste pela VPS só a câmera liberada"
+gravacoes
 # Um estranho com pedidos pela metade: eles esperam na VPS, sem ocupar o lugar de ninguém em casa.
 on "$casa" 'cat > /teste/lento.mjs' <<'JS'
 import { connect } from "node:tls";

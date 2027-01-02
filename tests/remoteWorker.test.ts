@@ -60,7 +60,7 @@ it("keeps the whole page, always of the same version, and nothing else", async (
 });
 it("never answers for the cameras", async () => {
 	await run("install");
-	for (const url of ["/api/state", "/api/pair", "/ws?camera=a", "/worker.js", "/gravacao"]) expect(await ask(url), url).toBeUndefined();
+	for (const url of ["/api/state", "/api/pair", "/ws?camera=a", "/worker.js", "/gravacao", "/gravacao?camera=a&arquivo=b.mp4", "/api/gravacoes?camera=a&dia=2027-01-01"]) expect(await ask(url), url).toBeUndefined();
 	expect(await ask("/api/state", "navigate")).toBeUndefined();
 	expect(network).not.toHaveBeenCalled();
 });

@@ -7,12 +7,12 @@ import { commands } from "../commands";
 import { isLocked, lockListeners } from "./lock";
 
 /**
- * Where the voice goes: the stream of the camera, or an address only for it, with the saved password.
+ * Where the voice goes, with the saved password, and the stream of the camera that also takes it. Null: it never speaks.
  * DVR-IP talk goes to the recorder itself and does not select a channel, so only the first one has it.
  */
-export function talkbackTarget(camera: ResolvedCamera, high: boolean): { stream: string } | { source: string } | null {
+export function talkbackTarget(camera: ResolvedCamera, high: boolean): { source: string; stream?: string } | null {
 	const source = high ? camera.highSource : camera.lowSource;
-	if (/^(rtsp|tapo):\/\//i.test(source)) return { stream: high ? camera.highStreamName : camera.lowStreamName };
+	if (/^(rtsp|tapo):\/\//i.test(source)) return { source, stream: high ? camera.highStreamName : camera.lowStreamName };
 	if (!/^dvrip:\/\//i.test(source)) return null;
 	const target = new URL(source);
 	if ((target.searchParams.get("channel") ?? "0") !== "0") return null;
@@ -29,7 +29,8 @@ export function registerTalkbackStreams() {
 		const camera = listResolvedCameras().find((item) => item.id === id);
 		if (!camera) return null;
 		const target = talkbackTarget(camera, high);
-		if (!target || "stream" in target) return target?.stream ?? null;
+		if (!target) return null;
+		if (target.stream) return target.stream;
 		// The ordinary DVR source has receive tracks only. Its own talk connection stays inside the bridge.
 		const name = await go2rtcService.openExtra(target.source);
 		if (caller.gone() || isLocked()) {

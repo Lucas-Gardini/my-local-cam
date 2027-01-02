@@ -43,9 +43,12 @@ async function speaker(options: object = {}) {
 	const own = await startSpeaker({ heard: (sound: Buffer) => heard.push(...sound), ...options });
 	stops.push(own.stop);
 	await register("camera", own.url.replace("//", "//ana:segredo@"));
+	source = own.url.replace("//", "//ana:segredo@");
 	return own;
 }
-function talkOf(target: Parameters<typeof createTalk>[0]["target"] = (stream) => ({ stream }), limits = LIMITS) {
+/** Of the camera in the test. */
+let source: string;
+function talkOf(target: Parameters<typeof createTalk>[0]["target"] = (stream) => ({ stream, source }), limits = LIMITS) {
 	let extras = 0;
 	const talk = createTalk({
 		target,
@@ -72,7 +75,7 @@ function speak(talk: ReturnType<typeof talkOf>, value = 1) {
 	stops.push(quiet);
 	return { states, speech, quiet, sent: () => sent };
 }
-const consumers = async () => ((await (await fetch(`${base}/api/streams`)).json()) as Record<string, { producers: { format_name?: string }[] }>).camera.producers.map(({ format_name }) => format_name);
+const streams = async () => (await (await fetch(`${base}/api/streams`)).json()) as Record<string, { producers: { url?: string }[] }>;
 
 it("the camera hears the voice soon, and nothing more after the end", async () => {
 	const own = await speaker();
@@ -92,10 +95,41 @@ it("the camera hears the voice soon, and nothing more after the end", async () =
 	const after = own.log.packets;
 	await new Promise((resolve) => setTimeout(resolve, 500));
 	expect(own.log.packets).toBe(after);
-	expect(await consumers()).not.toContain("wav");
+	expect(Object.keys(await streams())).toEqual(["camera"]);
 	// Nobody was watching, so nothing stays open in the camera.
 	await vi.waitFor(() => expect(own.log.open).toBe(0), 5000);
 	expect(admission.ended).toBe(2);
+});
+it("who starts or stops watching the camera does not end the voice, and the video goes on", async () => {
+	const own = await speaker();
+	const talk = talkOf();
+	const watch = async () => {
+		const control = new AbortController();
+		let bytes = 0;
+		const response = await fetch(`${base}/api/stream.mp4?src=camera`, { signal: control.signal });
+		void (async () => {
+			for await (const part of response.body ?? []) bytes += part.length;
+		})().catch(() => {});
+		await vi.waitFor(() => expect(bytes).toBeGreaterThan(2000), 5000);
+		return { stop: () => control.abort(), bytes: () => bytes };
+	};
+	const first = await watch();
+	const { states, speech } = speak(talk);
+	await vi.waitFor(() => expect(heard.length).toBeGreaterThan(2000), 5000);
+	expect(own.log.open).toBe(2);
+	const second = await watch();
+	first.stop();
+	// Another phone opens the same camera.
+	expect(await talk.check(camera("camera"))).toBe(true);
+	const before = [heard.length, second.bytes()];
+	await new Promise((resolve) => setTimeout(resolve, 1000));
+	expect(heard.length).toBeGreaterThan(before[0] + 5000);
+	expect(second.bytes()).toBeGreaterThan(before[1]);
+	second.stop();
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	expect(states).toEqual(["open"]);
+	speech?.end();
+	await vi.waitFor(() => expect(own.log.open).toBe(0), 5000);
 });
 it("one at a time in each camera, and the next one enters right after", async () => {
 	await speaker();
@@ -150,7 +184,7 @@ it("speaks in the first channel of a DVR, through a connection only for that", a
 	const { speech } = speak(talk);
 	await vi.waitFor(() => expect(dvr.log.talkPackets).toBeGreaterThan(5), 5000);
 	speech?.end();
-	await vi.waitFor(async () => expect(Object.keys((await (await fetch(`${base}/api/streams`)).json()) as object)).toEqual([]), 5000);
+	await vi.waitFor(async () => expect(Object.keys(await streams())).toEqual([]), 5000);
 });
 it("a camera without loudspeaker, or that refuses the password, is said as it is", async () => {
 	await speaker({ speaker: false });
@@ -174,8 +208,7 @@ it("gives the sound to nobody else", async () => {
 	const talk = talkOf();
 	const { states } = speak(talk);
 	await vi.waitFor(() => expect(states).toEqual(["open"]), 5000);
-	const { camera: stream } = (await (await fetch(`${base}/api/streams`)).json()) as { camera: { producers: { url?: string }[] } };
-	const address = stream.producers.map(({ url }) => url).find((url) => url?.startsWith("http://127.0.0.1:"));
+	const address = Object.values(await streams()).flatMap(({ producers }) => producers).map(({ url }) => url).find((url) => url?.startsWith("http://127.0.0.1:"));
 	expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]{43}$/);
 	// Even with the key, it is delivered only once.
 	expect((await fetch(String(address))).status).toBe(404);

@@ -33,8 +33,9 @@ export function soundHeader() {
 }
 
 interface Dependencies {
-	/** The stream that takes the sound, or the address of one only for it. Null: this camera never speaks. */
-	target(cameraId: string): { stream: string } | { source: string } | null;
+	/** Where the sound goes, and the stream that can be asked about it, if there is one. Null: this camera never speaks. */
+	target(cameraId: string): { source: string; stream?: string } | null;
+	/** Registers a stream only for the voice. */
 	openExtra(source: string): Promise<string>;
 	closeExtra(name: string): Promise<void>;
 	/** `http://` address of go2rtc. */
@@ -46,20 +47,14 @@ interface Dependencies {
 
 /**
  * The voice of a phone in the loudspeaker of a camera. go2rtc comes to get the sound in an address of this computer,
- * with a random key, which exists only while somebody speaks.
+ * with a random key, which exists only while somebody speaks. The voice has a stream and a connection of its own:
+ * go2rtc ends what plays in a stream whenever somebody stops watching it.
  */
 export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, limits = LIMITS }: Dependencies): Talk & { close(): void } {
 	const speaking = new Map<string, () => void>();
 	/** The end of the last one in each camera, which the next waits for. */
 	const leaving = new Map<string, Promise<unknown>>();
 
-	async function open(id: string) {
-		const found = target(id);
-		if (!found) return null;
-		if ("stream" in found) return { name: found.stream, close: async () => {} };
-		const name = await openExtra(found.source);
-		return { name, close: () => closeExtra(name) };
-	}
 	const ask = (query: Record<string, string>, method = "GET") =>
 		fetch(`${bridgeUrl()}/api/streams?${new URLSearchParams(query)}`, { method, redirect: "error", signal: AbortSignal.timeout(PATIENCE) });
 	/** It does not open the loudspeaker, and the answer says why the camera refused. */
@@ -69,19 +64,18 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 	}
 
 	async function check({ id, lowStreamName }: SharedCamera) {
-		if (!target(id)) return false;
+		const found = target(id);
+		if (!found) return false;
 		const admission = await admit(lowStreamName);
 		if (!admission) return false;
-		let stream: Awaited<ReturnType<typeof open>> = null;
+		let extra: string | null = null;
 		try {
-			stream = await open(id);
-			if (!stream) return false;
-			const { ok, detail } = await accepts(stream.name);
+			const { ok, detail } = await accepts(found.stream ?? (extra = await openExtra(found.source)));
 			admission.heard(ok ? null : JSON.stringify({ type: "error", value: detail }));
 			return ok;
 		} finally {
 			admission.end();
-			await stream?.close();
+			if (extra) await closeExtra(extra);
 		}
 	}
 
@@ -106,7 +100,7 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 			answer.write(soundHeader());
 		});
 		source.on("error", () => {});
-		let stream: Awaited<ReturnType<typeof open>> = null;
+		let stream: string | null = null;
 
 		async function begin() {
 			await before;
@@ -114,12 +108,14 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 			const admission = await admit(lowStreamName);
 			if (!admission) return finish("failed");
 			try {
-				stream = await open(id);
-				if (over || !stream) return finish("failed");
+				const found = target(id);
+				if (!found) return finish("failed");
+				stream = await openExtra(found.source);
+				if (over) return;
 				source.listen(0, "127.0.0.1");
 				await once(source, "listening");
 				const { port } = source.address() as AddressInfo;
-				const answer = await ask({ dst: stream.name, src: `http://127.0.0.1:${port}${key}` }, "POST");
+				const answer = await ask({ dst: stream, src: `http://127.0.0.1:${port}${key}` }, "POST");
 				await answer.body?.cancel();
 				if (!answer.ok) return finish("failed");
 				admission.heard(null);
@@ -138,11 +134,10 @@ export function createTalk({ target, openExtra, closeExtra, bridgeUrl, admit, li
 		async function leave() {
 			await work;
 			if (stream) {
-				// Asking to play nothing is what stops it, and the question makes go2rtc free the loudspeaker.
-				if (response) await ask({ dst: stream.name, src: "" }, "POST").then((answer) => answer.body?.cancel()).catch(() => {});
+				// Asking to play nothing is what stops it. go2rtc closes the connection with the camera one second later.
+				if (response) await ask({ dst: stream, src: "" }, "POST").then((answer) => answer.body?.cancel()).catch(() => {});
 				response?.destroy();
-				if (response) await accepts(stream.name).catch(() => {});
-				await stream.close();
+				await closeExtra(stream);
 			}
 			source.close();
 			source.closeAllConnections();
