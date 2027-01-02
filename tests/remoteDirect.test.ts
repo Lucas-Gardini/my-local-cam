@@ -62,21 +62,50 @@ it("only blames the network when the connection never came, or a picture stopped
 	expect(reasonOf({ answered: true, connected: true, shown: false })).toBe("camera");
 	expect(reasonOf({ answered: true, connected: true, shown: true })).toBe("network");
 });
+const limits = { asking: 5000, reaching: 2500, opening: 10_000, silence: 3000 };
 it("knows when the picture stopped, but not while nobody is looking", () => {
-	const watch = createWatch({ now: () => at, opening: 3000, silence: 3000 });
-	expect(watch.seen(0, true)).toBe("waiting");
+	const watch = createWatch({ now: () => at, ...limits });
+	expect(watch.seen(1, true, "connected")).toBe("playing");
 	at += 2999;
-	expect(watch.seen(0, true)).toBe("waiting");
-	expect(watch.seen(1, true)).toBe("playing");
-	at += 2999;
-	expect(watch.seen(1, true)).toBe("playing");
+	expect(watch.seen(1, true, "connected")).toBe("playing");
 	// The phone in the pocket stops counting pictures.
 	at += 60_000;
-	expect(watch.seen(1, false)).toBe("playing");
-	expect(watch.seen(1, true)).toBe("playing");
+	expect(watch.seen(1, false, "connected")).toBe("playing");
+	expect(watch.seen(1, true, "connected")).toBe("playing");
 	at += 3000;
-	expect(watch.seen(1, true)).toBe("lost");
-	const never = createWatch({ now: () => at, opening: 3000, silence: 3000 });
+	expect(watch.seen(1, true, "connected")).toBe("lost");
+});
+it("a connection that closed and forgot its count is still one that had a picture", () => {
+	const watch = createWatch({ now: () => at, ...limits });
+	expect(watch.seen(40, true, "connected")).toBe("playing");
+	expect(watch.seen(0, true, "connected")).toBe("playing");
 	at += 3000;
-	expect(never.seen(0, true)).toBe("lost");
+	expect(watch.seen(0, true, "connected")).toBe("lost");
+});
+it("waits for the camera to send a whole picture once the house was reached", () => {
+	const watch = createWatch({ now: () => at, ...limits });
+	// Measured with real cameras: 1.5 s to arrange it through the VPS, and a whole picture each 4.6 s.
+	at += 1500;
+	expect(watch.seen(0, true, "answered")).toBe("waiting");
+	at += 300;
+	expect(watch.seen(0, true, "connected")).toBe("waiting");
+	at += 4600;
+	expect(watch.seen(0, true, "connected")).toBe("waiting");
+	expect(watch.seen(1, true, "connected")).toBe("playing");
+});
+it("gives up soon at each step that does not come", () => {
+	const unanswered = createWatch({ now: () => at, ...limits });
+	at += 4999;
+	expect(unanswered.seen(0, true, "asked")).toBe("waiting");
+	at += 1;
+	expect(unanswered.seen(0, true, "asked")).toBe("lost");
+	const away = createWatch({ now: () => at, ...limits });
+	at += 1500;
+	expect(away.seen(0, true, "answered")).toBe("waiting");
+	at += 2500;
+	expect(away.seen(0, true, "answered")).toBe("lost");
+	const dark = createWatch({ now: () => at, ...limits });
+	expect(dark.seen(0, true, "connected")).toBe("waiting");
+	at += 10_000;
+	expect(dark.seen(0, true, "connected")).toBe("lost");
 });
