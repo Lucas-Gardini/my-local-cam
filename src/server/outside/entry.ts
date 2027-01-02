@@ -3,6 +3,7 @@ import type { Access, StoredDevice } from "../../main/remote/access";
 import { outsideAssets, pageAssets } from "../../main/remote/assets";
 import { createRemoteServer, type Direct, type RemoteServer, type SharedCamera } from "../../main/remote/server";
 import type { RemoteLayout } from "../../main/remote/shared";
+import type { Control } from "../../main/remote/control";
 import type { Admit } from "../../main/remote/upstream";
 import { addressOf } from "../control";
 
@@ -13,6 +14,8 @@ export interface Shown {
 	cameras(device: StoredDevice): SharedCamera[];
 	layouts(allowed: SharedCamera[]): RemoteLayout[];
 	admit?: Admit;
+	/** Moving and speaking, for the phones with that permission. */
+	control?: Control;
 	bridgeUrl(): string;
 	/** The page in the local network, for when the internet fails. */
 	local(): string | null;

@@ -6,11 +6,13 @@ import app from "./page/app.js?raw";
 import icon180 from "./page/icon-180.png?inline";
 import icon192 from "./page/icon-192.png?inline";
 import icon512 from "./page/icon-512.png?inline";
+import control from "./page/control.js?raw";
 import direct from "./page/direct.js?raw";
 import dom from "./page/dom.js?raw";
 import page from "./page/index.html?raw";
 import install from "./page/install.js?raw";
 import manifest from "./page/manifest.webmanifest?raw";
+import microphone from "./page/microphone.js?raw";
 import replay from "./page/replay.js?raw";
 import style from "./page/style.css?raw";
 import texts from "./page/text.js?raw";
@@ -27,9 +29,11 @@ const png = (dataUrl: string) => ({
 export const pageAssets: Record<string, { type: string; body: string | Buffer }> = {
 	"/": text("text/html", page),
 	"/app.js": text("text/javascript", app),
+	"/control.js": text("text/javascript", control),
 	"/direct.js": text("text/javascript", direct),
 	"/dom.js": text("text/javascript", dom),
 	"/install.js": text("text/javascript", install),
+	"/microphone.js": text("text/javascript", microphone),
 	"/replay.js": text("text/javascript", replay),
 	"/saved-player.js": text("text/javascript", savedPlayer),
 	"/text.js": text("text/javascript", texts),

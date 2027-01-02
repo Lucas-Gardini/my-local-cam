@@ -134,6 +134,7 @@ it("autoriza com cookie protegido e lista só id, nome e posição da imagem", a
 	expect(JSON.parse(state.body)).toEqual({
 		locked: false,
 		recordings: true,
+		control: false,
 		warnings: expect.any(Array),
 		busy: false,
 		direct: false,
@@ -183,7 +184,7 @@ it("bloquear o app derruba o vídeo e esconde a lista", async () => {
 	await once(socket, "close");
 	expect(server.watching()).toBe(0);
 	const state = await call("/api/state", { headers: { cookie } });
-	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], layouts: [], recordings: true, warnings: [], busy: false, direct: false });
+	expect(JSON.parse(state.body)).toEqual({ locked: true, cameras: [], control: false, layouts: [], recordings: true, warnings: [], busy: false, direct: false });
 	expect(await open("/ws?camera=sala", { origin: origin(), cookie })).toBe(423);
 });
 

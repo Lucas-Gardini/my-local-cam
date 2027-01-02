@@ -1,9 +1,24 @@
+import type { ResolvedCamera } from "@shared/camera.types";
 import { z } from "zod";
 import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { go2rtcService } from "../bridge/go2rtcService";
 import { listResolvedCameras } from "../cameras/cameraRepository";
 import { commands } from "../commands";
 import { isLocked, lockListeners } from "./lock";
+
+/**
+ * Where the voice goes: the stream of the camera, or an address only for it, with the saved password.
+ * DVR-IP talk goes to the recorder itself and does not select a channel, so only the first one has it.
+ */
+export function talkbackTarget(camera: ResolvedCamera, high: boolean): { stream: string } | { source: string } | null {
+	const source = high ? camera.highSource : camera.lowSource;
+	if (/^(rtsp|tapo):\/\//i.test(source)) return { stream: high ? camera.highStreamName : camera.lowStreamName };
+	if (!/^dvrip:\/\//i.test(source)) return null;
+	const target = new URL(source);
+	if ((target.searchParams.get("channel") ?? "0") !== "0") return null;
+	target.search = "?backchannel=1";
+	return { source: target.toString() };
+}
 
 const temporaryStreams = new Map<string, { owner: string; close: () => void }>();
 
@@ -13,18 +28,10 @@ export function registerTalkbackStreams() {
 		const high = z.enum(["low", "high"]).parse(rawQuality) === "high";
 		const camera = listResolvedCameras().find((item) => item.id === id);
 		if (!camera) return null;
-		const source = high ? camera.highSource : camera.lowSource;
-		if (/^(rtsp|tapo):\/\//i.test(source)) return high ? camera.highStreamName : camera.lowStreamName;
-		if (!/^dvrip:\/\//i.test(source)) return null;
-
-		// The ordinary DVR source has receive tracks only. Its own talk connection
-		// is derived from saved credentials here and stays inside the bridge.
-		const target = new URL(source);
-		// DVR-IP talk goes to the recorder itself. go2rtc's talk command
-		// does not select a channel, so do not attribute it to other inputs.
-		if ((target.searchParams.get("channel") ?? "0") !== "0") return null;
-		target.search = "?backchannel=1";
-		const name = await go2rtcService.openExtra(target.toString());
+		const target = talkbackTarget(camera, high);
+		if (!target || "stream" in target) return target?.stream ?? null;
+		// The ordinary DVR source has receive tracks only. Its own talk connection stays inside the bridge.
+		const name = await go2rtcService.openExtra(target.source);
 		if (caller.gone() || isLocked()) {
 			await go2rtcService.closeExtra(name);
 			return null;

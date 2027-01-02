@@ -62,10 +62,10 @@ function Device({
 	device: RemoteDevice;
 	/** Shared with all devices. */
 	cameras: CameraViewModel[];
-	onSave: (input: { name: string; cameraIds: string[] | null; recordings: boolean }) => Promise<boolean>;
+	onSave: (input: { name: string; cameraIds: string[] | null; recordings: boolean; control: boolean }) => Promise<boolean>;
 	onRevoke: () => void;
 }) {
-	const [draft, setDraft] = useState<{ name: string; cameraIds: string[] | null; recordings: boolean } | null>(null);
+	const [draft, setDraft] = useState<{ name: string; cameraIds: string[] | null; recordings: boolean; control: boolean } | null>(null);
 	const server = !!useServer();
 	const own = device.cameraIds;
 
@@ -82,6 +82,7 @@ function Device({
 						{device.watching ? t("Assistindo agora") : lastUse(device.lastSeen)}
 						{own && ` · ${own.length === 1 ? t("1 câmera") : t("{0} câmeras", own.length)}`}
 						{server && !device.recordings && ` · ${t("só ao vivo")}`}
+						{device.control && ` · ${t("move as câmeras")}`}
 					</p>
 				</div>
 				<div className="flex shrink-0 gap-2">
@@ -90,7 +91,7 @@ function Device({
 							type="button"
 							aria-label={t("Editar {0}", device.name)}
 							className="settings-secondary"
-							onClick={() => setDraft({ name: device.name, cameraIds: own, recordings: device.recordings })}
+							onClick={() => setDraft({ name: device.name, cameraIds: own, recordings: device.recordings, control: device.control })}
 						>
 							{t("Editar")}
 						</button>
@@ -157,6 +158,15 @@ function Device({
 							{t("Pode rever gravações")}
 						</label>
 					)}
+					<label className="inline-flex cursor-pointer items-center gap-2">
+						<input
+							type="checkbox"
+							checked={draft.control}
+							onChange={(event) => setDraft({ ...draft, control: event.target.checked })}
+						/>
+						{t("Mover e falar")}
+						<span className="text-zinc-400">{t("A fala só funciona no acesso fora de casa.")}</span>
+					</label>
 					<div className="flex gap-2">
 						<button type="submit" className="settings-primary" disabled={!draft.name.trim()}>
 							{t("Salvar")}

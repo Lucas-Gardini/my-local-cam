@@ -73,3 +73,39 @@ export function neighbor(ids, current, step) {
 	const at = ids.indexOf(current);
 	return at < 0 ? ids[0] : ids[(at + step + ids.length) % ids.length];
 }
+
+/**
+ * A movement held by a finger. It is renewed while it lasts, because the camera stops by itself without that, and
+ * a touch lasts long enough to be seen. `send` gets null to stop.
+ */
+export function createHold(send, { shortest = 300, every = 500 } = {}) {
+	let wanted = null;
+	let since = 0;
+	let renew;
+	let ending;
+	function stop() {
+		clearInterval(renew);
+		clearTimeout(ending);
+		if (!wanted) return;
+		wanted = null;
+		send(null);
+	}
+	return {
+		stop,
+		moving: () => wanted !== null,
+		start(move) {
+			clearInterval(renew);
+			clearTimeout(ending);
+			wanted = move;
+			since = Date.now();
+			send(move);
+			renew = setInterval(() => send(move, true), every);
+		},
+		release() {
+			if (!wanted) return;
+			clearInterval(renew);
+			clearTimeout(ending);
+			ending = setTimeout(stop, Math.max(0, shortest - (Date.now() - since)));
+		},
+	};
+}

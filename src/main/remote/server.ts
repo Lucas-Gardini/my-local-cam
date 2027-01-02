@@ -9,6 +9,7 @@ import type { RecordingWarning } from "@shared/recordingWarnings";
 import type { SavedDay } from "@shared/savedRecordings";
 import type { Access, StoredDevice } from "./access";
 import { isPrivateAddress } from "./address";
+import type { Control, ControlSession } from "./control";
 import { sendFile } from "./sendFile";
 import type { RemoteLayout } from "./shared";
 import { type Admit, openUpstream } from "./upstream";
@@ -22,6 +23,9 @@ const MAX_BACKLOG = 8 * 1024 * 1024;
 const MAX_FILES_PER_DEVICE = 12;
 /** A paused video goes on holding its connection. One that vanished would too. */
 const FILE_SILENCE = 5 * 60_000;
+/** One for the camera on screen, and another while it changes. */
+const MAX_CONTROLS_PER_DEVICE = 2;
+const MAX_CONTROLS = 16;
 const PORT_BUSY = "EADDRINUSE";
 
 export interface SharedCamera {
@@ -77,6 +81,8 @@ interface Dependencies {
 	hostname?(): string | null;
 	admit?: Admit;
 	recordings?: Recordings;
+	/** Moving and speaking, only for the devices with that permission. */
+	control?: Control;
 	/** For who comes from the internet, through the server in the cloud. Without it, the rules of the local network. */
 	entrance?: Entrance;
 	direct?: Direct;
@@ -90,6 +96,15 @@ interface Stream {
 	high: boolean;
 	/** Only keeps the access: the video goes another way. */
 	direct: boolean;
+	client: WebSocket;
+	alive: boolean;
+	close(): void;
+}
+
+/** A camera being moved, or spoken through, by a device. */
+interface Controlled {
+	deviceId: string;
+	cameraId: string;
 	client: WebSocket;
 	alive: boolean;
 	close(): void;
@@ -181,11 +196,15 @@ async function readBody(request: IncomingMessage) {
 }
 
 /**
- * View-only access for other devices. This is the only thing the app ever exposes to the network:
- * it serves a fixed page, the names of the shared cameras and layouts and the video, relayed from go2rtc.
+ * Access for other devices. This is the only thing the app ever exposes to the network: it serves a fixed page,
+ * the names of the shared cameras and layouts and the video, relayed from go2rtc. It is view-only, except for the
+ * devices with the `control` permission, which may also move the cameras and, in HTTPS, speak through them.
  */
 export function createRemoteServer(deps: Dependencies) {
 	const streams = new Set<Stream>();
+	const controls = new Set<Controlled>();
+	/** Only the page that comes by HTTPS ever asks for the microphone. */
+	const headers = { ...HEADERS, "Permissions-Policy": `camera=(), geolocation=(), microphone=${deps.entrance ? "(self)" : "()"}` };
 	/** Recorded files on their way to a device. */
 	const files = new Set<{ deviceId: string; cameraId: string; response: ServerResponse }>();
 	const rules = deps.entrance ? entranceRules(deps.entrance) : localRules(deps.hostname);
@@ -224,7 +243,7 @@ export function createRemoteServer(deps: Dependencies) {
 			files.add(entry);
 			response.setTimeout(FILE_SILENCE, () => response.destroy());
 			try {
-				await sendFile(request, response, file, HEADERS);
+				await sendFile(request, response, file, headers);
 			} finally {
 				files.delete(entry);
 			}
@@ -238,8 +257,8 @@ export function createRemoteServer(deps: Dependencies) {
 	}
 
 	async function handle(request: IncomingMessage, response: ServerResponse) {
-		const send = (status: number, body: string | Buffer = "", headers = {}) =>
-			response.writeHead(status, { ...HEADERS, ...headers }).end(body);
+		const send = (status: number, body: string | Buffer = "", more = {}) =>
+			response.writeHead(status, { ...headers, ...more }).end(body);
 		if (!rules.knows(request)) return send(rules.stranger);
 		const path = (request.url ?? "").split("?")[0];
 		if (path === "/api/pair") {
@@ -277,6 +296,7 @@ export function createRemoteServer(deps: Dependencies) {
 				cameras,
 				layouts: deps.layouts(allowed),
 				recordings,
+				control: !!deps.control && session.device.control === true,
 				warnings,
 				busy: full(session.device.id),
 				dataVideo: deps.direct?.data ? true : undefined,
@@ -293,7 +313,7 @@ export function createRemoteServer(deps: Dependencies) {
 	// Node looks for slow requests every 30 s, and a stranger could hold every place until then.
 	const server = createServer(deps.entrance ? { connectionsCheckingInterval: 2000 } : {}, (request, response) => {
 		handle(request, response).catch(() => {
-			if (!response.headersSent) response.writeHead(400, HEADERS);
+			if (!response.headersSent) response.writeHead(400, headers);
 			response.end();
 		});
 	});
@@ -331,7 +351,7 @@ export function createRemoteServer(deps: Dependencies) {
 		// Anyone in the network can get here: a bad address must not throw.
 		if (!URL.canParse(request.url ?? "", "http://local")) return refuse(400);
 		const { pathname, searchParams } = new URL(request.url ?? "", "http://local");
-		if (pathname !== "/ws") return refuse(404);
+		if (pathname !== "/ws" && !(pathname === "/control" && deps.control)) return refuse(404);
 		if (!rules.knows(request)) return refuse(rules.stranger);
 		if (!sameOrigin(request)) return refuse(403);
 		const session = authorize(request);
@@ -339,6 +359,14 @@ export function createRemoteServer(deps: Dependencies) {
 		if (deps.isLocked()) return refuse(423);
 		const camera = deps.cameras(session.device).find((entry) => entry.id === searchParams.get("camera"));
 		if (!camera) return refuse(404);
+		if (pathname === "/control") {
+			if (session.device.control !== true) return refuse(403);
+			const own = [...controls].filter(({ deviceId }) => deviceId === session.device.id);
+			// A phone that changes network leaves one behind, and it must not go on moving the camera.
+			if (own.length >= MAX_CONTROLS_PER_DEVICE) own[0].close();
+			if (controls.size >= MAX_CONTROLS) return refuse(503);
+			return sockets.handleUpgrade(request, socket, head, (client) => command(client, session.device.id, camera));
+		}
 		const formats = searchParams.get("formats");
 		const first = formats === null ? null : requestSchema.safeParse({ type: "mse", value: formats });
 		if (first && !first.success) return refuse(400);
@@ -360,6 +388,34 @@ export function createRemoteServer(deps: Dependencies) {
 		}
 		if (direct) return offers.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, null, data ? first?.data : undefined));
 		sockets.handleUpgrade(request, socket, head, (client) => relay(client, session.device.id, camera, high, first?.data));
+	}
+
+	function command(client: WebSocket, deviceId: string, camera: SharedCamera) {
+		let session: ControlSession | undefined;
+		const entry: Controlled = {
+			deviceId,
+			cameraId: camera.id,
+			client,
+			alive: true,
+			close() {
+				if (!controls.delete(entry)) return;
+				// First the camera and the sound: nothing else matters if they go on.
+				session?.end();
+				client.terminate();
+			},
+		};
+		controls.add(entry);
+		client.on("pong", () => {
+			entry.alive = true;
+		});
+		client.on("close", entry.close);
+		client.on("error", entry.close);
+		session = deps.control?.open(camera, (message) => client.send(JSON.stringify(message)));
+		client.on("message", (data, binary) => {
+			if (!controls.has(entry)) return;
+			if (binary) session?.sound(data as Buffer);
+			else if (!session?.hear(String(data))) entry.close();
+		});
 	}
 
 	function relay(client: WebSocket, deviceId: string, camera: SharedCamera, high: boolean, first?: z.infer<typeof requestSchema> | null, video?: z.infer<typeof requestSchema>) {
@@ -502,6 +558,9 @@ export function createRemoteServer(deps: Dependencies) {
 			);
 			for (const stream of [...streams])
 				if (!allowed.get(stream.deviceId)?.has(stream.cameraId)) stream.close();
+			const controllers = new Set(deps.access.list().filter(({ control }) => control === true).map(({ id }) => id));
+			for (const entry of [...controls])
+				if (!controllers.has(entry.deviceId) || !allowed.get(entry.deviceId)?.has(entry.cameraId)) entry.close();
 			const denied = new Set(deps.access.list().filter(({ recordings }) => recordings === false).map(({ id }) => id));
 			for (const file of [...files])
 				if (denied.has(file.deviceId) || !allowed.get(file.deviceId)?.has(file.cameraId)) {
@@ -511,7 +570,7 @@ export function createRemoteServer(deps: Dependencies) {
 		},
 		/** A device that vanished from the network never closes its connection. Call it every few seconds. */
 		heartbeat() {
-			for (const stream of [...streams]) {
+			for (const stream of [...streams, ...controls]) {
 				if (!stream.alive) {
 					stream.close();
 					continue;
@@ -521,7 +580,7 @@ export function createRemoteServer(deps: Dependencies) {
 			}
 		},
 		async close() {
-			for (const stream of [...streams]) stream.close();
+			for (const stream of [...controls, ...streams]) stream.close();
 			if (!server.listening) return;
 			await new Promise<void>((resolve) => {
 				server.close(() => resolve());

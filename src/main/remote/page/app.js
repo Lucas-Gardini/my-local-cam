@@ -1,4 +1,5 @@
 import { VideoRTC, VideoMSE } from "/video-rtc.js";
+import { openControl } from "/control.js";
 import { createPath, openDirect, openDataVideo } from "/direct.js";
 import { ask, button, element, homeLink } from "/dom.js";
 import { cleanCode, firstStep, isApple } from "/install.js";
@@ -28,6 +29,10 @@ const outside = location.protocol === "https:";
 const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 /** Whether this device may see what was recorded. */
 let recordings = false;
+/** Whether this device may move the cameras and speak. */
+let control = false;
+/** The controls of the camera on screen. */
+let acting = null;
 /** Whether other devices already hold every place to watch. */
 let busy = false;
 /** Whether the house answers in its own network. */
@@ -537,7 +542,7 @@ function gestures(frame, picture) {
 		return { distance: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 	};
 	frame.addEventListener("pointerdown", (event) => {
-		if (event.target.closest("button")) return;
+		if (event.target.closest("button, .pad")) return;
 		fingers.set(event.pointerId, point(event));
 		frame.setPointerCapture(event.pointerId);
 		start = fingers.size === 1 ? point(event) : null;
@@ -598,7 +603,7 @@ function replay(camera) {
 }
 
 function single(camera) {
-	show(`one${JSON.stringify([camera, selected.high, visible().length > 1, recordings])}`, () => {
+	show(`one${JSON.stringify([camera, selected.high, visible().length > 1, recordings, control])}`, () => {
 		zoomed = false;
 		const { video, status } = player(camera, selected.high);
 		const box = element("div", { className: "single" });
@@ -630,6 +635,16 @@ function single(camera) {
 					render();
 				}),
 			);
+		if (control) {
+			const mine = openControl(camera, video);
+			acting = mine;
+			leave = () => {
+				acting = null;
+				mine.close();
+			};
+			controls.prepend(...mine.buttons);
+			controls.prepend(mine.pad, mine.notice);
+		}
 		if (many)
 			controls.prepend(
 				button("‹", t("Câmera anterior"), () => goTo(-1), "step"),
@@ -715,6 +730,7 @@ async function refresh() {
 	cameras = state.cameras;
 	layouts = state.layouts;
 	recordings = !!state.recordings;
+	control = !!state.control;
 	busy = !!state.busy;
 	direct = outside && !!state.direct;
 	dataVideo = !!state.dataVideo;
@@ -772,7 +788,7 @@ addEventListener("pointerdown", () => {
 	lastChange = Date.now();
 });
 setInterval(() => {
-	if (!pace || !watching || zoomed || selected?.replay || document.hidden || Date.now() - lastChange < pace * 1000) return;
+	if (!pace || !watching || zoomed || acting?.busy() || selected?.replay || document.hidden || Date.now() - lastChange < pace * 1000) return;
 	if (selected) goTo(1);
 	else if (layouts.length > 1) openLayout(neighbor(layouts.map((entry) => entry.id), layoutId, 1));
 	lastChange = Date.now();

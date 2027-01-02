@@ -6,6 +6,7 @@ import { cleanRemoteName, REMOTE_NAME, remoteHost, remoteNameOf } from "@shared/
 import { z } from "zod";
 import { go2rtcBaseUrl } from "../bridge/go2rtcService";
 import { listCameras, toViewModel } from "../cameras/cameraRepository";
+import { ptz, ptzCapabilities, ptzGoTo, ptzPositions } from "../cameras/devices";
 import { commands } from "../commands";
 import { publish } from "../events";
 import { isLocked } from "../ipc/lock";
@@ -14,6 +15,7 @@ import { createAccess } from "./access";
 import { createAdvertisement } from "./advertisement";
 import { localAddresses } from "./address";
 import { pageAssets } from "./assets";
+import { createControl, type Talk } from "./control";
 import { announceRemote, newRemoteName } from "./mdns";
 import { allowedCameras, chosenCameras, chosenForDevice, remoteLayouts } from "./shared";
 import { createRemoteServer, type Recordings, type RemoteServer } from "./server";
@@ -21,7 +23,15 @@ import type { Admit } from "./upstream";
 
 const PORTS = [8377, 8378, 8379, 8380, 8381];
 
-/** Opt-in, view-only access for phones, TVs and other computers. go2rtc itself stays on loopback. */
+/** The cameras that a device with the `control` permission may move, and speak through when there is `talk`. */
+export const cameraControl = (options: { admit?: Admit; talk?: Talk } = {}) =>
+	createControl({
+		camera: (id) => listCameras().find((camera) => camera.id === id),
+		ptz: { capabilities: ptzCapabilities, move: ptz, positions: ptzPositions, goTo: ptzGoTo },
+		...options,
+	});
+
+/** Opt-in access for phones, TVs and other computers. go2rtc itself stays on loopback. */
 export function registerRemoteAccess({
 	suspended = () => false,
 	admit,
@@ -36,6 +46,7 @@ export function registerRemoteAccess({
 	host?: string;
 } = {}) {
 	const read = () => applicationStore.getRemote();
+	const control = cameraControl({ admit });
 	const changed = () => {
 		if (!isLocked()) publish("remote");
 	};
@@ -95,6 +106,7 @@ export function registerRemoteAccess({
 				isLocked,
 				admit,
 				recordings,
+				control,
 				changed,
 				bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
 				assets: pageAssets,
