@@ -1135,7 +1135,6 @@ export const en = {
 	"Mover e falar": "Move and talk",
 	"move e fala": "moves and talks",
 	"A fala só funciona no acesso fora de casa.": "Talking only works in the access away from home.",
-	"move as câmeras": "moves the cameras",
 	"Criar código": "Create code",
 	"No celular, leia o QR code com a câmera.": "On the phone, scan the QR code with the camera.",
 	"Instale o app na tela de início, como a página mostrar.": "Install the app on the home screen, as the page shows.",

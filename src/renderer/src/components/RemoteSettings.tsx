@@ -82,7 +82,7 @@ function Device({
 						{device.watching ? t("Assistindo agora") : lastUse(device.lastSeen)}
 						{own && ` · ${own.length === 1 ? t("1 câmera") : t("{0} câmeras", own.length)}`}
 						{server && !device.recordings && ` · ${t("só ao vivo")}`}
-						{device.control && ` · ${t("move as câmeras")}`}
+						{device.control && ` · ${t("move e fala")}`}
 					</p>
 				</div>
 				<div className="flex shrink-0 gap-2">

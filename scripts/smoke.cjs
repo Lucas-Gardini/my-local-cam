@@ -63,7 +63,7 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 // The house of the tests is this computer, which WebRTC leaves out.
 app.commandLine.appendSwitch("allow-loopback-in-peer-connection");
 app.commandLine.appendSwitch("lang", "pt-BR");
-if (part === "fala") app.commandLine.appendSwitch("use-fake-device-for-media-stream");
+if (part === "fala" || part === "fora") app.commandLine.appendSwitch("use-fake-device-for-media-stream");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 // The search never leaves this process: these devices answer instead of the real network.
 const devices = new Map();
@@ -1131,6 +1131,7 @@ async function checkRemotePage(run, origin, id, main) {
 	const label = (text) => `[...document.querySelectorAll("li label")].find(l => l.textContent.includes(${JSON.stringify(text)})).querySelector("input")`;
 	await run(`${label("Todas as câmeras liberadas")}.click()`);
 	await run(`${label("Cofre")}.click()`);
+	await run(`${label("Mover e falar")}.click()`);
 	await run('document.querySelector("[aria-label=\'Nome do aparelho\']").scrollIntoView({ block: "center" })');
 	await wait(300);
 	await save(main, "aparelho.png");
@@ -1139,6 +1140,8 @@ async function checkRemotePage(run, origin, id, main) {
 	await page("history.back()");
 	await until(page, `${names} === "Quintal" && document.querySelector(".bar button").textContent === "Os dois"`, "A câmera retirada continua na página");
 	assert.doesNotMatch(await page("fetch('/api/state').then(r => r.text())"), /cofre/i, "O aparelho ainda sabe da câmera retirada");
+	assert.equal(await page("fetch('/api/state').then(r => r.json()).then(s => s.control)"), true, "O aparelho não pode mover as câmeras");
+	assert.match(await run("document.body.innerText"), /move e fala/);
 	window.destroy();
 
 	await fill(run, "#remote-name", "!!!");
@@ -1622,7 +1625,7 @@ async function openPhone(run, id) {
 }
 /** The app and the recording server as they are built, one against the other. */
 /** What a phone sees away from home, in a browser of its own. */
-async function checkAway(run, server) {
+async function checkAway(run, server, { speaker, ptz }) {
 	const name = "cameras.example.org";
 	const internet = await server.openInternet(name);
 	const [{ id }] = await run("myLocalCam.cameras.list()");
@@ -1639,6 +1642,8 @@ async function checkAway(run, server) {
 		await window.loadURL("about:blank");
 		control.attach();
 		await control.sendCommand("Page.enable");
+		// Each one is a phone apart: touching another does not take the focus of this one.
+		await control.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
 		// Kept so the test can take away the network of the house.
 		await control.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: "window.links = []; window.RTCPeerConnection = class extends RTCPeerConnection { constructor(...a) { super(...a); window.links.push(this); } }" });
 		if (standalone) {
@@ -1647,7 +1652,14 @@ async function checkAway(run, server) {
 		window.showInactive();
 		const page = (text) => window.webContents.executeJavaScript(text);
 		const photo = async (where) => process.env.SMOKE_FOTOS && fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `fora-${where}.png`), (await window.webContents.capturePage()).toPNG());
-		return { window, page, photo, push: (text) => page(`[...document.querySelectorAll("button")].find(b => b.textContent === ${JSON.stringify(text)}).click()`), says: (text, time) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, `O celular não mostra: ${text}`, time) };
+		/** A finger on a control, until `release`. */
+		async function hold(selector) {
+			const [x, y] = await page(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+			const send = (type) => control.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+			await send("mousePressed");
+			return () => send("mouseReleased");
+		}
+		return { window, page, photo, hold, push: (text) => page(`[...document.querySelectorAll("button")].find(b => b.textContent === ${JSON.stringify(text)}).click()`), says: (text, time) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, `O celular não mostra: ${text}`, time) };
 	}
 	const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 	const ANDROID = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
@@ -1708,6 +1720,7 @@ async function checkAway(run, server) {
 		assert.equal(await android.page(`document.querySelector("remote-camera").near === null`), true, "A imagem antiga ficou na tela");
 		await android.says("Câmera sem sinal.", 3000);
 		await until(android.page, `document.querySelector("remote-camera").ws && document.querySelector("remote-camera").ws !== window.old && ${playing}`, "A câmera que falhou não foi tentada de novo", 25_000);
+		await checkMoveAndTalk(run, { android, installed, speaker, ptz });
 		// The camera on screen grows without opening again.
 		await installed.page(`window.before = document.querySelector("remote-camera"); document.querySelector("button.camera").click()`);
 		await wait(300);
@@ -1728,7 +1741,12 @@ async function checkAway(run, server) {
 		// The house without internet: the installed app opens and explains.
 		await until(installed.page, `navigator.serviceWorker.ready.then(() => caches.keys()).then(k => k.length === 1)`, "O aviso de falta de conexão não foi guardado");
 		await installed.page(`localStorage.setItem("local", "http://127.0.0.1:8377")`);
+		await android.hold(".arrow.left");
+		await until(async () => ptz.turns.at(-1)?.move, "", "A câmera não se moveu antes da queda");
+		const cut = Date.now();
 		internet.drop();
+		await until(async () => !ptz.turns.at(-1).move, "", "A câmera continuou se movendo sem conexão", 3000);
+		assert.ok(ptz.turns.at(-1).at - cut <= 1500, `A câmera parou ${ptz.turns.at(-1).at - cut} ms depois da queda`);
 		await installed.says("Sem contato com a casa", 15_000);
 		await installed.window.loadURL(`https://${name}/`);
 		await installed.says("Abrir pela rede de casa");
@@ -1757,6 +1775,85 @@ async function checkAway(run, server) {
 		internet.close();
 	}
 }
+/** Moving and speaking, only after somebody allows it at home. */
+async function checkMoveAndTalk(run, { android, installed, speaker, ptz }) {
+	const { devices } = await run("myLocalCam.outside.state()");
+	const allow = (name, control) => run(`myLocalCam.outside.changeDevice(${JSON.stringify(devices.find((device) => device.name === name).id)}, { control: ${control} }).then(() => 0)`);
+	const shows = (selector) => `(() => { const b = document.querySelector("${selector}"); return !!b && b.getClientRects().length > 0; })()`;
+	const move = "button[aria-label='Mostrar os controles de movimento']";
+	const is = (check, message, time) => until(async () => check(), "", message, time);
+	assert.equal(await android.page(`!document.querySelector("${move}") && !document.querySelector(".talk")`), true, "O celular move e fala sem permissão");
+	await allow("Android", true);
+	await until(android.page, `${shows(move)} && ${shows(".talk")}`, "Os controles não apareceram", 15_000);
+	await android.page(`document.querySelector("${move}").click()`);
+	await until(android.page, shows(".arrow.up"), "As setas não abriram");
+	await until(android.page, `document.querySelector(".places").textContent === "InícioGaragem"`, "As posições salvas não apareceram");
+	await android.photo("mover");
+	assert.deepEqual(await android.page(`[...document.querySelectorAll(".controls button, .pad button")].filter(b => b.getClientRects().length).filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight || r.width < 44 || r.height < 44; }).map(b => b.textContent)`), [], "Um controle ficou fora da tela ou pequeno demais");
+	// Held, it goes on. Released, it stops.
+	let release = await android.hold(".arrow.up");
+	await wait(1700);
+	assert.ok(ptz.turns.filter((turn) => turn.move).length >= 3, "O movimento não foi renovado");
+	assert.equal(ptz.turns.some((turn) => !turn.move), false, "A câmera parou com o botão pressionado");
+	assert.match(ptz.turns[0].body, /x="0" y="0.5"/);
+	await release();
+	await is(() => !ptz.turns.at(-1).move, "A câmera não parou ao soltar", 1500);
+	await wait(300);
+	// A touch is a short movement.
+	ptz.turns.length = 0;
+	await (await android.hold(".arrow.right"))();
+	await is(() => ptz.turns.length > 1 && !ptz.turns.at(-1).move, "O toque não moveu e parou");
+	assert.ok(ptz.turns.at(-1).at - ptz.turns[0].at < 1000, "O toque virou um movimento longo");
+	await android.page(`[...document.querySelectorAll(".places button")].at(-1).click()`);
+	await is(() => ptz.log.at(-1) === "ir 1", "A posição salva não foi chamada");
+
+	// The voice, and only one at a time.
+	const asked = Date.now();
+	release = await android.hold(".talk");
+	await until(android.page, `document.querySelector(".talk").textContent === "Falando"`, "A fala não abriu", 10_000);
+	await is(() => speaker.log.packets > 3, "A câmera não recebeu a voz");
+	console.log(`fala: a câmera ouviu ${Date.now() - asked} ms depois do toque`);
+	assert.equal(await android.page(`document.querySelector("remote-camera").muted`), true, "O som da câmera ficou ligado durante a fala");
+	await android.photo("falando");
+	await allow("iPhone", true);
+	await installed.page(`document.querySelector("button.camera").click()`);
+	await until(installed.page, shows(".talk"), "O outro celular não pode falar", 15_000);
+	const other = await android.page("[document.querySelector('.talk').textContent, document.querySelector('.notice').textContent, document.hidden, document.hasFocus()].join()");
+	console.log("antes do segundo:", other);
+	const second = await installed.hold(".talk");
+	await wait(300);
+	console.log("depois:", await android.page("[document.querySelector('.talk').textContent, document.querySelector('.notice').textContent, document.hidden, document.hasFocus()].join()"), await installed.page("[document.querySelector('.talk').textContent, document.querySelector('.notice').textContent].join()"));
+	await installed.says("Em uso por outra pessoa.");
+	await installed.photo("em uso");
+	await second();
+	await release();
+	await wait(600);
+	let { packets } = speaker.log;
+	await wait(600);
+	assert.equal(speaker.log.packets, packets, "A câmera ouviu depois de soltar");
+	assert.equal(await android.page(`document.querySelector("remote-camera").muted`), false, "O som da câmera não voltou");
+	// Taken away at home while it moves and speaks.
+	release = await android.hold(".talk");
+	await is(() => speaker.log.packets > packets + 2, "A fala não abriu de novo");
+	await android.page(`document.querySelector(".arrow.up").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); 0`);
+	await is(() => ptz.turns.at(-1).move, "A câmera não se moveu pelo teclado");
+	const taken = Date.now();
+	await allow("Android", false);
+	await is(() => !ptz.turns.at(-1).move, "A câmera continuou sem permissão", 1500);
+	assert.ok(ptz.turns.at(-1).at - taken < 1000, "A retirada da permissão demorou a parar a câmera");
+	await wait(500);
+	({ packets } = speaker.log);
+	await wait(500);
+	assert.equal(speaker.log.packets, packets, "A fala continuou sem permissão");
+	await release();
+	await until(android.page, `!document.querySelector("${move}") && !document.querySelector(".talk")`, "Os controles ficaram na tela", 10_000);
+	await allow("Android", true);
+	await until(android.page, shows(move), "Os controles não voltaram", 15_000);
+	await android.page(`document.querySelector("${move}").click()`);
+	await until(android.page, playing320, "O vídeo parou durante os testes", 20_000);
+	await installed.page("history.back()");
+}
+const playing320 = `[...document.querySelectorAll("video")].some(v => v.videoWidth === 320 && !v.paused)`;
 /** A phone that will come from the internet: granted, changed and removed in Settings. */
 /** A server left behind: the notice, the command, and the button only after the administrator allows it. */
 async function checkUpgrade(run, server, readable) {
@@ -1857,14 +1954,16 @@ function reader(run, win) {
 /** The access from the internet, with a server linked to a VPS that does not answer. */
 async function checkFromOutside(run, win) {
 	const { startServer } = require("./server-test.cjs");
-	const own = await startCamera();
+	const { startSpeaker } = require("./speaker.cjs");
+	const own = await startSpeaker();
+	const ptz = await startOnvif({ url: own.url, positions: [["1", "Garagem"]] });
 	const server = await startServer({ mediaPort: RTC_PORT, version: "0.0.9" });
 	try {
 		const date = "2026-01-01T00:00:00.000Z";
 		const backup = path.join(server.base, "backup.json");
 		fs.writeFileSync(backup, JSON.stringify({
 			format: "mylocalcam-backup", version: 1, layouts: [], selectedLayoutId: null,
-			cameras: [{ id: "portao-1", name: "Portão", sourceType: "rtsp", xaddrs: "", username: "", password: "", lowQualitySource: own.url, highQualitySource: own.url, enabled: true, fitMode: "cover", createdAt: date, updatedAt: date }],
+			cameras: [{ id: "portao-1", name: "Portão", sourceType: "rtsp", xaddrs: ptz.xaddrs, username: "", password: "", lowQualitySource: own.url, highQualitySource: own.url, enabled: true, fitMode: "cover", createdAt: date, updatedAt: date }],
 		}));
 		server.command("import", backup);
 		await server.kill();
@@ -1876,7 +1975,7 @@ async function checkFromOutside(run, win) {
 		await until(run, `document.querySelectorAll("[name=camera-place]").length === 2`, "Ajustes não oferece os dois lugares");
 		await run(`document.querySelectorAll("[name=camera-place]")[1].click()`);
 		await until(run, `document.querySelector("header")?.innerText.includes("Servidor: ") && myLocalCam.cameras.list().then(l => l.length === 1)`, "O app não passou para o servidor", 20_000);
-		await checkAway(run, server);
+		await checkAway(run, server, { speaker: own, ptz });
 		const { found, audit, readable } = reader(run, win);
 		await checkUpgrade(run, server, readable);
 		await checkOutside(run, server, readable);
