@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -55,7 +55,9 @@ beforeEach(async () => {
 	failure = "";
 	carried = [];
 	cutting = Promise.resolve();
-	for (const name of ["a.mp4", "escondido.mp4"]) writeFileSync(path.join(folder, name), Buffer.alloc(30_000_000, "x"));
+	for (const name of ["a.mp4", "escondido.mp4"]) writeFileSync(path.join(folder, name), "0123456789");
+	// Larger than what fits on the way, without writing it to the disk.
+	truncateSync(path.join(folder, "a.mp4"), 16_000_000);
 	way = { open: true, ended: 0 };
 	bridge = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 	await once(bridge, "listening");
@@ -240,7 +242,7 @@ it("shows the recordings only to who was allowed: absent is no", async () => {
 		warnings: [{ kind: "disk", name: "hd" }, { kind: "camera", name: "Sala" }],
 	});
 	expect(JSON.parse((await call(DAY, { headers: { cookie } })).body).pieces).toHaveLength(1);
-	expect((await call(FILE, { headers: { cookie, range: "bytes=2-4" } }))).toMatchObject({ status: 206, body: "xxx" });
+	expect((await call(FILE, { headers: { cookie, range: "bytes=2-4" } }))).toMatchObject({ status: 206, body: "234" });
 });
 it("reaches no camera that was not granted, and no file out of the catalog", async () => {
 	const cookie = await enter(["sala"], { recordings: true });
