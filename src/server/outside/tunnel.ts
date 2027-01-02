@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { OutsideFailure } from "@shared/outside.types";
+import { VERSION } from "@shared/versions";
 
 /** In a folder that only nginx and the user of the bridge may enter: no other program there can pose as the home. */
 const LISTEN = "/var/lib/mylocalcam-bridge/door/home.sock";
@@ -11,6 +12,8 @@ const LONGEST_WAIT = 60_000;
 /** A connection that lasted this long was a good one. */
 const GOOD = 60_000;
 const TAIL = 4096;
+/** The screen may ask all the time. */
+const ASK_AGAIN = 60_000;
 
 export interface BridgeLink {
 	address: string;
@@ -41,8 +44,8 @@ export const sshArguments = (link: Pick<BridgeLink, "address" | "port">, files: 
 	"-R", `${LISTEN}:${socket}`,
 	`${USER}@${link.address}`,
 ];
-/** The other side ignores what is asked: this key runs a single command. */
-export const enrollArguments = (link: Pick<BridgeLink, "address" | "port">, files: Files): string[] => [
+/** The other side ignores what is asked: each key runs a single command, to link or to say the version. */
+export const commandArguments = (link: Pick<BridgeLink, "address" | "port">, files: Files): string[] => [
 	...common(link, files),
 	`${USER}@${link.address}`,
 ];
@@ -70,11 +73,13 @@ interface Dependencies {
 	/** Where the visits end. */
 	socket: string;
 	spawn(args: string[]): ChildProcess;
+	/** Runs the only command of the key in the other side. */
+	ask(args: string[]): Promise<{ code: number | null; output: string }>;
 	changed(): void;
 }
 
 /** Keeps one connection to the other side for as long as it is on. */
-export function createTunnel({ link, folder, socket, spawn, changed }: Dependencies) {
+export function createTunnel({ link, folder, socket, spawn, ask, changed }: Dependencies) {
 	const identity = writeIdentity(link, folder, "fora");
 	let child: ChildProcess | null = null;
 	let gone: Promise<void> = Promise.resolve();
@@ -83,6 +88,21 @@ export function createTunnel({ link, folder, socket, spawn, changed }: Dependenc
 	let failure: OutsideFailure | null = null;
 	let wait = FIRST_WAIT;
 	let stopped = false;
+	/** Null: older than 0.53, which does not say. Undefined: not known yet. */
+	let version: string | null | undefined;
+	let askedAt = Number.NEGATIVE_INFINITY;
+
+	async function askVersion() {
+		if (!connectedAt || stopped || Date.now() - askedAt < ASK_AGAIN) return;
+		askedAt = Date.now();
+		const { code, output } = await ask(commandArguments(link, identity.files)).catch(() => ({ code: null, output: "" }));
+		const said = output.trim();
+		// The key of an old package runs /bin/false.
+		const next = code === 0 && VERSION.test(said) ? said : code === 1 && !said ? null : version;
+		if (stopped || next === version) return;
+		version = next;
+		changed();
+	}
 
 	function failed(reason: OutsideFailure) {
 		if (connectedAt && Date.now() - connectedAt >= GOOD) wait = FIRST_WAIT;
@@ -117,6 +137,8 @@ export function createTunnel({ link, folder, socket, spawn, changed }: Dependenc
 			failure = null;
 			output = "";
 			changed();
+			askedAt = Number.NEGATIVE_INFINITY;
+			void askVersion();
 		});
 	}
 	start();
@@ -124,6 +146,8 @@ export function createTunnel({ link, folder, socket, spawn, changed }: Dependenc
 	return {
 		status: (): "connecting" | "connected" => (connectedAt ? "connected" : "connecting"),
 		failure: () => failure,
+		version: () => version,
+		askVersion: () => void askVersion(),
 		async stop() {
 			stopped = true;
 			clearTimeout(timer);

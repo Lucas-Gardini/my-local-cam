@@ -6,6 +6,14 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). O histórico detalhado abaixo começa
 na versão 0.4.0.
 
+## 0.53.0 — 2027-01-02
+
+- **Aviso de servidor e VPS desatualizados:** o app mostra a versão do servidor de gravação e a da VPS e, quando estão atrás, o comando pronto para copiar. Respeita **Avisar de versão nova** e não faz nenhum pedido a mais à internet.
+- **Atualizar servidor pelo app**, opcional: ative no servidor com `sudo mylocalcam-server updates on`. O servidor baixa, confere a origem no GitHub e instala. Se a versão nova não iniciar, a anterior volta sozinha.
+- **Comandos novos:** `sudo mylocalcam-server upgrade` e `sudo mylocalcam-bridge upgrade`.
+- O pacote da VPS passa a precisar do Node.js da própria distribuição, que o `apt` instala junto.
+- Da versão 0.52 ou anterior, a primeira atualização do servidor e da VPS ainda é manual.
+
 ## 0.49.0 — 2027-01-01
 
 - **Gravações direto da grade:** o botão **Gravações** aparece ao passar o mouse sobre a câmera, sem precisar ampliá-la. Com o servidor, também aparece em uma câmera fora do ar.

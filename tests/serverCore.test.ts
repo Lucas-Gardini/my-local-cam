@@ -27,9 +27,12 @@ function reach(entry: string) {
 	return { files, packages };
 }
 
-it("the server never reaches Electron", () => {
-	const { files, packages } = reach("src/server/index.ts");
-	expect(files.size).toBeGreaterThan(20);
+it.each([
+	["server", 20],
+	["upgrade", 5],
+])("the program %s never reaches Electron", (entry, least) => {
+	const { files, packages } = reach(`src/${entry}/index.ts`);
+	expect(files.size).toBeGreaterThan(least);
 	expect(packages.get("electron")).toBeUndefined();
 	expect(packages.get("electron-store")).toBeUndefined();
 });

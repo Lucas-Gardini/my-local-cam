@@ -1,3 +1,4 @@
+import { lstatSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import net from "node:net";
 
@@ -7,6 +8,16 @@ export type Commands = Record<string, (args: unknown[]) => Promise<unknown>>;
 
 /** Windows, used only to develop, has no sockets in files. */
 export const addressOf = (file: string) => (process.platform === "win32" ? `\\\\.\\pipe\\${file.replace(/[^\w.-]/g, "_")}` : file);
+
+/** Without connecting: for systemd, a connection is a request. */
+export function isListening(file: string): boolean {
+	try {
+		if (process.platform === "win32") return readdirSync("//./pipe/").includes(addressOf(file).slice(9));
+		return lstatSync(file).isSocket();
+	} catch {
+		return false;
+	}
+}
 
 /** One line of JSON. */
 function receive(socket: net.Socket): Promise<unknown> {

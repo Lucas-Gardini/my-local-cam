@@ -92,6 +92,7 @@ const api: MyLocalCamApi = {
 		move: (address) => ipcRenderer.invoke(IPC_CHANNELS.serverMove, address),
 		forget: () => ipcRenderer.invoke(IPC_CHANNELS.serverForget),
 		copy: () => ipcRenderer.invoke(IPC_CHANNELS.serverCopy),
+		upgrade: () => ipcRenderer.invoke(IPC_CHANNELS.serverUpgrade),
 		computers: () => ipcRenderer.invoke(IPC_CHANNELS.computersList),
 		pairComputer: () => ipcRenderer.invoke(IPC_CHANNELS.computersPair),
 		removeComputer: (id) => ipcRenderer.invoke(IPC_CHANNELS.computersRemove, id),

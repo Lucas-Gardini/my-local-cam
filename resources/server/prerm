@@ -1,5 +1,7 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	systemctl disable --now --quiet mylocalcam-server-upgrade.socket || true
+	systemctl disable --quiet mylocalcam-server-upgrade-recover.service || true
 	systemctl disable --now --quiet mylocalcam-server.service || true
 fi

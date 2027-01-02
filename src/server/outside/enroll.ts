@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { t, type Text } from "@shared/i18n";
 import type { OutsideFailure } from "@shared/outside.types";
 import type { BridgeCode } from "./code";
-import { enrollArguments, readFailure, writeIdentity } from "./tunnel";
+import { commandArguments, readFailure, writeIdentity } from "./tunnel";
 
 const LIMIT = 20_000;
 const REASONS: Record<OutsideFailure, Text> = {
@@ -31,12 +31,19 @@ export async function createKey(folder: string): Promise<{ key: string; publicKe
 	}
 }
 
+/** Runs the only command that this key has in the other side. */
+export const askOther = (args: string[]): Promise<{ code: number | null; output: string }> =>
+	new Promise((resolve) => {
+		const child = execFile("ssh", args, { timeout: LIMIT, maxBuffer: 1000, windowsHide: true }, (_error, output) => resolve({ code: child.exitCode, output }));
+		child.stdin?.end();
+	});
+
 /** Sends the definitive key with the temporary one, which stops working. */
 export async function enroll(code: BridgeCode, publicKey: string, folder: string): Promise<void> {
 	const identity = writeIdentity(code, folder, "vinculo");
 	try {
 		await new Promise<void>((resolve, reject) => {
-			const child = spawn("ssh", enrollArguments(code, identity.files), { stdio: ["pipe", "pipe", "pipe"], timeout: LIMIT, windowsHide: true });
+			const child = spawn("ssh", commandArguments(code, identity.files), { stdio: ["pipe", "pipe", "pipe"], timeout: LIMIT, windowsHide: true });
 			let answer = "";
 			let output = "";
 			const refuse = (reason: OutsideFailure) => reject(new Error(t(REASONS[reason])));

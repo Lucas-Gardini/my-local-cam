@@ -16,7 +16,7 @@ export function useServerState() {
 				.catch(() => {});
 		}
 		const off = window.myLocalCam.session.onChange((kind) => {
-			if (kind === "server" || kind === "data" || kind === "restore") read();
+			if (kind === "server" || kind === "data" || kind === "restore" || kind === "updates") read();
 		});
 		read();
 		return () => {

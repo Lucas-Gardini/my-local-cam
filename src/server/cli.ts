@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
-import { ask } from "./control";
+import { ask, isListening } from "./control";
 import { FOLDER, ownFolder, parseSize } from "./recording/disks";
 import type { Places, ServiceState } from "./service";
 import { FAILURES } from "./texts";
@@ -29,7 +29,11 @@ const HELP = `Usage: mylocalcam-server <command>
   outside pair <camera>...                    show the code that lets a phone see only these cameras
   outside devices
   outside revoke <device>                     remove its access
+  upgrade                                     download, check and install the newest version
+  updates                                     whether the app may update this server
+  updates on | off
 `;
+const UPGRADES = "mylocalcam-server-upgrade.socket";
 const FLAGS = ["yes", "undo"];
 const VALUES = ["limit", "disk", "audio"];
 
@@ -104,9 +108,9 @@ const OUTSIDE_FAILURES: Record<OutsideFailure, string> = {
 	busy: "the previous connection is still open on the VPS",
 	"no-ssh": "the ssh program is missing",
 };
-export function formatOutside({ link, status, failure, direct }: OutsideState): string {
+export function formatOutside({ link, status, failure, direct, version }: OutsideState): string {
 	if (!link) return "Not linked. Use: mylocalcam-server outside link";
-	return `https://${link.name}: ${status}${failure ? ` (${OUTSIDE_FAILURES[failure]})` : ""}${direct ? `\nVideo in the home network: port ${direct}` : ""}`;
+	return `https://${link.name}: ${status}${failure ? ` (${OUTSIDE_FAILURES[failure]})` : ""}${direct ? `\nVideo in the home network: port ${direct}` : ""}${version === undefined ? "" : `\nVPS package: ${version ?? "older than 0.53"}`}`;
 }
 
 const outsideDevice = ({ id, name, cameraIds, lastSeen, lastAddress, watching }: OutsideDevice, _index: number, all: OutsideDevice[]) =>
@@ -194,6 +198,18 @@ export async function runCommand(typed: string[], places: Places): Promise<strin
 			return `Device ${name} removed.`;
 		}
 		raise(`Unknown outside command: ${action}.\n\n${HELP}`);
+	}
+	if (command === "updates") {
+		const [action] = rest;
+		if (action !== undefined && action !== "on" && action !== "off") raise(`Use on or off with updates.\n\n${HELP}`);
+		if (action) {
+			if (process.getuid?.() !== 0) raise("Run the command with sudo.");
+			const { status, stderr } = spawnSync("systemctl", [action === "on" ? "enable" : "disable", "--now", "--quiet", UPGRADES], { encoding: "utf8" });
+			if (status !== 0) raise(`The system refused the change. ${stderr ?? ""}`.trim());
+		}
+		return isListening(places.upgrade.socket)
+			? "On: the computers connected to this server can update it from the app."
+			: "Off: this server is only updated here, with: sudo mylocalcam-server upgrade";
 	}
 	if (command === "camera") {
 		const disk = options.disk;

@@ -1,7 +1,7 @@
 {
 	"name": "mylocalcam",
 	"productName": "MyLocalCam",
-	"version": "0.52.2",
+	"version": "0.53.0",
 	"description": "Visualizador local de câmeras ONVIF, RTSP e XMEye",
 	"main": "./out/main/index.js",
 	"type": "module",
@@ -18,7 +18,7 @@
 		"dev": "electron-vite dev",
 		"typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
 		"build": "electron-vite build",
-		"build:server": "vite build --config vite.server.config.ts",
+		"build:server": "vite build --config vite.server.config.ts && vite build --config vite.upgrade.config.ts",
 		"dist": "npm run typecheck && npm run build && electron-builder --win nsis --x64",
 		"dist:portable": "npm run typecheck && npm run build && electron-builder --win portable --x64",
 		"dist:linux": "npm run typecheck && npm run build && electron-builder --linux --x64 --arm64"

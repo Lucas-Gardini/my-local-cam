@@ -1,2 +1,8 @@
 #!/bin/sh
-exec /usr/lib/mylocalcam-server/node /usr/lib/mylocalcam-server/server.mjs "$@"
+lib=/usr/lib/mylocalcam-server
+[ "${1:-}" = upgrade ] || exec "$lib/node" "$lib/server.mjs" "$@"
+[ "$(id -u)" = 0 ] || { echo "Run the command with sudo." >&2; exit 1; }
+code=0
+flock --nonblock --conflict-exit-code 75 /run/mylocalcam-server-upgrade.lock "$lib/node" "$lib/upgrade.mjs" server || code=$?
+[ $code != 75 ] || echo "Another update is in progress." >&2
+exit $code

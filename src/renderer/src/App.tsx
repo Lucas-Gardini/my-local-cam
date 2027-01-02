@@ -8,6 +8,7 @@ import { CaptureQuestion } from "./components/CaptureQuestion";
 import { FloatingNotice } from "./components/FloatingNotice";
 import { Opening } from "./components/Opening";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
+import { PackagesNotice } from "./components/PackagesNotice";
 import { RecordingNotice } from "./components/RecordingNotice";
 import { ServerAway } from "./components/ServerAway";
 import { ServerCopy } from "./components/ServerCopy";
@@ -382,6 +383,9 @@ function Workspace({
 				{!auxiliary && weakStorage && <StorageNotice />}
 				{!auxiliary && page !== "settings" && (
 					<>
+						{server?.active && settingsState.preferences?.updateCheckAnswered && settingsState.preferences.updateCheck && (
+							<PackagesNotice server={server} onOpenSettings={() => void navigate("settings")} />
+						)}
 						<BackupNotice onOpenSettings={() => void navigate("settings")} />
 						<RecordingNotice connected={!!server?.active && !serverAway} onOpenSettings={() => void navigate("settings")} />
 						<FloatingNotice onOpenSettings={() => void navigate("settings")} />

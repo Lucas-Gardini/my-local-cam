@@ -392,7 +392,15 @@ sudo mylocalcam-server status
 
 Para deixar o servidor sempre no mesmo endereço, reserve um IP para ele no roteador.
 
-**Para atualizar a partir da v0.47.0,** baixe o pacote novo e repita o passo 2. Câmeras, discos e gravações continuam. Atualize o app junto: se as versões não se entenderem, ele diz qual dos dois atualizar.
+### Atualizar o servidor
+
+O app avisa quando o servidor está atrás da versão mais nova e mostra o comando pronto para copiar. Câmeras, discos, aparelhos e gravações continuam, e a gravação para só por alguns segundos.
+
+- **No servidor:** `sudo mylocalcam-server upgrade` baixa a última versão, confere a origem dela e instala.
+- **Pelo app:** vem desligado. Rode uma vez no servidor `sudo mylocalcam-server updates on` e use **Atualizar servidor** em **Configurações → Onde ficam as câmeras**. O app só pode pedir uma versão mais nova, e qualquer computador conectado pode fazer isso. `updates off` desliga.
+- **Da v0.52 ou anterior:** a primeira vez é manual. Baixe o pacote novo e repita o passo 2.
+
+Se a versão nova não iniciar, a anterior volta sozinha, e o app diz o que houve. Atualize o app junto: se as versões não se entenderem, ele diz qual dos dois atualizar.
 
 ### Onde os vídeos podem ficar
 
@@ -449,7 +457,7 @@ No Wi-Fi de casa, o app tenta receber o vídeo direto do servidor, inclusive em 
 
 A instalação só acrescenta um site ao nginx e uma regra ao SSH. Os outros sites não são alterados e, se algo falhar, ela desfaz o que fez. O certificado é do Let's Encrypt e se renova sozinho. A conexão sempre parte de casa; se a VPS ou a internet cair, a gravação continua e a ligação volta sozinha.
 
-Na VPS, `sudo mylocalcam-bridge status` mostra a ligação, `link` gera outro código e `remove` desfaz tudo. Para atualizar, instale o `.deb` novo: o vínculo e os celulares continuam.
+Na VPS, `sudo mylocalcam-bridge status` mostra a ligação, `link` gera outro código e `remove` desfaz tudo. Para atualizar, rode `sudo mylocalcam-bridge upgrade`, que baixa a última versão, confere a origem e instala: o vínculo e os celulares continuam. Da v0.52 ou anterior, a primeira vez é pelo `.deb` novo. O app avisa quando a VPS está desatualizada, mas não pode atualizá-la: isso é sempre feito por você, nela.
 
 O HTTPS termina na VPS: quem a invadir poderá ver o que passar por ela, mas não as senhas das câmeras nem o resto da sua rede. Mantenha a VPS atualizada.
 
@@ -478,6 +486,8 @@ Execute `mylocalcam-server --help` para a lista completa. Os comandos de adminis
 | `camera <name> --disk <disk>` | Fixa a câmera em um disco. `auto` desfaz |
 | `camera <name> --audio off` | Grava sem som. `on` volta a gravar com som |
 | `outside`, `outside link`, `outside on`, `off` ou `forget` | Endereço fora de casa, por uma VPS sua |
+| `upgrade` | Baixa, confere e instala a última versão |
+| `updates`, `updates on` ou `off` | Deixa o app atualizar o servidor. Vem desligado |
 | `outside pair <câmera>...`, `outside devices`, `outside revoke <aparelho>` | Celulares que entram por esse endereço |
 
 - Os vídeos ficam em `MyLocalCam/<câmera>/<dia>`, em arquivos MP4 de 5 minutos. O horário no nome é UTC.
@@ -513,6 +523,7 @@ Depois de três senhas erradas, é preciso esperar para tentar de novo: 5 segund
 
 - O app só usa a internet para procurar versões novas e, quando você clica, baixar o instalador. Os dois vêm do GitHub, e o app não envia nada sobre você, o computador ou as câmeras. Como em qualquer site, o GitHub vê o seu endereço IP. A consulta só acontece depois da sua resposta na primeira abertura e para quando desligada.
 - Antes de instalar uma versão nova, o app confere no próprio computador um atestado assinado de que aquele arquivo foi gerado pela publicação deste repositório. Um instalador trocado, alterado ou de outra versão é apagado sem ser aberto.
+- O servidor e a VPS fazem a mesma conferência, e também só vão ao GitHub quando você pede a atualização. O serviço que grava não tem poder para instalar nada: quem instala é um programa separado, que aceita só um número de versão mais nova.
 - A API do go2rtc escuta somente em `127.0.0.1` — nunca é exposta na rede.
 - O acesso por outros aparelhos vem desligado. Quando ligado, um servidor separado (porta 8377) entrega só uma página, os nomes das câmeras liberadas para aquele aparelho, os layouts em que elas estão e o vídeo delas. No servidor de gravação, entrega também o que foi gravado delas, aos aparelhos com essa permissão. Ele recusa conexões vindas da internet e nunca envia endereços ou senhas das câmeras. Na rede de casa, a transmissão usa HTTP, sem criptografia: quem controlar a rede pode interceptá-la. Pela VPN, ela vai criptografada.
 - Toda a conexão persistida de cada câmera (`xaddrs`, usuário, senha e fontes HD/SD) fica em um único blob criptografado pelo `safeStorage`/DPAPI. O arquivo local deixa legíveis apenas metadados como nome, estado e preferência de enquadramento.

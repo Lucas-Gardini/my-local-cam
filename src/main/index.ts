@@ -37,7 +37,7 @@ import { registerLog } from "./log/page";
 import { registerClips, stopClip } from "./clips";
 import { closeRecordings, registerRecordings } from "./recordings";
 import { askToOpen, registerOpening } from "./opening";
-import { registerUpdates } from "./updates";
+import { newestKnown, registerUpdates } from "./updates";
 import { createResume } from "./resume";
 import { serveCommands } from "./ipc/guard";
 import { registerServerMode, serverMode } from "./serverMode";
@@ -227,6 +227,7 @@ async function bootstrap(): Promise<void> {
 	stopAlerts = startOfflineAlerts(() => mainWindow, serverMode.active);
 	registerDownloads();
 	registerServerMode({
+		newest: newestKnown,
 		async leave() {
 			floating?.hide();
 			await Promise.all([stopClip(), stopDownload(), closeRecordings()]);

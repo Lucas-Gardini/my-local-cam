@@ -11,6 +11,8 @@ export interface OutsideState {
 	failure: OutsideFailure | null;
 	/** The port for video straight through the network of the house, when it is open. */
 	direct: number | null;
+	/** Of the package in the VPS. Null: older than 0.53, which does not say. Absent: not known. */
+	version?: string | null;
 	devices: OutsideDevice[];
 	/** The code waiting for a phone. */
 	pairing: { code: string; expiresAt: number } | null;

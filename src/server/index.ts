@@ -12,6 +12,10 @@ const places: Places = {
 	port: Number(env.MYLOCALCAM_PORT) || SERVER_PORT,
 	directPort: Number(env.MYLOCALCAM_DIRECT_PORT) || 8391,
 	control: env.MYLOCALCAM_CONTROL ?? "/run/mylocalcam/control.sock",
+	upgrade: {
+		socket: env.MYLOCALCAM_UPGRADE_SOCKET ?? "/run/mylocalcam-server-upgrade.sock",
+		file: env.MYLOCALCAM_UPGRADE_STATE ?? "/var/lib/mylocalcam-server-upgrade/state.json",
+	},
 };
 
 const typed = process.argv.slice(2);

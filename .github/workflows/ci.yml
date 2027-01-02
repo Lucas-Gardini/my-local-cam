@@ -132,6 +132,13 @@ jobs:
         with:
           name: server-package
           path: dist/
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # O programa que atualiza a VPS.
+      - run: npm run build:server
       - name: Gerar o pacote da VPS
         run: |
           shellcheck resources/bridge/* scripts/package-bridge.sh scripts/bridge.sh

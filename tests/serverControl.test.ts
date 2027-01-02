@@ -74,6 +74,8 @@ it("shows the state for a person to read", () => {
 it("says how the access from the internet is", () => {
 	expect(formatOutside({ link: null, enabled: false, status: "off", failure: null, devices: [], pairing: null })).toMatch(/outside link/);
 	expect(formatOutside({ link: { name: "cameras.exemplo.com" }, enabled: true, status: "connected", failure: null, devices: [], pairing: null })).toBe("https://cameras.exemplo.com: connected");
+	expect(formatOutside({ link: { name: "a.b" }, enabled: true, status: "connected", failure: null, version: "0.53.0", devices: [], pairing: null })).toMatch(/VPS package: 0\.53\.0$/);
+	expect(formatOutside({ link: { name: "a.b" }, enabled: true, status: "connected", failure: null, version: null, devices: [], pairing: null })).toMatch(/older than 0\.53/);
 	expect(formatOutside({ link: { name: "cameras.exemplo.com" }, enabled: true, status: "connecting", failure: "refused", devices: [], pairing: null })).toMatch(/connecting \(.*mylocalcam-bridge link\)/);
 });
 

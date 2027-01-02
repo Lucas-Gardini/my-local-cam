@@ -1,6 +1,7 @@
 import { t } from "@shared/i18n";
 import type { LinkState, ServerState } from "@shared/server.types";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ServerVersion, upgrading } from "./ServerVersion";
 
 const texts: Record<Exclude<LinkState, "connected">, { title: string; help: string }> = {
 	connecting: { title: t("Conectando ao servidor…"), help: t("As câmeras aparecem assim que ele responder.") },
@@ -22,6 +23,11 @@ const texts: Record<Exclude<LinkState, "connected">, { title: string; help: stri
 	},
 };
 
+const restarting = {
+	title: t("Atualizando o servidor…"),
+	help: t("A gravação para por alguns segundos e volta sozinha. Se passar de 3 minutos, confira o servidor."),
+};
+
 /** Covers the cameras while the server is away. The app never goes back to this computer by itself. */
 export function ServerAway({
 	server,
@@ -34,8 +40,18 @@ export function ServerAway({
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const { link, paired } = server;
+	const away = link === "lost" || link === "connecting";
+	const [expired, setExpired] = useState(false);
+	useEffect(() => {
+		setExpired(false);
+		if (!away) return;
+		const timer = setTimeout(() => setExpired(true), 3 * 60_000);
+		return () => clearTimeout(timer);
+	}, [away]);
 	if (!link || link === "connected") return null;
-	const { title, help } = texts[link];
+	// It restarts in the middle of the installation.
+	const updating = away && !expired && upgrading(server);
+	const { title, help } = updating ? restarting : texts[link];
 
 	async function useThisComputer() {
 		setBusy(true);
@@ -58,6 +74,11 @@ export function ServerAway({
 				)}
 				<p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-zinc-400">{help}</p>
 			</div>
+			{onOpenSettings && link === "update-server" && (
+				<div className="max-w-lg">
+					<ServerVersion server={server} />
+				</div>
+			)}
 			{onOpenSettings && (
 				<div className="flex flex-wrap justify-center gap-2">
 					<button type="button" className="settings-primary" onClick={onOpenSettings}>

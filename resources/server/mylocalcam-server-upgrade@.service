@@ -1,0 +1,12 @@
+# Apart from the service, which has no power and restarts in the middle of this.
+[Unit]
+Description=MyLocalCam server: install a new version
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=-/usr/bin/flock --nonblock /run/mylocalcam-server-upgrade.lock /usr/lib/mylocalcam-server/node /usr/lib/mylocalcam-server/upgrade.mjs server --socket
+# One line with a version is all that enters.
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+PrivateTmp=yes

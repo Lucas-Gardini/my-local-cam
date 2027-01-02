@@ -1758,6 +1758,44 @@ async function checkAway(run, server) {
 	}
 }
 /** A phone that will come from the internet: granted, changed and removed in Settings. */
+/** A server left behind: the notice, the command, and the button only after the administrator allows it. */
+async function checkUpgrade(run, server, readable) {
+	const says = (text) => until(run, `document.body.innerText.includes(${JSON.stringify(text)})`, `O app não mostra: ${text}`, 20_000);
+	const has = (text) => run(`[...document.querySelectorAll("button")].some(b => b.textContent === ${JSON.stringify(text)})`);
+	const newest = await run("myLocalCam.server.state().then(s => s.newest)");
+	await click(run, "Ao vivo");
+	await run("myLocalCam.settings.updatePreferences({ updateCheck: true })");
+	await says(`O servidor usa a versão 0.0.9. A mais nova é a ${newest}.`);
+	await readable("aviso do servidor");
+	await click(run, "Agora não");
+	await until(run, `!document.body.innerText.includes("O servidor usa a versão")`, "O aviso não fechou");
+	await click(run, "Configurações");
+	await says("sudo mylocalcam-server updates on");
+	await says(`/releases/download/v${newest}/MyLocalCam-Server-${newest}-amd64.deb`);
+	assert.equal(await has("Atualizar servidor"), false, "O botão apareceu sem ser ativado");
+	await assert.rejects(run("myLocalCam.server.upgrade()"));
+	await server.upgrade.turnOn();
+	await until(run, `[...document.querySelectorAll("button")].some(b => b.textContent === "Atualizar servidor")`, "O botão não apareceu", 10_000);
+	await click(run, "Atualizar servidor");
+	await says("A gravação de todas as câmeras para por alguns segundos.");
+	assert.deepEqual(server.upgrade.asked, [], "Pediu sem confirmar");
+	await readable("confirmar a atualização");
+	await click(run, "Atualizar agora");
+	await says(`O servidor está baixando e conferindo a versão ${newest}…`);
+	assert.deepEqual(server.upgrade.asked, [`${newest}\n`]);
+	server.upgrade.tell({ state: "installing", version: newest });
+	await says(`O servidor está instalando a versão ${newest}.`);
+	// The installation restarts the service.
+	await click(run, "Ao vivo");
+	await server.kill();
+	await says("Atualizando o servidor…");
+	await readable("servidor atualizando");
+	server.upgrade.tell({ state: "failed", version: newest, reason: "reverted" });
+	await server.start();
+	await says("A versão nova não funcionou, e o servidor voltou para a anterior.");
+	await click(run, "Agora não");
+	await run("myLocalCam.settings.updatePreferences({ updateCheck: false })");
+}
 async function checkOutside(run, server, readable) {
 	const name = "cameras.example.org";
 	const said = (text) => until(run, `document.body.innerText.includes(${JSON.stringify(text)})`, `Ajustes não mostra: ${text}`);
@@ -1820,7 +1858,7 @@ function reader(run, win) {
 async function checkFromOutside(run, win) {
 	const { startServer } = require("./server-test.cjs");
 	const own = await startCamera();
-	const server = await startServer({ mediaPort: RTC_PORT });
+	const server = await startServer({ mediaPort: RTC_PORT, version: "0.0.9" });
 	try {
 		const date = "2026-01-01T00:00:00.000Z";
 		const backup = path.join(server.base, "backup.json");
@@ -1840,6 +1878,7 @@ async function checkFromOutside(run, win) {
 		await until(run, `document.querySelector("header")?.innerText.includes("Servidor: ") && myLocalCam.cameras.list().then(l => l.length === 1)`, "O app não passou para o servidor", 20_000);
 		await checkAway(run, server);
 		const { found, audit, readable } = reader(run, win);
+		await checkUpgrade(run, server, readable);
 		await checkOutside(run, server, readable);
 		await run("window.before = true; void myLocalCam.settings.updatePreferences({ language: 'en' }).catch(() => {}); 0");
 		await until(run, `!window.before && document.documentElement.lang === "en-US" && document.querySelector("header")?.innerText.includes("Server: ")`, "O app não passou para inglês", 20_000);
@@ -2061,7 +2100,7 @@ const LEFTOVERS = `(() => {
 	const texts = [...document.querySelectorAll("body *")].flatMap(n => [
 		...[...n.childNodes].filter(c => c.nodeType === 3).map(c => c.data), n.title, n.ariaLabel, n.placeholder,
 	]);
-	return [...new Set(texts.filter(x => x && /[À-ÖØ-öø-ú]|\\b(de|para|com|uma?|não|câmeras?)\\b/i.test(x.replace(/Portão|Layout padrão|Português/g, ""))))];
+	return [...new Set(texts.filter(x => x && /[À-ÖØ-öø-ú]|\\b(de|para|com|uma?|não|câmeras?)\\b/i.test(x.replace(/Portão|Layout padrão|Português|https:\\/\\/\\S+/g, ""))))];
 })()`;
 /** Changing the language reloads the page, and nothing is left in Portuguese. */
 async function checkEnglish(run, win, audit, found) {

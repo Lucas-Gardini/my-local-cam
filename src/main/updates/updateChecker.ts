@@ -1,17 +1,10 @@
 import { t } from "@shared/i18n";
 import { UPDATE_REFUSED } from "@shared/settings.types";
+import { isNewer, VERSION } from "@shared/versions";
 
 const HOUR = 3_600_000;
 const INTERVAL = 24 * HOUR;
 const AFTER_FAILURE = HOUR;
-
-const numbers = (version: string) => version.split(".").map(Number);
-
-export function isNewer(candidate: string, current: string): boolean {
-	const [a, b] = [numbers(candidate), numbers(current)];
-	for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
-	return false;
-}
 
 /**
  * The page of the latest release redirects to its tag. The API would answer the same, but it allows
@@ -29,7 +22,7 @@ export async function fetchLatestVersion(
 		signal: AbortSignal.timeout(10_000),
 	});
 	const [base, tag] = (headers.get("location") ?? "").split("/tag/v");
-	if (base !== releases || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(tag ?? "")) throw new Error(t(UPDATE_REFUSED));
+	if (base !== releases || !VERSION.test(tag ?? "")) throw new Error(t(UPDATE_REFUSED));
 	return tag;
 }
 

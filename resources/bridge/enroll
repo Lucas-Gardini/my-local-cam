@@ -7,6 +7,6 @@ key=$(head -c 200 | head -n 1)
 printf '%s\n' "$key" | grep -Eqx 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}' || exit 1
 # Of two at the same time, only one gets past this line.
 rm "$home/pending" 2>/dev/null || exit 1
-printf 'restrict,port-forwarding,command="/bin/false" %s\n' "$key" > "$home/authorized_keys.new"
+printf 'restrict,port-forwarding,command="/usr/lib/mylocalcam-bridge/version" %s\n' "$key" > "$home/authorized_keys.new"
 mv "$home/authorized_keys.new" "$home/authorized_keys"
 echo linked

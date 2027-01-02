@@ -98,6 +98,9 @@ function connect(): void {
 			fell = false;
 			void tellWarnings();
 		},
+		told() {
+			if (link === current) publish("server");
+		},
 	});
 	link = current;
 	const open = (): Promise<Tunnel | null> =>
@@ -185,13 +188,15 @@ function contentsToCopy(): SettingsBackupContents {
 }
 
 interface Dependencies {
+	/** The newest version known, without asking anyone. */
+	newest(): string;
 	/** Ends every video and everything that points to the cameras in use. */
 	leave(): Promise<void>;
 	/** The other side is in place: opens what it needs and draws the windows again. */
 	arrive(): Promise<void>;
 }
 
-export function registerServerMode({ leave, arrive }: Dependencies): void {
+export function registerServerMode({ newest, leave, arrive }: Dependencies): void {
 	let changing: Promise<void> | null = null;
 	async function change(active: boolean) {
 		if (isActive() === active) return;
@@ -234,6 +239,9 @@ export function registerServerMode({ leave, arrive }: Dependencies): void {
 			link: state,
 			localCameras,
 			canCopy: state === "connected" && !catalog.cameras().length && localCameras > 0,
+			version: link?.about()?.version ?? null,
+			newest: newest(),
+			upgrade: link?.about()?.upgrade ?? null,
 		};
 	});
 	guarded.handle(C.serverPair, (_event, code: unknown) =>
@@ -264,6 +272,10 @@ export function registerServerMode({ leave, arrive }: Dependencies): void {
 		await use(false);
 		applicationStore.setServer(undefined);
 		publish("server");
+	});
+	guarded.handle(C.serverUpgrade, () => {
+		if (!link) throw new Error(t("Servidor sem resposta."));
+		link.upgrade(newest());
 	});
 	guarded.handle(C.serverCopy, () =>
 		outcome(async () => {

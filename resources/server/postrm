@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
 if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+if [ "$1" = remove ]; then rm -rf /var/lib/mylocalcam-server-upgrade; fi
 if [ "$1" = purge ]; then
 	echo "Camera data in /var/lib/mylocalcam and recordings on the disks have been kept."
 fi

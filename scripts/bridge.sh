@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 server=$(ls dist/MyLocalCam-Server-*-amd64.deb | tail -1)
 bridge=$(ls dist/MyLocalCam-Bridge-*-all.deb | tail -1)
+version=${bridge#*Bridge-} version=${version%-all.deb}
 id=mylocalcam-fora-$$
 falha=$id-falha
 work=$(mktemp -d)
@@ -20,7 +21,7 @@ for system in ubuntu:24.04 debian:13 debian:12; do
 	build --build-arg "SYSTEM=$system" -t "mylocalcam-vps-${system//:/-}" <<'IMAGE' & builds+=($!)
 ARG SYSTEM
 FROM $SYSTEM
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps nginx openssh-server certbot curl openssl && apt-get clean
+RUN echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/teste && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps nginx openssh-server certbot curl openssl nodejs ca-certificates && apt-get clean
 RUN rm -f /etc/nginx/sites-enabled/default && mkdir -p /certificado && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=teste -keyout /certificado/privkey.pem -out /certificado/fullchain.pem 2>/dev/null
 RUN site() { printf 'server {\n listen 80;\n listen 443 ssl;\n server_name %s;\n ssl_certificate /certificado/fullchain.pem;\n ssl_certificate_key /certificado/privkey.pem;\n location / { return 200 "%s\\n"; }\n}\n' "$2" "$3" > "/etc/nginx/sites-enabled/$1"; }; site sem-nome _ "sem nome"; site velho velho.teste "site antigo"; nginx -t
 CMD ["/sbin/init"]
@@ -28,7 +29,7 @@ IMAGE
 done
 build -t mylocalcam-casa <<'IMAGE' & builds+=($!)
 FROM debian:13
-RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps curl openssh-client && apt-get clean
+RUN echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/teste && apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps curl openssh-client && apt-get clean
 CMD ["/sbin/init"]
 IMAGE
 for build in "${builds[@]}"; do wait "$build"; done
@@ -232,12 +233,51 @@ on "$vps" '
 	dpkg -i /pacote.deb >/dev/null 2>&1
 	[ "$(sha256sum "$site")" = "$older" ]
 	rm /etc/nginx/sites-enabled/outro
+	# A chave de quem vinculou antes da 0.53.
+	sed -i "s|/usr/lib/mylocalcam-bridge/version|/bin/false|" /var/lib/mylocalcam-bridge/authorized_keys
 	dpkg -i /pacote.deb >/dev/null 2>&1
 	[ "$(sha256sum "$site" /etc/mylocalcam-bridge/site /var/lib/mylocalcam-bridge/authorized_keys /etc/passwd)" = "$before" ]
 	kill -0 "$pid" "$neighbor" "$same"
 	kill "$neighbor" "$same"' || fail "atualizar o pacote da VPS"
 page && assiste portao-1 "$cookie" || fail "o vídeo depois de atualizar a VPS"
 old || fail "o site antigo depois de atualizar"
+# Uma versão anterior, com o atualizador desta: baixa a publicada, confere a prova e instala.
+until_ok "a casa sabe a versão da VPS" 20 says "VPS package: $version"
+on "$vps" '
+	set -e
+	dpkg-deb -R /pacote.deb /velho && sed -i "s/^Version: .*/Version: 0.0.1/" /velho/DEBIAN/control && dpkg-deb -b /velho /velho.deb >/dev/null
+	dpkg -i --force-downgrade /velho.deb >/dev/null 2>&1
+	before=$(sha256sum /etc/mylocalcam-bridge/site /etc/passwd; cut -d" " -f3 /var/lib/mylocalcam-bridge/authorized_keys)
+	pid=$(pgrep -u mylocalcam-bridge | head -n 1)
+	mylocalcam-bridge upgrade >/saida 2>&1 || { cat /saida; exit 1; }
+	grep -q "Origin confirmed" /saida && grep -q "updated from 0.0.1 to" /saida
+	[ "$(dpkg-query -W -f "\${Version}" mylocalcam-bridge)" != 0.0.1 ]
+	[ "$(sha256sum /etc/mylocalcam-bridge/site /etc/passwd; cut -d" " -f3 /var/lib/mylocalcam-bridge/authorized_keys)" = "$before" ]
+	kill -0 "$pid"; [ ! -e /var/lib/mylocalcam-bridge-upgrade/work ]
+	dpkg -i /pacote.deb >/dev/null 2>&1' || fail "mylocalcam-bridge upgrade"
+ok "a VPS baixa, confere e instala a versão publicada"
+# Um GitHub falso, com um pacote trocado e a prova verdadeira.
+docker cp -q scripts/fake-github.cjs "$vps:/falso.cjs"
+docker cp -q tests/fixtures/release.sigstore.json "$vps:/prova.json"
+on "$vps" '
+	set -e
+	dpkg -i --force-downgrade /velho.deb >/dev/null 2>&1
+	before=$(sha256sum /etc/nginx/sites-enabled/* /var/lib/mylocalcam-bridge/authorized_keys)
+	hosts=$(cat /etc/hosts); echo "127.0.0.1 github.com" >> /etc/hosts
+	systemctl stop nginx
+	sed -i "s/^Version: .*/Version: 0.52.0/" /velho/DEBIAN/control
+	dpkg-deb -b /velho /trocado.deb >/dev/null
+	node /falso.cjs /trocado.deb /prova.json /falso.pem & fake=$!
+	until [ -s /falso.pem ]; do sleep 0.2; done
+	export NODE_EXTRA_CA_CERTS=/falso.pem
+	! mylocalcam-bridge upgrade >/saida 2>&1
+	kill $fake; printf "%s\n" "$hosts" > /etc/hosts; systemctl start nginx
+	grep -q "origin of the package could not be confirmed" /saida || { cat /saida; exit 1; }
+	[ "$(dpkg-query -W -f "\${Version}" mylocalcam-bridge)" = 0.0.1 ]
+	[ "$(sha256sum /etc/nginx/sites-enabled/* /var/lib/mylocalcam-bridge/authorized_keys)" = "$before" ]
+	dpkg -i /pacote.deb >/dev/null 2>&1' || fail "um pacote trocado na VPS"
+page || fail "a página depois de recusar o pacote trocado"
+ok "um pacote trocado é recusado, e nada muda na VPS"
 ok "atualizar a VPS mantém o vínculo, o arquivo anterior se algo falhar e os programas vizinhos"
 [ "$(on "$vps" "curl -s -o /dev/null -w '%{http_code}' --unix-socket /var/lib/mylocalcam-bridge/door/home.sock http://127.0.0.1:1984/api/streams")" = 421 ] || fail "outro nome pela ligação"
 ok "da VPS só se alcança a página"
@@ -253,7 +293,7 @@ on "$casa" 'cat > /tentar <<"SH"
 set -u
 options="-F none -i /run/mylocalcam/fora-chave -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/run/mylocalcam/fora-identidade -o ExitOnForwardFailure=yes"
 who=mylocalcam-bridge@$1
-[ -z "$(timeout 10 ssh $options $who id 2>/dev/null)" ] || { echo "abriu um terminal"; exit 1; }
+timeout 10 ssh $options $who "id; cat /etc/passwd" 2>/dev/null | grep -vx "[0-9.]*" && { echo "abriu um terminal"; exit 1; }
 timeout 6 ssh $options -N -R 127.0.0.1:19999:127.0.0.1:22 $who 2>&1 | grep -q "forwarding failed" || { echo "abriu outra porta"; exit 1; }
 timeout 6 ssh $options -N -R 0.0.0.0:8080:127.0.0.1:22 $who 2>&1 | grep -q "forwarding failed" || { echo "abriu a porta para a internet"; exit 1; }
 timeout 8 ssh $options -N -L 19998:127.0.0.1:80 -D 19997 $who >/dev/null 2>&1 &

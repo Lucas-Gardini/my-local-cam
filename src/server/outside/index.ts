@@ -43,6 +43,7 @@ interface Dependencies {
 	log(message: string): void;
 	spawn?(args: string[]): ChildProcess;
 	createKey?: typeof real.createKey;
+	ask?: typeof real.askOther;
 	enroll?(code: BridgeCode, publicKey: string, folder: string): Promise<void>;
 }
 
@@ -57,6 +58,7 @@ export function openOutside({
 	log,
 	spawn = (args) => spawnProcess("ssh", args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }),
 	createKey = real.createKey,
+	ask = real.askOther,
 	enroll = real.enroll,
 }: Dependencies) {
 	const file = path.join(data, "fora.json");
@@ -82,6 +84,8 @@ export function openOutside({
 	let ticks = 0;
 	const timer = setInterval(() => {
 		active?.entry.sweep();
+		// The package there may be updated at any time.
+		if (ticks % 720 === 0) active?.tunnel.askVersion();
 		if (++ticks % 3 === 0) active?.entry.heartbeat();
 	}, 5000);
 	timer.unref();
@@ -107,7 +111,7 @@ export function openOutside({
 		// Without it, the video goes on through the server in the cloud.
 		await direct.listen(home.port, home.host).catch((error: Error) => log(`outside access: no direct video in the house: ${error.message}`));
 		try {
-			active = { entry, direct, tunnel: createTunnel({ link: secret, folder: run, socket, spawn, changed }) };
+			active = { entry, direct, tunnel: createTunnel({ link: secret, folder: run, socket, spawn, ask, changed }) };
 		} catch (error) {
 			await entry.close();
 			await direct.close();
@@ -120,6 +124,7 @@ export function openOutside({
 		status: active?.tunnel.status() ?? "off",
 		failure: active?.tunnel.failure() ?? null,
 		direct: active?.direct.port() ?? null,
+		version: active?.tunnel.version(),
 		devices: access.list().map(({ id, name, lastSeen, lastAddress = null, cameraIds = [] }) => {
 			const known = shown.known();
 			return { id, name, lastSeen, lastAddress, cameraIds: cameraIds.filter((camera) => known.includes(camera)), watching: active?.entry.isWatching(id) ?? false };
@@ -167,6 +172,8 @@ export function openOutside({
 		ready,
 		access,
 		state,
+		/** Somebody is looking: the version may have changed. */
+		look: () => active?.tunnel.askVersion(),
 		link: (typed: string) =>
 			change(async () => {
 				const code = decodeBridgeCode(typed);

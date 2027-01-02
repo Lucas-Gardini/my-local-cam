@@ -30,6 +30,7 @@ Usage: sudo mylocalcam-bridge <command>
                  --certificate  use fullchain.pem and privkey.pem from this folder
   link           show a new code. The home server linked before loses access
   status         whether the home server is connected
+  upgrade        download, check and install the newest version of this package
   update         write the site again after a new version of this package, which does it by itself
   remove         undo everything setup did
 HELP
@@ -172,8 +173,24 @@ CONF
 	chmod 644 "$SSHD"
 }
 
+# The key of a home linked before 0.53 had nothing to answer. The folder belongs to this user, so root does not write in it.
+let_key_answer() {
+	old='^restrict,port-forwarding,command="/bin/false" '
+	grep -qs "$old" "$HOME_DIR/authorized_keys" || return 0
+	setpriv --reuid "$USER_NAME" --regid "$USER_NAME" --clear-groups \
+		sed -i "s|$old|restrict,port-forwarding,command=\"/usr/lib/mylocalcam-bridge/version\" |" "$HOME_DIR/authorized_keys"
+}
+# Never asked by the home: only a person here starts it.
+upgrade() {
+	code=0
+	flock --nonblock --conflict-exit-code 75 /run/mylocalcam-bridge-upgrade.lock \
+		/usr/bin/node --no-warnings /usr/lib/mylocalcam-bridge/upgrade.mjs bridge || code=$?
+	[ $code != 75 ] || echo "Another update is in progress." >&2
+	exit $code
+}
 # A new version of the package may bring another site. The link, the user and the certificate stay as they are.
 update() {
+	let_key_answer || echo "The home will not know the version of this package." >&2
 	certificate=$(sed -n 's|^[[:space:]]*ssl_certificate \(.*\)/fullchain\.pem;$|\1|p' "$NGINX" 2>/dev/null || true)
 	[ -n "$certificate" ] || fail "$NGINX is not as setup left it. Nothing was changed."
 	previous=$(mktemp)
@@ -320,6 +337,7 @@ case ${1:-} in
 		need_setup
 		if curl -s -o /dev/null -m 10 --unix-socket "$DOOR/home.sock" http://home/; then echo "https://$(saved name): the home server is connected."; else echo "https://$(saved name): the home server is not connected."; fi
 		;;
+	upgrade) need_root; upgrade ;;
 	update) need_root; need_setup; update; echo "The site is up to date." ;;
 	remove) need_root; need_site; undo || fail "Not everything was undone. See above."; echo "Everything was undone." ;;
 	'' | help | --help | -h) usage ;;

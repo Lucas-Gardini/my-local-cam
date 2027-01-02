@@ -1,12 +1,14 @@
-import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { closeSync, fchmodSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
 import path from "node:path";
 import type { KeyStore } from "../main/host";
 
-/** After a power failure there is the old content or the new one, whole. Only this user can read it. */
-export function writeAtomic(file: string, contents: string | Uint8Array): void {
+/** After a power failure there is the old content or the new one, whole. Without `mode`, only this user can read it. */
+export function writeAtomic(file: string, contents: string | Uint8Array, mode = 0o600): void {
 	const partial = `${file}.parcial`;
-	const handle = openSync(partial, "w", 0o600);
+	const handle = openSync(partial, "w", mode);
 	try {
+		// Whatever the umask of who started it.
+		if (process.platform !== "win32") fchmodSync(handle, mode);
 		const data = typeof contents === "string" ? Buffer.from(contents) : contents;
 		for (let at = 0; at < data.length; ) at += writeSync(handle, data, at);
 		fsyncSync(handle);

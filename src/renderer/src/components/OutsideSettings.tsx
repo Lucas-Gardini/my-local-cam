@@ -1,8 +1,12 @@
 import { t } from "@shared/i18n";
 import type { OutsideFailure, OutsideState } from "@shared/outside.types";
+import { bridgeCommand, isNewer } from "@shared/versions";
 import { type FormEvent, useEffect, useState } from "react";
 import { errorText } from "../lib/errorText";
 import { useUnsaved } from "../lib/unsaved";
+import { useOutside } from "../stores/outsideStore";
+import { useServer } from "../stores/serverStore";
+import { Command, Copy } from "./Copy";
 import { OutsideDevices } from "./OutsideDevices";
 import { Scope } from "./Scope";
 import { Toggle } from "./Toggle";
@@ -21,32 +25,9 @@ const statuses: Record<OutsideState["status"], string> = {
 	connected: t("Ligado à VPS"),
 };
 
-function Copy({ text, label, onError }: { text: string; label: string; onError: (text: string) => void }) {
-	const [copied, setCopied] = useState(false);
-	return (
-		<span className="flex items-center gap-3">
-			<button
-				type="button"
-				className="settings-secondary shrink-0"
-				onClick={() =>
-					void navigator.clipboard.writeText(text).then(
-						() => setCopied(true),
-						() => onError(t("Não foi possível copiar.")),
-					)
-				}
-			>
-				{label}
-			</button>
-			<span role="status" className="text-xs text-zinc-400">
-				{copied && t("Copiado")}
-			</span>
-		</span>
-	);
-}
-
 /** Only with the recording server in use. */
 export function OutsideSettings() {
-	const [state, setState] = useState<OutsideState | null>(null);
+	const [state, setState] = useOutside();
 	const [code, setCode] = useState("");
 	const [relinking, setRelinking] = useState(false);
 	const [leaving, setLeaving] = useState(false);
@@ -54,22 +35,15 @@ export function OutsideSettings() {
 	const [error, setError] = useState("");
 	useUnsaved(!!code);
 	const { outside } = window.myLocalCam;
+	const newest = useServer()?.newest;
+	// Null: too old to say which.
+	const behind = !!newest && !!state?.link && state.version !== undefined && (state.version === null || isNewer(newest, state.version));
 	useEffect(() => {
-		let active = true;
-		const read = () =>
-			void window.myLocalCam.outside
-				.state()
-				.then((value) => active && setState(value))
-				.catch(() => {});
-		const off = window.myLocalCam.session.onChange((kind) => {
-			if (kind === "outside") read();
-		});
-		read();
-		return () => {
-			active = false;
-			off();
-		};
-	}, []);
+		if (!behind) return;
+		// Until the command is run there. Looking makes the server ask the VPS again.
+		const timer = window.setInterval(() => void window.myLocalCam.outside.state().then(setState, () => {}), 20_000);
+		return () => window.clearInterval(timer);
+	}, [behind, setState]);
 	if (!state) return null;
 	const { link, enabled, status, failure } = state;
 
@@ -119,6 +93,16 @@ export function OutsideSettings() {
 							/>
 						</div>
 						{failure && <p className="text-xs text-amber-300">{failures[failure]}</p>}
+						{behind && (
+							<div role="group" aria-label={t("Versão da VPS")} className="flex flex-col gap-2.5 text-xs leading-relaxed text-zinc-400">
+								<p>
+									{state.version
+										? t("A VPS usa a versão {0}. A mais nova é a {1}. Para atualizar, rode nela:", state.version, newest)
+										: t("A VPS usa uma versão anterior à 0.53. A mais nova é a {0}. Para atualizar, rode nela:", newest)}
+								</p>
+								<Command text={bridgeCommand(state.version ?? null, newest)} onError={setError} />
+							</div>
+						)}
 						<p className="text-xs leading-relaxed text-zinc-400">
 							{t("Cada celular vê ao vivo só as câmeras que você escolher para ele, e não altera nada.")}
 						</p>
