@@ -1744,7 +1744,10 @@ async function checkAway(run, server) {
 		await until(installed.page, playing, "A câmera não voltou ao vivo", 20_000);
 		internet.slow = true;
 		await installed.push("Gravações");
-		await installed.says("Conexão lenta: o vídeo gravado vem em HD", 15_000);
+		await until(installed.page, `document.querySelectorAll(".track span").length > 0`, "O dia não abriu de novo");
+		await installed.push("Há 2 minutos");
+		// What had already arrived still plays for some seconds.
+		await installed.says("Conexão lenta: o vídeo gravado vem em HD", 30_000);
 		await installed.photo("gravação lenta");
 		internet.slow = false;
 		await until(installed.page, `${watching} && !document.querySelector(".replay .status").textContent`, "A gravação não continuou sozinha", 15_000);
@@ -1914,6 +1917,7 @@ async function checkFromOutside(run, win) {
 		await server.kill();
 		server.linkOutside("cameras.example.org");
 		await server.start();
+		server.command("disk", "add", server.disk, "--limit", "2GB");
 		await click(run, "Configurações");
 		await fill(run, "#server-code", server.command("pair").split("\n")[0]);
 		await click(run, "Conectar");
@@ -2271,7 +2275,7 @@ app.once("browser-window-created", (_, win) => {
 setTimeout(() => {
 	console.error(`Smoke timeout · ${part}`);
 	app.exit(1);
-}, ["server", "fora"].includes(part) ? 200_000 : 100_000).unref();
+}, ["server", "fora"].includes(part) ? 300_000 : 100_000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
 	// Without a window, `quit` would end as a success.
