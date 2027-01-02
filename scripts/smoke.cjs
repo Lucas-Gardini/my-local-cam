@@ -1713,9 +1713,9 @@ async function checkAway(run, server) {
 		await wait(4500);
 		assert.equal(await android.page(`${way("Internet")} && !document.querySelector("video.direct.shown") && !document.querySelector(".single video").muted`), true, "O caminho sem som tomou o lugar do outro");
 		// A camera that failed for a moment is asked again, and its old picture does not pass for a live one.
-		await android.page(`(() => { const v = document.querySelector("remote-camera"); window.old = v.ws; v.near = { shown: true, video: document.createElement("video"), close() {} }; v.replacing = true; v.onmessage.mjpeg({ type: "error", value: "mse: dial tcp: i/o timeout" }); })()`);
+		await android.page(`(() => { const v = document.querySelector("remote-camera"); window.old = v.ws; v.near = { shown: true, video: document.createElement("video"), close() {} }; v.replacing = true; v.onmessage.mjpeg({ type: "error", value: "mse: timeout" }); })()`);
 		assert.equal(await android.page(`document.querySelector("remote-camera").near === null`), true, "A imagem antiga ficou na tela");
-		await android.says("Câmera sem sinal.", 3000);
+		await android.says("A câmera demorou demais para responder.", 3000);
 		await until(android.page, `document.querySelector("remote-camera").ws && document.querySelector("remote-camera").ws !== window.old && ${playing}`, "A câmera que falhou não foi tentada de novo", 25_000);
 		// The camera on screen grows without opening again.
 		await installed.page(`window.before = document.querySelector("remote-camera"); document.querySelector("button.camera").click()`);

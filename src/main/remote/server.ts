@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Orientation } from "@shared/orientation";
 import type { RecordingWarning } from "@shared/recordingWarnings";
 import type { SavedDay } from "@shared/savedRecordings";
+import { classifyFailure } from "@shared/streamFailure";
 import type { Access, StoredDevice } from "./access";
 import { isPrivateAddress } from "./address";
 import { sendFile } from "./sendFile";
@@ -111,6 +112,22 @@ const dataSchema = z.strictObject({
 	offer: z.string().optional(),
 });
 const offerSchema = z.strictObject({ type: z.literal("webrtc/offer"), value: z.string() });
+
+/** Of what go2rtc writes, a device only learns the format and the cause of a failure: the words may have addresses. */
+function forDevice(text: string): string | null {
+	let said: { type?: unknown; value?: unknown };
+	try {
+		said = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	const { type, value } = said;
+	if (type === "mse" || type === "mjpeg") return JSON.stringify({ type, value });
+	if (type !== "error") return null;
+	// The page needs to know which of its requests failed.
+	const mode = /^(mse|mjpeg)\b/.exec(String(value))?.[0] ?? "mse";
+	return JSON.stringify({ type, value: `${mode}: ${classifyFailure(String(value))}` });
+}
 
 export const HEADERS = {
 	"Cache-Control": "no-store",
@@ -462,7 +479,7 @@ export function createRemoteServer(deps: Dependencies) {
 		/** Of what go2rtc says, only the answer matters, and with another address. */
 		async function arrange(way: Direct, data: string | Buffer) {
 			const { type, value } = typeof data === "string" ? (JSON.parse(data) as { type?: string; value?: unknown }) : {};
-			if (type === "error") return client.send(JSON.stringify({ type, value: "webrtc" }));
+			if (type === "error") return client.send(JSON.stringify({ type, value: `webrtc: ${classifyFailure(String(value))}` }));
 			if (type !== "webrtc/answer") return;
 			const admitted = await way.admit(String(value));
 			if (!admitted) return stream.close();
@@ -476,12 +493,14 @@ export function createRemoteServer(deps: Dependencies) {
 				bridgeUrl: deps.bridgeUrl(),
 				stream: high ? camera.highStreamName : camera.lowStreamName,
 				admit: deps.admit,
-				message(data) {
+				message(received) {
+					if (direct && !channel) return void arrange(direct, received).catch(stream.close);
+					const data = typeof received === "string" ? forDevice(received) : received;
+					if (data === null) return;
 					if (channel) {
 						for (const part of repair(data)) channel.send(part);
 						return;
 					}
-					if (direct) return void arrange(direct, data).catch(stream.close);
 					// A device that can't keep up would pile the video up in memory.
 					if (client.bufferedAmount > MAX_BACKLOG) stream.close();
 					else for (const part of repair(data)) client.send(part);

@@ -34,6 +34,10 @@ let asked: string[];
 let told: string[];
 let listening: boolean;
 let cuts: string[];
+/** The words of go2rtc when a camera fails. */
+let failure: string;
+/** What went by the data channel. */
+let carried: string[];
 /** Keeps the closing of a file waiting. */
 let cutting: Promise<void>;
 let home: string | null;
@@ -48,6 +52,8 @@ beforeEach(async () => {
 	told = [];
 	home = null;
 	cuts = [];
+	failure = "";
+	carried = [];
 	cutting = Promise.resolve();
 	for (const name of ["a.mp4", "escondido.mp4"]) writeFileSync(path.join(folder, name), Buffer.alloc(30_000_000, "x"));
 	way = { open: true, ended: 0 };
@@ -57,6 +63,7 @@ beforeEach(async () => {
 		asked.push(url ?? "");
 		client.on("message", (data) => {
 			told.push(String(data));
+			if (failure) return client.send(JSON.stringify({ type: "error", value: `${JSON.parse(String(data)).type}: ${failure}` }));
 			if (!String(data).includes("webrtc")) return client.send(Buffer.from([1, 2, 3]));
 			client.send(JSON.stringify({ type: "webrtc/candidate", value: "candidate:1 1 udp 1 127.0.0.1 8555 typ host" }));
 			client.send(JSON.stringify({ type: "webrtc/answer", value: "answer of go2rtc" }));
@@ -84,6 +91,12 @@ beforeEach(async () => {
 			],
 		},
 		direct: {
+			data: {
+				attach(_device, _request, { open: opened }) {
+					setTimeout(opened);
+					return { send: (part) => void carried.push(String(part)), end() {} };
+				},
+			},
 			ready: () => way.open,
 			cleanOffer: (sdp) => (sdp === "good" ? "clean" : null),
 			admit: async (answer) => (way.open ? { answer: `house: ${answer}`, end: () => void way.ended++ } : null),
@@ -309,6 +322,25 @@ it("who watches a recording also takes one of the three places", async () => {
 	expect((await call(FILE, { headers: { cookie: cookies[2], range: "bytes=0-1" } })).status).toBe(206);
 	files[0].leave();
 	await vi.waitFor(async () => expect((await call(FILE, { headers: { cookie: cookies[3], range: "bytes=0-1" } })).status).toBe(206));
+});
+it.each([
+	["dial tcp 192.168.0.9:554: i/o timeout", "timeout"],
+	["dial tcp 192.168.0.9:554: connect: connection refused", "unavailable"],
+	["wrong user/pass rtsp://admin:segredo@192.168.0.9", "authentication"],
+	["codecs not matched: video:H265 => video:H264", "unsupported-codec"],
+	['Get "http://admin:segredo@192.168.0.9/x": weird', "unknown"],
+])("of a failure, a phone only learns the cause: %s", async (words, cause) => {
+	failure = words;
+	const cookie = await enter();
+	const far = await watch(cookie);
+	far.send(MSE);
+	expect(String((await once(far, "message"))[0])).toBe(`{"type":"error","value":"mse: ${cause}"}`);
+	const near = await watch(cookie, "camera=sala&path=direct");
+	near.send(offer("good"));
+	expect(String((await once(near, "message"))[0])).toBe(`{"type":"error","value":"webrtc: ${cause}"}`);
+	const data = await watch(cookie, "camera=porta&path=data&formats=avc1.640029");
+	data.send(JSON.stringify({ id: 0, offer: "x" }));
+	await vi.waitFor(() => expect(carried).toEqual([`{"type":"error","value":"mse: ${cause}"}`]));
 });
 it("has nothing that changes the house", async () => {
 	const cookie = await enter(undefined, { recordings: true });

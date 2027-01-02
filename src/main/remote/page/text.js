@@ -7,6 +7,9 @@ export const en = {
 	"Internet": "Internet",
 	"Rede de casa": "Home network",
 	"Câmera sem sinal.": "No signal from the camera.",
+	"A câmera recusou a senha. Confira em Câmeras, no computador.": "The camera refused the password. Check it in Cameras, on the computer.",
+	"A câmera demorou demais para responder.": "The camera took too long to answer.",
+	"A câmera não responde. Ela pode estar desligada ou fora da rede.": "The camera does not answer. It may be off or out of the network.",
 	"Conectando…": "Connecting…",
 	"Código de acesso": "Access code",
 	"Conectar este aparelho": "Connect this device",
@@ -100,4 +103,13 @@ if (english && typeof document !== "undefined") document.documentElement.lang = 
 
 export function t(text, ...values) {
 	return ((english && en[text]) || text).replace(/\{(\d)\}/g, (_, index) => values[index]);
+}
+
+/** The server sends only the cause of a failure: `mse: timeout`. */
+export function describeFailure(said) {
+	if (/unsupported-codec/.test(said)) return t("Este navegador não abre o formato desta câmera.");
+	if (/authentication/.test(said)) return t("A câmera recusou a senha. Confira em Câmeras, no computador.");
+	if (/timeout/.test(said)) return t("A câmera demorou demais para responder.");
+	if (/unavailable/.test(said)) return t("A câmera não responde. Ela pode estar desligada ou fora da rede.");
+	return t("Câmera sem sinal.");
 }
