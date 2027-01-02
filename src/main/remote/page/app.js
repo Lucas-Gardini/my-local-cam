@@ -1,17 +1,33 @@
 import { VideoRTC } from "/video-rtc.js";
-import { button, element } from "/dom.js";
+import { createPath, openDirect } from "/direct.js";
+import { ask, button, element, homeLink } from "/dom.js";
+import { cleanCode, firstStep, isApple } from "/install.js";
 import { openReplay } from "/replay.js";
 import { t } from "/text.js";
-import { arrange, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
+import { arrange, holdBack, neighbor, panZoom, swipe, zoomPicture } from "/view.js";
 
 const view = document.getElementById("view");
 let shown = ""; // what is on screen, so polling doesn't restart the videos
 let cameras = [];
 let layouts = [];
 let selected = null;
+/** What was typed stays after an error. */
+let typed = "";
 let notice = "";
+/** Waiting in the link, until this device uses it. */
+let code = cleanCode(location.hash);
+/** From the internet it is always HTTPS, and the local network has none. */
+const outside = location.protocol === "https:";
+const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 /** Whether this device may see what was recorded. */
 let recordings = false;
+/** Whether other devices already hold every place to watch. */
+let busy = false;
+/** Whether the house answers in its own network. */
+let direct = false;
+const path = createPath({ now: Date.now });
+/** How long a camera that failed by the short way goes without it. */
+const HOLD = 60_000;
 /** Ends what the screen had open. */
 let leave = null;
 /** Whether the cameras are on screen, and not a message. */
@@ -45,7 +61,128 @@ function visible() {
 	return arrange(chosen.tiles).tiles.map((tile) => cameras.find((camera) => camera.id === tile.camera)).filter(Boolean);
 }
 
+/** Some seconds of HD. */
+const MAX_EARLY = 8 * 1024 * 1024;
+
 class RemoteCamera extends VideoRTC {
+	/** The formats go in the address, so the video comes without one more round trip. */
+	onconnect() {
+		if (!this.isConnected || (this.near && !this.replacing && (this.near.shown || !this.ws))) return false;
+		if (!this.near && this.mayGoNear() && path.sure()) {
+			this.goNear();
+			return false;
+		}
+		const started = this.openFar();
+		if (this.mayGoNear() && !this.near && path.shouldTry()) this.goNear();
+		return started;
+	}
+	openFar() {
+		const source = window.ManagedMediaSource ?? window.MediaSource;
+		if (source && this.address) {
+			const formats = this.codecs((type) => source.isTypeSupported(type));
+			this.wsURL = `${this.address}&formats=${encodeURIComponent(formats)}`;
+		}
+		return super.onconnect();
+	}
+	mayGoNear() {
+		return direct && !this.onlyFar && Date.now() >= (this.heldUntil ?? 0) && !document.hidden && !this.video.webkitDisplayingFullscreen && !!window.RTCPeerConnection;
+	}
+	/** Straight through the network of the house. What is on screen only leaves when the other has a picture. */
+	goNear() {
+		const near = openDirect({
+			address: `${this.address}&path=direct`,
+			muted: this.video.muted,
+			shown: () => {
+				path.worked();
+				if (!this.video.muted && !near.sound) {
+					this.onlyFar = true;
+					return this.closeNear();
+				}
+				this.lost = false;
+				this.stopFar();
+				near.video.classList.add("shown");
+				this.report("");
+				this.changed?.();
+			},
+			ended: (reason) => {
+				if (reason === "network") path.failed();
+				else path.cancel();
+				if (reason === "never") this.onlyFar = true;
+				if (reason === "camera") this.heldUntil = Date.now() + HOLD;
+				if (near.shown) this.replace();
+				else {
+					this.closeNear();
+					if (!this.ws && !this.reconnectTID) this.onconnect();
+				}
+			},
+		});
+		this.near = near;
+		this.append(near.video);
+	}
+	/** The last picture stays until the internet brings another. */
+	replace() {
+		this.replacing = true;
+		this.reconnecting();
+		this.onconnect();
+		this.changed?.();
+	}
+	closeNear() {
+		if (this.near && !this.near.shown) path.cancel();
+		this.near?.close();
+		this.near = null;
+		this.replacing = false;
+	}
+	stopFar() {
+		clearTimeout(this.reconnectTID);
+		this.reconnectTID = 0;
+		super.ondisconnect();
+	}
+	ondisconnect() {
+		this.closeNear();
+		super.ondisconnect();
+	}
+	/** The one on screen. */
+	get screen() {
+		return this.near?.shown && !this.replacing ? this.near.video : this.video;
+	}
+	get muted() {
+		return this.screen.muted;
+	}
+	set muted(value) {
+		this.video.muted = value;
+		if (!this.near) return;
+		this.near.video.muted = value;
+		// Most cameras speak in a format that only the other way carries.
+		if (!value && this.near.shown && !this.near.sound) {
+			this.onlyFar = true;
+			this.replace();
+		}
+	}
+	connectedCallback() {
+		clearTimeout(this.hiddenTID);
+		this.moving = false;
+		super.connectedCallback();
+		this.near?.video.play().catch(() => {});
+	}
+	/** The server has already asked. What came before the player was ready is delivered now. */
+	send(value) {
+		if (value.type !== "mse" || !this.early) return super.send(value);
+		const waiting = this.early;
+		this.early = null;
+		waiting.release();
+	}
+	hold() {
+		this.early = holdBack(MAX_EARLY);
+		const start = this.onmessage.mse;
+		this.onmessage.mse = (message) => {
+			if (this.early) this.early.add(() => start(message), 0);
+			else start(message);
+		};
+		this.ondata = (data) => {
+			// A player that never gets ready must not fill the memory: it starts again.
+			if (this.early && !this.early.add(() => this.ondata(data), data.byteLength)) this.ws.close();
+		};
+	}
 	oninit() {
 		this.mode = "mse,mjpeg";
 		super.oninit();
@@ -54,13 +191,34 @@ class RemoteCamera extends VideoRTC {
 		this.failures = 0;
 		this.video.addEventListener("playing", () => {
 			this.failures = 0;
+			this.noSignal = false;
+			if (this.replacing) this.closeNear();
 			this.report("");
+			this.changed?.();
 		});
 		// Runs along with the reconnection of VideoRTC. Repeated failures are the video, not the network.
 		this.video.addEventListener("error", () => {
 			this.failures++;
-			this.report(t("Reconectando…"));
+			this.reconnecting();
 		});
+	}
+	/** Out of the screen for good, the place goes at once to the next video. Only a hidden page waits. */
+	disconnectedCallback() {
+		if (this.moving) return;
+		if (this.isConnected) {
+			// The other way has no connection for the original to look at.
+			if (this.near) this.hiddenTID = setTimeout(() => this.ondisconnect(), this.DISCONNECT_TIMEOUT);
+			return super.disconnectedCallback();
+		}
+		clearTimeout(this.hiddenTID);
+		clearTimeout(this.reconnectTID);
+		this.reconnectTID = 0;
+		this.ondisconnect();
+	}
+	/** The browser does not say why it was refused, but the server does. */
+	reconnecting() {
+		if (busy) this.report(t("Já há aparelhos demais assistindo. Este abre sozinho quando um deles parar."));
+		else this.report(this.noSignal ? t("Câmera sem sinal.") : t("Reconectando…"));
 	}
 	report(text) {
 		const refused = text && this.failures > 2;
@@ -68,22 +226,37 @@ class RemoteCamera extends VideoRTC {
 			this.status.textContent = refused ? t("Este aparelho não conseguiu abrir o vídeo desta câmera.") : text;
 	}
 	onopen() {
+		this.lost = false;
 		const modes = super.onopen();
+		if (modes.includes("mse")) this.hold();
 		const start = this.onmessage.mjpeg;
 		// go2rtc answers with an error when the browser can't play the camera's format.
 		this.onmessage.mjpeg = (message) => {
-			if (message.type === "error")
+			if (message.type === "error" && (!this.near?.shown || this.replacing)) {
+				const format = /codec/i.test(message.value);
+				// Who refused one way would refuse the other. A browser too old for this format may still take it there.
+				if (!format || modes.includes("mse")) {
+					this.heldUntil = Date.now() + HOLD;
+					this.closeNear();
+				}
+				// The server in the house counts the refused passwords, and only it may ask again.
+				if (outside && !format) {
+					this.noSignal = true;
+					return this.ws.close();
+				}
 				this.report(
 					/codec/i.test(message.value)
 						? t("Este navegador não abre o formato desta câmera.")
 						: t("Câmera sem sinal."),
 				);
+			}
 			if (start) start(message);
 		};
 		return modes;
 	}
 	onclose() {
-		this.report(t("Reconectando…"));
+		this.lost = true;
+		this.reconnecting();
 		return super.onclose();
 	}
 	onmjpeg() {
@@ -117,12 +290,22 @@ function place(node, { rotation, mirrored }) {
 }
 
 function player(camera, high) {
-	const status = element("span", { className: "status", textContent: t("Conectando…") });
-	const video = document.createElement("remote-camera");
-	video.status = status;
-	place(video, camera);
 	const quality = high ? "&quality=high" : "";
-	video.src = `/ws?camera=${encodeURIComponent(camera.id)}${quality}`;
+	const address = `${location.origin.replace(/^http/, "ws")}/ws?camera=${encodeURIComponent(camera.id)}${quality}`;
+	// The same video only changes places: opening it again would take seconds.
+	const old = [...view.querySelectorAll("remote-camera")].find((entry) => entry.address === address);
+	const status = element("span", { className: "status", textContent: old ? old.status.textContent : t("Conectando…") });
+	const video = old ?? document.createElement("remote-camera");
+	video.status = status;
+	video.changed = null;
+	place(video, camera);
+	if (old) {
+		old.moving = true;
+		if (!old.muted) old.muted = true;
+		return { video, status };
+	}
+	video.address = address;
+	video.src = address;
 	return { video, status };
 }
 
@@ -136,27 +319,29 @@ function show(key, build) {
 	if (first) first.focus({ preventScroll: true });
 }
 
-function message(title, text) {
+function message(title, text, ...more) {
 	watching = false;
 	show(title + text, () =>
-		element("div", { className: "message" }, element("h1", { textContent: title }), element("p", { textContent: text })),
+		element("div", { className: "message" }, element("h1", { textContent: title }), element("p", { textContent: text }), ...more),
 	);
 }
 
 function pairing() {
 	watching = false;
-	show(`pair${notice}`, () => {
-		const input = element("input", { maxLength: 12, autocomplete: "off", ariaLabel: t("Código de acesso") });
+	show("pair", () => {
+		const input = element("input", { maxLength: 12, autocomplete: "off", value: typed, ariaLabel: t("Código de acesso") });
 		const form = element(
 			"form",
 			{ className: "message" },
 			element("h1", { textContent: t("Conectar este aparelho") }),
 			element("p", {
-				textContent: t("No computador, abra MyLocalCam → Ajustes → Acesso por outros aparelhos e gere um código."),
+				textContent: outside
+					? t("O código é criado em casa, no computador: MyLocalCam → Ajustes → Acesso fora de casa.")
+					: t("No computador, abra MyLocalCam → Ajustes → Acesso por outros aparelhos e gere um código."),
 			}),
 			input,
 			element("button", { className: "primary", textContent: t("Conectar") }),
-			element("p", { className: "error", textContent: notice }),
+			element("p", { className: "error", role: "alert" }),
 		);
 		form.addEventListener("submit", (event) => {
 			event.preventDefault();
@@ -164,7 +349,69 @@ function pairing() {
 		});
 		return form;
 	});
+	const error = view.querySelector(".error");
+	if (error.textContent !== notice) error.textContent = notice;
 }
+
+/** The code of the link is shown, and not used: the installed app is the one that needs it. */
+function installing() {
+	watching = false;
+	show("install", () => {
+		const shownCode = `${code.slice(0, 4)}-${code.slice(4)}`;
+		const copy = navigator.clipboard && button(t("Copiar código"), t("Copiar código"), (node) =>
+			navigator.clipboard.writeText(shownCode).then(
+				() => {
+					node.textContent = t("Copiado");
+				},
+				() => {},
+			),
+		);
+		return element(
+			"div",
+			{ className: "message" },
+			element("h1", { textContent: t("Instale o app neste aparelho") }),
+			element(
+				"ol",
+				{},
+				element("li", { textContent: t("Toque em Compartilhar, no navegador.") }),
+				element("li", { textContent: t("Escolha Adicionar à Tela de Início.") }),
+				element("li", { textContent: t("Abra o MyLocalCam pela Tela de Início e digite este código:") }),
+			),
+			element("p", { className: "code", textContent: shownCode }),
+			...(copy ? [copy] : []),
+			button(t("Usar só no navegador"), t("Usar só no navegador"), () => redeem(code), "link"),
+		);
+	});
+}
+
+/** The browser says when the page may be installed, and only then the offer appears. */
+const offer = document.getElementById("offer");
+let installer = null;
+addEventListener("beforeinstallprompt", (event) => {
+	event.preventDefault();
+	if (saved.read("no-install")) return;
+	installer = event;
+	offerInstall();
+});
+function offerInstall() {
+	offer.hidden = !installer || !watching;
+}
+function closeOffer() {
+	installer = null;
+	offerInstall();
+}
+offer.append(
+	element("span", { textContent: t("Tenha as câmeras na tela inicial deste aparelho.") }),
+	button(t("Instalar"), t("Instalar o app"), () => {
+		installer?.prompt();
+		closeOffer();
+	}),
+	button(t("Agora não"), t("Não instalar o app"), () => {
+		saved.write("no-install", "1");
+		closeOffer();
+	}),
+);
+addEventListener("appinstalled", closeOffer);
 
 /** The text changes in place: building the screen again would restart the videos. */
 function paceButton(what) {
@@ -330,15 +577,20 @@ function single(camera) {
 			"div",
 			{ className: "controls" },
 			button(t("Som"), t("Ligar ou desligar o som"), (node) => {
-				video.video.muted = !video.video.muted;
-				node.textContent = video.video.muted ? t("Som") : t("Mudo");
+				video.muted = !video.muted;
+				node.textContent = video.muted ? t("Som") : t("Mudo");
 			}),
 			button(selected.high ? "HD" : "SD", t("Trocar a qualidade"), () => {
 				selected = { id: camera.id, high: !selected.high };
 				render();
 			}),
-			button(t("Tela cheia"), t("Tela cheia"), () => fullscreen(video.video)),
+			button(t("Tela cheia"), t("Tela cheia"), () => fullscreen(video.screen)),
 		);
+		const way = element("span", { className: "way" });
+		video.changed = () => {
+			way.textContent = direct ? (video.screen === video.video ? t("Internet") : t("Rede de casa")) : "";
+		};
+		video.changed();
 		if (recordings)
 			controls.prepend(
 				button(t("Gravações"), t("Ver o que foi gravado"), () => {
@@ -359,6 +611,7 @@ function single(camera) {
 			picture,
 			status,
 			element("span", { className: "name", textContent: camera.name }),
+			way,
 			button(t("← Voltar"), t("Voltar para todas as câmeras"), () => history.back(), "back"),
 			controls,
 		);
@@ -403,39 +656,63 @@ function warn(list) {
 async function refresh() {
 	let response;
 	try {
-		response = await fetch("/api/state");
+		response = await ask("/api/state");
+		// The server in the cloud answers this when the house does not.
+		if (response.status >= 500) throw new Error();
 	} catch {
 		message(
-			t("Sem contato com o computador"),
-			t("Ele pode estar desligado, suspenso, fora da rede ou com o MyLocalCam fechado. Tentando de novo…"),
+			outside ? t("Sem contato com a casa") : t("Sem contato com o computador"),
+			outside
+				? t("Este aparelho ou a casa pode estar sem internet. Tentando de novo…")
+				: t("Ele pode estar desligado, suspenso, fora da rede ou com o MyLocalCam fechado. Tentando de novo…"),
+			...(outside ? homeLink(t("Abrir pela rede de casa")) : []),
 		);
 		return;
 	}
 	if (response.status === 401) {
 		warn([]);
-		return pairing();
+		const step = firstStep({ apple: isApple(navigator), installed, code, paired: false });
+		if (step === "redeem") return redeem(code);
+		if (step === "install") installing();
+		else pairing();
+		return offerInstall();
 	}
 	if (!response.ok) return;
+	forgetCode();
 	const state = await response.json();
 	cameras = state.cameras;
 	layouts = state.layouts;
 	recordings = !!state.recordings;
+	busy = !!state.busy;
+	direct = outside && !!state.direct;
+	if (outside) saved.write("local", state.local ?? "");
 	warn(state.locked ? [] : (state.warnings ?? []));
 	if (state.locked) return message(t("MyLocalCam bloqueado"), t("Desbloqueie o app no computador para ver as câmeras."));
 	watching = true;
 	draw();
+	for (const video of view.querySelectorAll("remote-camera")) if (video.lost) video.reconnecting();
+	offerInstall();
 }
 
-async function redeem(code) {
+/** Used or not, the code of the link does not come back. */
+function forgetCode() {
+	if (code) history.replaceState(null, "", "/");
+	code = "";
+}
+async function redeem(chosen) {
+	typed = chosen;
+	forgetCode();
 	try {
 		const response = await fetch("/api/pair", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ code }),
+			body: JSON.stringify({ code: chosen }),
 		});
-		notice = response.ok ? "" : t("Código inválido ou vencido. Gere outro no computador.");
+		if (response.ok) typed = "";
+		if (response.status === 429) notice = t("Muitas tentativas. Espere 10 minutos e tente de novo.");
+		else notice = response.ok ? "" : outside ? t("Código inválido ou vencido. Peça outro em casa.") : t("Código inválido ou vencido. Gere outro no computador.");
 	} catch {
-		notice = t("Sem contato com o computador.");
+		notice = outside ? t("Sem contato com a casa.") : t("Sem contato com o computador.");
 	}
 	await refresh();
 }
@@ -468,11 +745,57 @@ setInterval(() => {
 	lastChange = Date.now();
 }, 1000);
 
-const code = decodeURIComponent(location.hash.slice(1));
-if (code) {
-	history.replaceState(null, "", "/");
-	await redeem(code);
-} else await refresh();
+if (outside) {
+	addEventListener("online", path.networkChanged);
+	navigator.connection?.addEventListener?.("change", path.networkChanged);
+	document.addEventListener("visibilitychange", () => {
+		if (!document.hidden) path.again();
+	});
+	setInterval(() => {
+		for (const video of view.querySelectorAll("remote-camera"))
+			if (video.ws && !video.near && video.mayGoNear() && path.shouldTry()) video.goNear();
+	}, 1000);
+}
+/** The page kept here opens at once. When the house has another one, it comes along and this one opens again. */
+function keepUpdated() {
+	const { serviceWorker } = navigator;
+	const updating = document.getElementById("updating");
+	updating.textContent = t("Atualizando o app…");
+	// In the first visit there is nothing old on screen.
+	let old = !!serviceWorker.controller;
+	serviceWorker.addEventListener("controllerchange", () => {
+		if (!old) {
+			old = true;
+			return;
+		}
+		updating.hidden = false;
+		const again = () => {
+			// What is being typed is not thrown away.
+			if (view.querySelector("input")?.value) setTimeout(again, 1000);
+			else location.reload();
+		};
+		setTimeout(again, 600);
+	});
+	serviceWorker
+		.register("/worker.js")
+		.then((registration) => {
+			registration.addEventListener("updatefound", () => {
+				const { installing } = registration;
+				if (!old || !installing) return;
+				updating.hidden = false;
+				installing.addEventListener("statechange", () => {
+					if (installing.state === "redundant") updating.hidden = true;
+				});
+			});
+			document.addEventListener("visibilitychange", () => {
+				if (!document.hidden) registration.update().catch(() => {});
+			});
+		})
+		.catch(() => {});
+}
+if (outside && navigator.serviceWorker) keepUpdated();
+if (outside) message(t("Conectando…"), "");
+await refresh();
 setInterval(() => {
 	if (!document.hidden) refresh();
 }, 5000);

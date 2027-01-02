@@ -91,13 +91,22 @@ A separate package for a computer with Debian 13 (x64) that stays on, without a 
 
 ### Address away from home (experimental)
 
-An address on the internet for the recording server, through a VPS of yours, without opening ports on the router. **For now it only shows a notice page:** the cameras come in the next versions. It is off by default.
+An address on the internet for the recording server, through a VPS of yours, without opening ports on the router. Each phone you grant sees **live** only the cameras chosen for it, and changes nothing. Recordings, PTZ and talkback are not available from outside yet. It is off by default.
 
 1. In your DNS, create an `A` record for a subdomain, such as `cameras.example.com`, with the address of the VPS. In Cloudflare, use the grey cloud.
 2. On the VPS (Debian 12 or 13, or Ubuntu 24.04), download `MyLocalCam-Bridge-<version>-all.deb` from the [latest release](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) and run `sudo apt install ./MyLocalCam-Bridge-<version>-all.deb`, then `sudo mylocalcam-bridge setup cameras.example.com`.
 3. In the app, with the server in use, open **Settings → Access away from home** and paste the code. It works once, for 10 minutes.
+4. To grant a phone, at home: **Grant access to a phone**, choose the cameras and create the code, valid for one device and 10 minutes. Scan the QR code with the phone.
+   - **iPhone and iPad:** follow the page to add it to the Home Screen, open the installed app and type the code. Access given in Safari does not reach the app, so the code is kept for it.
+   - **Android:** the page opens the cameras at once and offers **Install**.
 
-The setup only adds a site to nginx and a rule to SSH, and undoes them if anything fails. HTTPS ends at the VPS: whoever breaks into it may see what goes through it, but not the camera passwords nor the rest of your network. `sudo mylocalcam-bridge remove` undoes everything.
+The app keeps its own page on the phone to open at once, and never a picture. When the server has a new version, it shows **Updating the app…** and opens again by itself.
+
+On the home Wi-Fi, the video comes straight from the server, and goes back to the internet when the phone leaves. The enlarged camera says which: **Home network** or **Internet**. If the server has a firewall, allow TCP port 8391 from the home network only; with it closed, everything works through the internet. H.265 cameras always use the internet, and those with AAC sound change to it when the sound is turned on.
+
+Access expires after 14 days without use, and removing a phone ends its video at once. Up to 3 phones watch at the same time, each with one HD video. These phones are separate from the ones of the local network.
+
+The setup only adds a site to nginx and a rule to SSH, and undoes them if anything fails. HTTPS ends at the VPS: whoever breaks into it may see what goes through it, but not the camera passwords nor the rest of your network. To update it, install the new `.deb`: the link and the phones stay. `sudo mylocalcam-bridge remove` undoes everything.
 
 All administration commands (use `sudo` on the server):
 
@@ -112,6 +121,7 @@ All administration commands (use `sudo` on the server):
 | `camera <name> --disk <disk\|auto>` | Choose a specific disk or automatic placement |
 | `camera <name> --audio <on\|off>` | Enable or disable audio recording |
 | `outside`, `outside link`, `outside on\|off\|forget` | Access from the internet through your own VPS |
+| `outside pair <camera>...`, `outside devices`, `outside revoke <device>` | Phones that use that address |
 
 Check the systemd unit with `sudo systemctl status mylocalcam-server`, or its logs with `sudo journalctl -u mylocalcam-server -n 50`. For later upgrades, install the new English-named package and update the app as well.
 

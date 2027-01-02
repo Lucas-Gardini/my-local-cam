@@ -277,3 +277,17 @@ it("copies whole files, without replacing any and without leaving halves", async
 	expect(readdirSync(out)).toHaveLength(3);
 	await expect(saveFiles({ folder: path.join(folder, "nada"), files: [wanted("x", "x")], signal: new AbortController().signal, progress() {} })).rejects.toThrow(/pasta/);
 });
+
+it("only a paired computer, in the local network, grants access from the internet", async () => {
+	const { isServerChannel } = await import("../src/main/serverMode/places");
+	const { IPC_CHANNELS: C } = await import("@shared/ipc.types");
+	for (const channel of [C.outsidePair, C.outsideChangeDevice, C.outsideRevoke]) expect(isServerChannel(channel), channel).toBe(true);
+	const { link } = connected(await pairWith(codeNow()));
+	await link.call(C.outsidePair, page, [["a"]]);
+	expect(run).toHaveBeenCalledWith(C.outsidePair, expect.anything(), [["a"]], expect.anything());
+	access.revoke(computers[0].id);
+	door.sweep();
+	await vi.waitFor(() => expect(link.state()).toBe("refused"));
+	await expect(link.call(C.outsidePair, page, [["a"]])).rejects.toThrow();
+	expect(run).toHaveBeenCalledTimes(1);
+});

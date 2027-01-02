@@ -104,6 +104,9 @@ const api: MyLocalCamApi = {
 		link: (code) => ipcRenderer.invoke(IPC_CHANNELS.outsideLink, code),
 		enable: (on) => ipcRenderer.invoke(IPC_CHANNELS.outsideEnable, on),
 		forget: () => ipcRenderer.invoke(IPC_CHANNELS.outsideForget),
+		pair: (cameraIds) => ipcRenderer.invoke(IPC_CHANNELS.outsidePair, cameraIds),
+		changeDevice: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.outsideChangeDevice, id, input),
+		revoke: (id) => ipcRenderer.invoke(IPC_CHANNELS.outsideRevoke, id),
 	},
 	saved: {
 		day: (cameraId, day) => ipcRenderer.invoke(IPC_CHANNELS.savedDay, cameraId, day),

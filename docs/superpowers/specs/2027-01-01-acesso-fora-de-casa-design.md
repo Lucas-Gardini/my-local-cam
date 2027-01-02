@@ -1,6 +1,8 @@
 # Acesso fora de casa: desenho
 
-Issue: #96. Estado: **caminho escolhido pelo usuário (simples, com HTTPS na VPS)**. Nada foi construído nem alterado na VPS ou no DNS.
+Issue: #96. Estado: **etapas 0, 1 e 2 prontas (0.52.0)**, com o pacote 0.51.0 instalado na VPS do usuário. Medido no 4G: 489 ms de ida e volta e 34 Mbps.
+
+Medido em 01/01/2027 no iPhone, no 4G, com a 0.51.0: ampliar uma câmera levou de 2,2 a 3,4 s (meta: 2,5 s) e abrir o app, 5,5 s. A 0.52.0 amplia sem reabrir o vídeo e abre a página guardada no celular. Por decisão do usuário, não foi medida de novo no iPhone.
 
 Legenda: **[usuário]** foi decidido por quem usa; **[proposta]** é escolha deste desenho e pode ser corrigida.
 
@@ -20,6 +22,7 @@ celular ── HTTPS ──> VPS (nginx) ──> SSH aberto pela casa ──> se
 - Instalação e vínculo o mais automáticos possível. **[usuário]**
 - Ligação por SSH. **[usuário]**
 - Endereço sem porta no navegador: `https://cameras.exemplo.com`. **[usuário]**
+- Um app só na tela de início do celular, sempre no endereço de fora. Em casa, o vídeo vai direto pelo Wi-Fi, e a troca é automática. **[usuário]**
 - Endereço fixo, reconexão sozinha e nenhuma porta aberta em casa.
 
 ## Fora do escopo
@@ -70,11 +73,17 @@ O app mostra se a VPS está ligada e, se não, a causa: não responde, identidad
 
 ### Liberar um aparelho
 
-1. No app, na lista de aparelhos já pareados em casa, ligar **Fora de casa**. O app pede as câmeras; nenhuma vem marcada.
-2. Em casa, a página do aparelho passa a mostrar **Usar fora de casa**. O toque abre o endereço de fora já autorizado.
-3. A página sugere colocar esse endereço na tela de início.
+1. Em casa, no app: **Configurações > Acesso fora de casa > Liberar um celular**. Escolher as câmeras; nenhuma vem marcada. O app mostra um QR e um código de 8 letras, válido por 10 minutos e para um aparelho.
+2. No celular, o QR abre o endereço de fora. No iPhone, a página pede primeiro **Adicionar à Tela de Início** e mostra o código, sem gastá-lo, porque o app instalado não recebe o acesso dado no Safari (confirmado pelo usuário).
+3. A pessoa abre o app instalado e digita o código uma vez.
 
-Opções por aparelho: câmeras de fora (só entre as que ele já vê em casa), **Gravações fora de casa** (desligada no início) e **Mover e falar** (ligada ao liberar). **[proposta]**
+O cadastro de fora é independente do cadastro da rede de casa. **[proposta, mudou em 01/01/2027]** Opções por aparelho: câmeras e, nas próximas etapas, **Gravações fora de casa** (desligada no início) e **Mover e falar**.
+
+### Em casa e na rua
+
+- A página vem sempre pela VPS. O vídeo tenta o caminho direto na rede de casa e, se não der, segue pela VPS. Ninguém escolhe nada.
+- Redirecionar para o endereço local foi descartado: é outro site, o que tira o app da tela cheia, pede outro cadastro e não dá para detectar com segurança a partir de uma página HTTPS.
+- Sem internet em casa, o app mostra **Abrir pela rede de casa**, que leva ao endereço local no navegador, com o cadastro de lá.
 
 ### Usar
 
@@ -82,7 +91,7 @@ Opções por aparelho: câmeras de fora (só entre as que ele já vê em casa), 
 - **PTZ:** um toque faz um movimento curto; segurar continua movendo. Posições salvas podem ser chamadas, nunca gravadas.
 - **PTZ em casa:** também aparece na página local para quem tem **Mover e falar**. Aparelhos que já existem começam com isso desligado. **[proposta]**
 - **Fala:** segurar para falar, uma pessoa por câmera; outra vê "em uso". Só no endereço de fora, porque o navegador exige HTTPS. Vale para as mesmas câmeras em que o app já fala: RTSP, Tapo e o canal 1 de DVR.
-- **Sem autorização:** a página diz apenas que o acesso é liberado em casa, sem nomes de câmeras ou aparelhos.
+- **Sem autorização:** a página pede o código e diz que ele é criado em casa, sem nomes de câmeras ou aparelhos. Ela se identifica como MyLocalCam, porque precisa poder ser instalada.
 
 ## Como funciona
 
@@ -115,15 +124,21 @@ A chave privada nasce em casa, não sai de lá e fica cifrada no disco. O `ssh` 
 
 ### Autorização
 
-- O botão em casa pede um código de 256 bits, de uso único, válido por 1 minuto e preso àquele aparelho. Ele vai depois do `#` do endereço, que o navegador não envia a servidores.
-- O endereço de fora troca o código por um cookie `__Host-`, `Secure`, `HttpOnly` e `SameSite=Strict`. No disco fica só o resumo dele.
-- Um aparelho tem no máximo uma autorização de fora. Liberar de novo substitui a anterior.
-- 14 dias contados do último uso **de fora**. O uso em casa não renova o de fora; o de fora mantém o cadastro de casa.
+- O código nasce só no app, ligado ao servidor dentro de casa. De fora, a única coisa possível é trocá-lo pelo acesso: 8 letras de 31 possíveis, 10 minutos, um uso e 5 tentativas por IP.
+- A troca grava um cookie `__Host-`, `Secure`, `HttpOnly` e `SameSite=Strict`. No disco fica só o resumo dele.
+- 14 dias contados do último uso.
 - Remover o aparelho, tirar uma permissão ou desligar a função encerra vídeo, arquivos, PTZ e fala na hora.
-- Adivinhar o código é inviável, então não há bloqueio geral que um estranho possa provocar. Há limite de tentativas por IP.
-- O app avisa quando um aparelho é autorizado de fora e mostra o último acesso. Registro em casa: aparelho, IP e horário, por 30 dias. Na VPS, sem registro de visitas a esse site.
+- Tentativas de estranhos nunca cancelam um código válido.
+- A lista do app mostra o último acesso e o último IP de cada aparelho. Nenhum histórico além disso. Na VPS, sem registro de visitas a esse site.
 
-**Risco aceito:** em casa a página é HTTP. Alguém já dentro da rede poderia capturar o código e usá-lo antes, dentro de 1 minuto. O dono veria o próprio acesso falhar e o aviso no app.
+### Vídeo direto em casa
+
+- O go2rtc continua em `127.0.0.1`. O servidor abre uma porta TCP própria na rede de casa, só enquanto o acesso de fora está ligado, e repassa a ela apenas vídeo WebRTC.
+- A combinação do WebRTC passa pela VPS. A conexão direta só é aceita se a primeira mensagem trouxer o identificador de uma sessão recém-autorizada; o resto é fechado. Endereços públicos são recusados.
+- Remover o aparelho ou a câmera fecha a conexão direta na hora.
+- Porta TCP 8391. O pacote não mexe no firewall: com a porta fechada, o vídeo segue pela VPS.
+- Testado em 01/01/2027 em um iPhone (iOS 18.7, app instalado), com vídeos gerados: H.264 abriu em 0,6 a 2,0 s, sem pedir permissão. H.265 conectou e não mostrou imagem, então essas câmeras seguem sempre pela VPS. Ao desligar o Wi-Fi, o iPhone só avisou em 6,6 s: a página conta os quadros e troca em 3 s. **Falta testar em um Android.**
+- O som vai direto só quando a câmera usa um formato do WebRTC. Com AAC, ligar o som leva a câmera de volta para a VPS.
 
 ### PTZ
 

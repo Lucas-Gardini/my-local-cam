@@ -100,3 +100,13 @@ it("renomeia e limita um aparelho sem mexer nos outros nem no acesso dele", () =
 	expect(access.device(token)?.cameraIds).toBeUndefined();
 	expect(access.device(token)?.name).toBe("TV da sala");
 });
+
+it("creates the device with what was chosen for the code, and without it as before", () => {
+	const access = create();
+	access.redeem(access.pair({ cameraIds: ["portao"], recordings: false }).code, "iPhone", "10.0.0.2");
+	expect(access.list()[0]).toMatchObject({ cameraIds: ["portao"], recordings: false });
+	access.redeem(access.pair().code, "TV", "10.0.0.2");
+	expect(access.list()[1].cameraIds).toBeUndefined();
+	expect(access.list()[1].recordings).toBeUndefined();
+	expect(JSON.stringify(stored)).not.toContain("lastAddress");
+});

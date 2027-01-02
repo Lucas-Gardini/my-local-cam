@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,11 +15,13 @@ let running: number;
 let changed: ReturnType<typeof vi.fn<() => void>>;
 let enroll: ReturnType<typeof vi.fn<() => Promise<void>>>;
 const opened: ReturnType<typeof openOutside>[] = [];
-function open() {
+function open(port = 0) {
 	const outside = openOutside({
 		data: path.join(folder),
 		run: folder,
 		cipher: openCipher(path.join(folder, "chave"), false),
+		shown: { cameras: () => [], known: () => ["a", "b"], layouts: () => [], local: () => null, bridgeUrl: () => "ws://127.0.0.1:1" },
+		home: { port, host: "127.0.0.1", webrtcPort: 1, address: async () => "192.168.0.10" },
 		changed,
 		log: () => {},
 		enroll,
@@ -52,7 +55,7 @@ afterEach(async () => {
 it("is off, with nothing open, until somebody links it", async () => {
 	const outside = open();
 	await outside.ready;
-	expect(outside.state()).toEqual({ link: null, enabled: false, status: "off", failure: null });
+	expect(outside.state()).toEqual({ link: null, enabled: false, status: "off", failure: null, direct: null, devices: [], pairing: null });
 	expect(running).toBe(0);
 	expect(readdirSync(folder)).toEqual(["chave"]);
 	expect((await outside.enable(true)).enabled).toBe(false);
@@ -60,7 +63,7 @@ it("is off, with nothing open, until somebody links it", async () => {
 });
 it("links, turns on and keeps the connection closed in the disk", async () => {
 	const outside = open();
-	expect(await outside.link(code())).toEqual({ link: { name: "cameras.exemplo.com" }, enabled: true, status: "connecting", failure: null });
+	expect(await outside.link(code())).toEqual({ link: { name: "cameras.exemplo.com" }, enabled: true, status: "connecting", failure: null, direct: expect.any(Number), devices: [], pairing: null });
 	expect(running).toBe(1);
 	const saved = readFileSync(path.join(folder, "fora.json"), "utf8");
 	expect(saved).not.toMatch(/203\.0\.113\.10|OWN-PRIVATE-KEY|AAAAC3/);
@@ -70,6 +73,13 @@ it("links, turns on and keeps the connection closed in the disk", async () => {
 	await again.ready;
 	expect(again.state().status).toBe("connecting");
 	expect(running).toBe(1);
+});
+it("goes on without the direct video when its port is taken", async () => {
+	const taken = createServer().listen(0, "127.0.0.1");
+	await once(taken, "listening");
+	const outside = open((taken.address() as AddressInfo).port);
+	expect(await outside.link(code())).toMatchObject({ status: "connecting", direct: null });
+	taken.close();
 });
 it("keeps the link that works when the new code fails", async () => {
 	const outside = open();
@@ -113,9 +123,9 @@ it("leaves nothing half open when the connection cannot start", async () => {
 it("forgets the secret", async () => {
 	const outside = open();
 	await outside.link(code());
-	expect(await outside.forget()).toEqual({ link: null, enabled: false, status: "off", failure: null });
+	expect(await outside.forget()).toEqual({ link: null, enabled: false, status: "off", failure: null, direct: null, devices: [], pairing: null });
 	expect(running).toBe(0);
-	expect(JSON.parse(readFileSync(path.join(folder, "fora.json"), "utf8"))).toEqual({ enabled: false, link: null });
+	expect(JSON.parse(readFileSync(path.join(folder, "fora.json"), "utf8"))).toEqual({ enabled: false, link: null, devices: [] });
 });
 it.each(["{", '{"enabled":true,"link":{"name":"a.b","secret":"xx"}}', '{"enabled":1,"link":3}'])("a damaged file does not stop the server: %s", async (contents) => {
 	writeFileSync(path.join(folder, "fora.json"), contents);
@@ -125,4 +135,92 @@ it.each(["{", '{"enabled":true,"link":{"name":"a.b","secret":"xx"}}', '{"enabled
 	expect(running).toBe(0);
 	expect(existsSync(path.join(folder, "fora.json.danificado"))).toBe(true);
 	expect((await outside.link(code())).status).toBe("connecting");
+});
+
+const PHONE = { id: "p", name: "iPhone", tokenHash: "x", lastSeen: Date.now(), cameraIds: ["a"] };
+const devicesSaved = () => JSON.parse(readFileSync(path.join(folder, "fora.json"), "utf8")).devices;
+
+it("opens the file of 0.50, which has no devices, and keeps the link", async () => {
+	const first = open();
+	await first.link(code());
+	await first.dispose();
+	const file = path.join(folder, "fora.json");
+	const { devices: _, ...old } = JSON.parse(readFileSync(file, "utf8"));
+	writeFileSync(file, JSON.stringify(old));
+	const again = open();
+	await again.ready;
+	expect(again.state()).toMatchObject({ link: { name: "cameras.exemplo.com" }, status: "connecting" });
+	expect(again.access.list()).toEqual([]);
+});
+it("a new code of the VPS keeps the phones, and forgetting it removes them", async () => {
+	const first = open();
+	await first.link(code());
+	await first.dispose();
+	const file = path.join(folder, "fora.json");
+	writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), devices: [PHONE] }));
+	const outside = open();
+	await outside.link(code());
+	await outside.enable(false);
+	expect(devicesSaved()).toEqual([PHONE]);
+	await outside.forget();
+	expect(devicesSaved()).toEqual([]);
+	expect(outside.access.list()).toEqual([]);
+});
+
+async function withPhone(cameraIds = ["a"]) {
+	const outside = open();
+	await outside.link(code());
+	const { pairing } = await outside.pair(cameraIds);
+	outside.access.redeem(pairing?.code ?? "", "iPhone", "203.0.113.1");
+	return outside;
+}
+it("grants a phone only the chosen cameras", async () => {
+	const outside = await withPhone(["a", "b"]);
+	expect(outside.state()).toMatchObject({ pairing: null, devices: [{ name: "iPhone", cameraIds: ["a", "b"], lastAddress: "203.0.113.1", watching: false }] });
+	expect(JSON.stringify(outside.state())).not.toContain("tokenHash");
+});
+it("does not create a code without cameras, with one that does not exist or while it is off", async () => {
+	const outside = open();
+	await expect(outside.pair(["a"])).rejects.toThrow(/desligado/);
+	await outside.link(code());
+	await expect(outside.pair([])).rejects.toThrow(/ao menos uma/);
+	await expect(outside.pair(["a", "z"])).rejects.toThrow(/não encontrada/);
+	expect(outside.state().pairing).toBeNull();
+	await outside.pair(["a"]);
+	expect((await outside.enable(false)).pairing).toBeNull();
+	await expect(outside.pair(["a"])).rejects.toThrow(/desligado/);
+});
+it("changes a phone, and removes one or all of them", async () => {
+	const outside = await withPhone();
+	const [{ id }] = outside.state().devices;
+	expect((await outside.changeDevice(id, { name: "Mãe", cameraIds: ["b"] })).devices).toMatchObject([{ id, name: "Mãe", cameraIds: ["b"] }]);
+	expect((await outside.changeDevice(id, { cameraIds: [] })).devices).toMatchObject([{ name: "Mãe", cameraIds: [] }]);
+	await expect(outside.changeDevice(id, { cameraIds: ["z"] })).rejects.toThrow(/não encontrada/);
+	await expect(outside.changeDevice("outro", { name: "x" })).rejects.toThrow(/Aparelho/);
+	expect((await outside.revoke(id)).devices).toEqual([]);
+	for (const _ of [1, 2]) outside.access.redeem((await outside.pair(["a"])).pairing?.code ?? "", "iPhone", "203.0.113.1");
+	await outside.pair(["a"]);
+	expect(outside.state().devices).toHaveLength(2);
+	// Also the code that nobody has used yet.
+	expect(await outside.revoke(null)).toMatchObject({ devices: [], pairing: null });
+});
+it("removes at once, also while the VPS makes another change wait", async () => {
+	const outside = await withPhone(["a", "b"]);
+	let finish = () => {};
+	enroll.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+	const linking = outside.link(code());
+	const [{ id }] = outside.state().devices;
+	expect((await outside.changeDevice(id, { cameraIds: ["b"] })).devices[0].cameraIds).toEqual(["b"]);
+	expect((await outside.revoke(id)).devices).toEqual([]);
+	await vi.waitFor(() => expect(enroll).toHaveBeenCalledTimes(2));
+	finish();
+	expect((await linking).devices).toEqual([]);
+});
+it("finds a phone by its name or its ID, and never guesses between two", async () => {
+	const { findDevice } = await import("../src/server/outside/devices");
+	const list = [{ id: "1", name: "iPhone" }, { id: "2", name: "iphone" }, { id: "3", name: "TV" }];
+	expect(findDevice(list, "tv").id).toBe("3");
+	expect(findDevice(list, "2").id).toBe("2");
+	expect(() => findDevice(list, "iPhone")).toThrow(/1, 2/);
+	expect(() => findDevice(list, "x")).toThrow(/No device/);
 });

@@ -1,45 +1,44 @@
-import { once } from "node:events";
 import { chmod, rm } from "node:fs/promises";
-import { createServer } from "node:http";
-import { HEADERS } from "../../main/remote/server";
+import type { Access, StoredDevice } from "../../main/remote/access";
+import { outsideAssets, pageAssets } from "../../main/remote/assets";
+import { createRemoteServer, type Direct, type RemoteServer, type SharedCamera } from "../../main/remote/server";
+import type { RemoteLayout } from "../../main/remote/shared";
+import type { Admit } from "../../main/remote/upstream";
 import { addressOf } from "../control";
 
-const page = (language: string, title: string, text: string) =>
-	`<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><p>${text}</p></html>`;
-const PORTUGUESE = page("pt-BR", "Acesso restrito", "O acesso a esta página é liberado em casa.");
-const ENGLISH = page("en", "Restricted access", "Access to this page is granted at home.");
+/** What may be shown to who was granted access. */
+export interface Shown {
+	/** Every camera there is, also the paused ones. */
+	known(): string[];
+	cameras(device: StoredDevice): SharedCamera[];
+	layouts(allowed: SharedCamera[]): RemoteLayout[];
+	admit?: Admit;
+	bridgeUrl(): string;
+	/** The page in the local network, for when the internet fails. */
+	local(): string | null;
+}
+interface Dependencies extends Omit<Shown, "known"> {
+	name: string;
+	access: Access;
+	direct?: Direct;
+	changed(): void;
+}
 
-/** Who comes from the internet enters here, never by the door of the local network. Nothing else may be reached. */
-export function createEntry({ name }: { name: string }) {
-	const server = createServer((request, response) => {
-		const send = (status: number, body = "") => {
-			response.writeHead(status, { ...HEADERS, "Content-Type": "text/html; charset=utf-8", Vary: "Accept-Language" });
-			response.end(request.method === "HEAD" ? "" : body);
-		};
-		if (request.headers.host?.toLowerCase() !== name) return send(421);
-		if (request.url?.split("?")[0] !== "/") return send(404);
-		if (request.method !== "GET" && request.method !== "HEAD") return send(405);
-		send(200, /^pt\b/i.test(request.headers["accept-language"] ?? "pt") ? PORTUGUESE : ENGLISH);
+/** Who comes from the internet enters here, never by the door of the local network. Only live video, for now. */
+export function createEntry({ name, ...deps }: Dependencies): RemoteServer {
+	const server = createRemoteServer({
+		...deps,
+		isLocked: () => false,
+		assets: { ...pageAssets, ...outsideAssets },
+		entrance: { name, maxAge: 14 * 24 * 60 * 60, watchers: 3, highPerDevice: 1 },
 	});
-	server.maxConnections = 100;
-	server.headersTimeout = 10_000;
-	server.requestTimeout = 10_000;
-
 	return {
-		async listen(socket: string): Promise<void> {
+		...server,
+		async listenAt(socket) {
 			if (process.platform !== "win32") await rm(socket, { force: true });
 			// Its folder is already closed to others. Changing the umask would reach the files being recorded.
-			server.listen(addressOf(socket));
-			await once(server, "listening");
+			await server.listenAt(addressOf(socket));
 			if (process.platform !== "win32") await chmod(socket, 0o600);
-			server.on("error", () => {});
-		},
-		async close(): Promise<void> {
-			if (!server.listening) return;
-			await new Promise<void>((resolve) => {
-				server.close(() => resolve());
-				server.closeAllConnections();
-			});
 		},
 	};
 }

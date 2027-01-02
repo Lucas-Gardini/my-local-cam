@@ -86,6 +86,12 @@ export const changeDeviceInputSchema = z
 	})
 	.partial();
 
+/** From the internet there is no "every camera": each one is chosen. */
+export const outsideCamerasSchema = z.array(z.string().max(1024)).max(1000);
+export const changeOutsideDeviceSchema = z
+	.strictObject({ name: changeDeviceInputSchema.shape.name.unwrap(), cameraIds: outsideCamerasSchema })
+	.partial();
+
 export const updateRemoteInputSchema = z
 	.object({
 		enabled: z.boolean(),

@@ -10,6 +10,7 @@ const places: Places = {
 	resources: env.MYLOCALCAM_RESOURCES ?? path.join(import.meta.dirname, "resources"),
 	address: env.MYLOCALCAM_ADDRESS,
 	port: Number(env.MYLOCALCAM_PORT) || SERVER_PORT,
+	directPort: Number(env.MYLOCALCAM_DIRECT_PORT) || 8391,
 	control: env.MYLOCALCAM_CONTROL ?? "/run/mylocalcam/control.sock",
 };
 

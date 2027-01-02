@@ -118,12 +118,46 @@ ligada() { # máquina, pacote
 	docker cp -q "$2" "$1:/pacote.deb"
 }
 visit() { on "$casa" "curl -sk -m 5 --resolve cameras.teste:443:$VPS_IP https://cameras.teste$1 ${2:-}"; }
-page() { visit / | grep -q "liberado em casa"; }
+page() { visit / | grep -q "<title>MyLocalCam</title>"; }
 offline() { visit / | grep -q "not available right now"; }
 old() { [ "$(on "$casa" "curl -sk -m 5 --resolve velho.teste:443:$VPS_IP https://velho.teste/; curl -sk -m 5 https://$VPS_IP/; curl -s -m 5 http://$VPS_IP/")" = $'site antigo\nsem nome\nsem nome' ]; }
 outside() { on "$casa" "mylocalcam-server outside $1" </dev/null; }
 link() { on "$casa" "mylocalcam-server outside link" <<<"$1"; }
 says() { outside status | grep -q "$1"; }
+# Um celular: troca o código pelo acesso e assiste, tudo pela VPS.
+CAMERA='{"format":"mylocalcam-backup","version":1,"layouts":[],"selectedLayoutId":null,"cameras":[CADA]}'
+UMA='{"id":"ID","name":"NOME","sourceType":"rtsp","xaddrs":"","username":"","password":"","lowQualitySource":"URL","highQualitySource":"URL","enabled":true,"fitMode":"cover","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}'
+celular() {
+	on "$casa" 'mkdir -p /teste/resources/go2rtc; echo "'"$VPS_IP"' cameras.teste" >> /etc/hosts'
+	docker cp -q scripts "$casa:/teste/scripts"
+	docker cp -q resources/go2rtc/linux-x64 "$casa:/teste/resources/go2rtc/linux-x64"
+	on "$casa" 'cat > /teste/camera.cjs; setsid /usr/lib/mylocalcam-server/node /teste/camera.cjs >/dev/null 2>&1 &' <<<'require("/teste/scripts/camera.cjs").startCamera().then(({ url }) => require("node:fs").writeFileSync("/teste/camera.txt", url));'
+	until_ok "câmera de teste no ar" 30 on "$casa" "test -s /teste/camera.txt"
+	local url one two
+	url=$(on "$casa" "cat /teste/camera.txt")
+	one=${UMA//URL/$url} two=${UMA//URL/$url}
+	one=${one/ID/portao-1} two=${two/ID/sala-1}
+	on "$casa" 'cat > /teste/backup.json; mylocalcam-server import /teste/backup.json --yes' <<<"${CAMERA/CADA/${one/NOME/Portão},${two/NOME/Sala}}" | grep -q "2 cameras" || fail "importar as câmeras"
+	on "$casa" 'cat > /teste/assistir.mjs' <<'JS'
+const socket = new WebSocket("wss://cameras.teste/ws?camera=" + process.argv[2] + "&formats=avc1.640029,avc1.64002A,avc1.640033", { headers: { Origin: "https://cameras.teste", Cookie: process.argv[3] ?? "" } });
+socket.binaryType = "arraybuffer";
+let bytes = 0;
+socket.onmessage = ({ data }) => {
+	if (typeof data !== "string" && (bytes += data.byteLength) > 20000) process.exit(0);
+};
+socket.onclose = socket.onerror = () => process.exit(1);
+setTimeout(() => process.exit(1), 10000);
+JS
+	local code
+	code=$(outside "pair Portão" | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}') || fail "criar o código do celular"
+	[ "$(trocar AAAA-AAAA)" = 403 ] || fail "recusar um código errado"
+	[ "$(trocar "$code")" = 204 ] || fail "trocar o código pela VPS"
+	cookie=$(on "$casa" "awk '\$6 == \"__Host-mlc\" { print \$6 \"=\" \$7 }' /teste/cookie")
+	[ -n "$cookie" ] || fail "receber o cookie"
+	[ "$(trocar "$code")" = 403 ] || fail "o código valeu duas vezes"
+}
+trocar() { visit /api/pair "-o /dev/null -w %{http_code} -c /teste/cookie -A Linux -H 'Origin: https://cameras.teste' -d '{\"code\":\"$1\"}'"; }
+assiste() { on "$casa" "NODE_NO_WARNINGS=1 NODE_TLS_REJECT_UNAUTHORIZED=0 /usr/lib/mylocalcam-server/node /teste/assistir.mjs $1 '${2:-}'"; }
 main() { on "$casa" "systemctl show -p MainPID --value mylocalcam-server"; }
 
 # ---- O caminho de quem usa, igual nos dois pares de máquinas.
@@ -154,7 +188,57 @@ page || fail "a ligação depois do código repetido"
 ok "o mesmo código não vale duas vezes, e a ligação continua"
 
 on "$casa" "! grep -q -e '$VPS_IP' -e PRIVATE /var/lib/mylocalcam/fora.json && ! grep -rq '$VPS_IP' /var/lib/mylocalcam/registro 2>/dev/null" || fail "dados da VPS em claro no disco"
-[ "$(visit /api/state "-o /dev/null -w %{http_code}")" = 404 ] || fail "outra rota"
+[ "$(visit /api/state "-o /dev/null -w %{http_code}")" = 401 ] || fail "as câmeras sem autorização"
+[ "$(visit /api/streams "-o /dev/null -w %{http_code}")" = 404 ] || fail "outra rota"
+# A porta do vídeo direto: só com o acesso ligado, e fecha quem não traz uma sessão.
+outside status | grep -q "port 8391" || fail "a porta do vídeo na rede de casa"
+on "$vps" 'exec 3<>/dev/tcp/172.31.96.11/8391; printf "GET / HTTP/1.1\r\n\r\n" >&3; timeout 3 cat <&3 >/tmp/estranho 2>/dev/null; [ $? != 124 ] && [ ! -s /tmp/estranho ]' || fail "a porta do vídeo respondeu a um estranho"
+outside off >/dev/null; on "$casa" "! ss -ltn | grep -q :8391" || fail "a porta do vídeo ficou aberta com o acesso desligado"
+outside on >/dev/null; until_ok "a porta do vídeo direto só existe com o acesso ligado" 20 page
+celular
+visit /api/state "-H 'Cookie: $cookie'" | grep -q '"name":"Portão"' || fail "a câmera liberada"
+! visit /api/state "-H 'Cookie: $cookie'" | grep -qE 'Sala|rtsp|_low' || fail "apareceu mais do que foi liberado"
+assiste portao-1 "$cookie" || fail "o vídeo pela VPS"
+! assiste sala-1 "$cookie" || fail "o vídeo de uma câmera que não foi liberada"
+! assiste portao-1 || fail "o vídeo sem autorização"
+ok "o celular assiste pela VPS só a câmera liberada"
+# Um estranho com pedidos pela metade: eles esperam na VPS, sem ocupar o lugar de ninguém em casa.
+on "$casa" 'cat > /teste/lento.mjs' <<'JS'
+import { connect } from "node:tls";
+for (let i = 0; i < 30; i++)
+	connect({ host: "cameras.teste", port: 443, servername: "cameras.teste", rejectUnauthorized: false }, function () {
+		this.write("POST /api/pair HTTP/1.1\r\nHost: cameras.teste\r\nOrigin: https://cameras.teste\r\nContent-Length: 50\r\n\r\n{");
+	}).on("error", () => {});
+setTimeout(() => process.exit(0), 6000);
+JS
+on "$casa" "/usr/lib/mylocalcam-server/node /teste/lento.mjs & sleep 3; [ \$(ss -tnH state established '( dport = :443 )' | wc -l) -ge 30 ]" || fail "o teste dos pedidos pela metade não abriu as conexões"
+held=$(on "$vps" 'ss -xH state established | grep -c door/home.sock' || true)
+[ "$held" -lt 25 ] || fail "pedidos pela metade ocupam $held ligações com a casa"
+ok "pedidos pela metade não chegam em casa"
+
+# A versão seguinte do pacote troca o site do nginx, sem novo vínculo.
+on "$vps" '
+	set -e
+	site=/etc/nginx/sites-enabled/zz-mylocalcam-bridge
+	before=$(sha256sum "$site" /etc/mylocalcam-bridge/site /var/lib/mylocalcam-bridge/authorized_keys /etc/passwd)
+	old() { sed -i "/^upstream /,/^}/d; s|http://mylocalcam_home|http://unix:/var/lib/mylocalcam-bridge/door/home.sock|" "$site"; nginx -t 2>/dev/null; systemctl reload nginx; }
+	pid=$(pgrep -u mylocalcam-bridge | head -n 1)
+	setpriv --reuid 999 --regid 999 --clear-groups sleep 300 & neighbor=$!
+	setpriv --reuid "$(id -u mylocalcam-bridge)" --regid "$(id -g mylocalcam-bridge)" --clear-groups sleep 300 & same=$!
+	old
+	older=$(sha256sum "$site")
+	# Um site de outro, com erro: o nosso volta ao que era, e o pacote fica instalado.
+	echo "errado" > /etc/nginx/sites-enabled/outro
+	dpkg -i /pacote.deb >/dev/null 2>&1
+	[ "$(sha256sum "$site")" = "$older" ]
+	rm /etc/nginx/sites-enabled/outro
+	dpkg -i /pacote.deb >/dev/null 2>&1
+	[ "$(sha256sum "$site" /etc/mylocalcam-bridge/site /var/lib/mylocalcam-bridge/authorized_keys /etc/passwd)" = "$before" ]
+	kill -0 "$pid" "$neighbor" "$same"
+	kill "$neighbor" "$same"' || fail "atualizar o pacote da VPS"
+page && assiste portao-1 "$cookie" || fail "o vídeo depois de atualizar a VPS"
+old || fail "o site antigo depois de atualizar"
+ok "atualizar a VPS mantém o vínculo, o arquivo anterior se algo falhar e os programas vizinhos"
 [ "$(on "$vps" "curl -s -o /dev/null -w '%{http_code}' --unix-socket /var/lib/mylocalcam-bridge/door/home.sock http://127.0.0.1:1984/api/streams")" = 421 ] || fail "outro nome pela ligação"
 ok "da VPS só se alcança a página"
 on "$vps" '
@@ -182,6 +266,11 @@ SH'
 on "$casa" "bash /tentar $VPS_IP" || fail "a chave serve para mais do que a ligação"
 ok "a chave da casa só serve para a ligação"
 
+outside "revoke Linux" >/dev/null || fail "remover o celular"
+[ "$(visit /api/state "-o /dev/null -w %{http_code} -H 'Cookie: $cookie'")" = 401 ] || fail "o celular removido continua entrando"
+! assiste portao-1 "$cookie" || fail "o celular removido continua assistindo"
+ok "removido em casa, o celular perde o acesso"
+
 outside off >/dev/null
 until_ok "desligado em casa, o endereço só mostra a página neutra" 15 offline
 on "$casa" '! pgrep -x ssh && [ ! -e /run/mylocalcam/fora-chave ]' || fail "desligado, algo ficou aberto"
@@ -202,6 +291,8 @@ until_ok "removido da VPS, a casa diz que não é mais aceita" 90 says "no longe
 
 quedas() {
 preparar quedas 172.31.96.20
+celular
+assiste portao-1 "$cookie" || fail "o vídeo pela VPS"
 pid=$(main)
 on "$casa" "pkill -KILL -x ssh || true; systemctl kill -s KILL --kill-whom=main mylocalcam-server"
 until_ok "depois de morto à força, o serviço e a ligação voltam" 60 page
@@ -215,10 +306,12 @@ sleep 60
 says connecting || fail "sem internet, dizer que está tentando"
 on "$casa" "ip link set eth0 up"
 until_ok "a ligação volta depois da queda da internet" 120 page
+until_ok "o vídeo volta depois da queda da internet" 30 assiste portao-1 "$cookie"
 ok "a casa seguiu funcionando sem internet"
 
 docker restart -t 5 "$vps" >/dev/null
 until_ok "a ligação volta depois de a VPS reiniciar" 90 page
+until_ok "o vídeo volta depois de a VPS reiniciar" 30 assiste portao-1 "$cookie"
 old || fail "o site antigo depois de reiniciar"
 on "$vps" "mylocalcam-bridge link" >/dev/null || fail "um código novo"
 until_ok "um código novo encerra a ligação anterior" 15 offline

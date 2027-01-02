@@ -30,6 +30,7 @@ Usage: sudo mylocalcam-bridge <command>
                  --certificate  use fullchain.pem and privkey.pem from this folder
   link           show a new code. The home server linked before loses access
   status         whether the home server is connected
+  update         write the site again after a new version of this package, which does it by itself
   remove         undo everything setup did
 HELP
 }
@@ -101,6 +102,11 @@ CONF
 	cat >> "$NGINX" <<CONF
 limit_req_zone \$binary_remote_addr zone=mylocalcam_requests:1m rate=20r/s;
 limit_conn_zone \$binary_remote_addr zone=mylocalcam_connections:1m;
+# Without a connection kept open, each request would wait for one more round trip to the house.
+upstream mylocalcam_home {
+	server unix:$DOOR/home.sock;
+	keepalive 8;
+}
 map \$http_upgrade \$mylocalcam_connection {
 	default upgrade;
 	'' '';
@@ -116,20 +122,24 @@ server {
 	error_log /dev/null;
 	if (\$host != $1) { return 444; }
 	client_max_body_size 4k;
+	client_body_timeout 10s;
 	limit_req zone=mylocalcam_requests burst=60 nodelay;
 	limit_conn mylocalcam_connections 40;
 	add_header Strict-Transport-Security "max-age=31536000" always;
 	location / {
-		proxy_pass http://unix:$DOOR/home.sock;
+		proxy_pass http://mylocalcam_home;
 		proxy_http_version 1.1;
 		proxy_set_header Host $1;
 		proxy_set_header X-Real-IP \$remote_addr;
 		proxy_set_header X-Forwarded-For "";
 		proxy_set_header Upgrade \$http_upgrade;
 		proxy_set_header Connection \$mylocalcam_connection;
-		# Video is never kept here.
-		proxy_buffering off;
-		proxy_request_buffering off;
+		# Who is slow waits here, without holding a place in the house. Only the page passes by this memory,
+		# never the disk, and the video goes by WebSocket, which does not use it.
+		proxy_buffers 16 16k;
+		proxy_buffer_size 16k;
+		proxy_busy_buffers_size 32k;
+		proxy_max_temp_file_size 0;
 		proxy_read_timeout 1h;
 		proxy_send_timeout 1h;
 		error_page 502 504 =503 @offline;
@@ -160,6 +170,22 @@ Match User $USER_NAME
 	ClientAliveCountMax 3
 CONF
 	chmod 644 "$SSHD"
+}
+
+# A new version of the package may bring another site. The link, the user and the certificate stay as they are.
+update() {
+	certificate=$(sed -n 's|^[[:space:]]*ssl_certificate \(.*\)/fullchain\.pem;$|\1|p' "$NGINX" 2>/dev/null || true)
+	[ -n "$certificate" ] || fail "$NGINX is not as setup left it. Nothing was changed."
+	previous=$(mktemp)
+	cp -p "$NGINX" "$previous"
+	# nginx only reads the files when told to, so until then nothing changes for who visits.
+	trap 'cp -p "$previous" "$NGINX"; rm -f "$previous"' EXIT
+	trap 'exit 1' INT TERM HUP
+	write_nginx "$(saved name)" "$certificate"
+	nginx -t >/dev/null 2>&1 || fail "nginx refused the new site, or has an error in another one, and the previous was kept. See nginx -t, and then use: sudo mylocalcam-bridge update"
+	if systemctl is-active --quiet nginx; then systemctl reload nginx || fail "nginx did not reload, and the previous site was kept."; fi
+	trap - EXIT INT TERM HUP
+	rm -f "$previous"
 }
 
 # Fails when something stayed behind.
@@ -294,6 +320,7 @@ case ${1:-} in
 		need_setup
 		if curl -s -o /dev/null -m 10 --unix-socket "$DOOR/home.sock" http://home/; then echo "https://$(saved name): the home server is connected."; else echo "https://$(saved name): the home server is not connected."; fi
 		;;
+	update) need_root; need_setup; update; echo "The site is up to date." ;;
 	remove) need_root; need_site; undo || fail "Not everything was undone. See above."; echo "Everything was undone." ;;
 	'' | help | --help | -h) usage ;;
 	*) usage >&2; exit 1 ;;

@@ -5,13 +5,13 @@ import { IPC_CHANNELS as C } from "@shared/ipc.types";
 import { encodePairing } from "@shared/pairingCode";
 import type { PairedComputers, RecordingPlaces, RecordingSummary } from "@shared/server.types";
 import type { OfflineAlerts } from "@shared/settings.types";
-import { offlineAlertsSchema } from "@shared/schemas";
+import { changeOutsideDeviceSchema, offlineAlertsSchema, outsideCamerasSchema } from "@shared/schemas";
 import type { OutsideState } from "@shared/outside.types";
 import type { RecordingWarning } from "@shared/recordingWarnings";
 import type { Protection } from "@shared/savedRecordings";
 import { createOfflineAlerts, INTERVAL } from "../main/alerts/offlineAlerts";
 import { answers } from "../main/alerts/reach";
-import { invalidateCameraSources, listCameras, toResolvedCamera, listResolvedCameras } from "../main/cameras/cameraRepository";
+import { invalidateCameraSources, listCameras, toResolvedCamera, toViewModel, listResolvedCameras } from "../main/cameras/cameraRepository";
 import { type Caller, commands as shared, runCommand } from "../main/commands";
 import { onPublish, publish } from "../main/events";
 import { startCameraHistory } from "../main/history";
@@ -24,9 +24,11 @@ import { closeRecordings, registerRecordings } from "../main/recordings";
 import { registerRemoteAccess } from "../main/remote";
 import { createAccess, type StoredDevice } from "../main/remote/access";
 import { localAddresses } from "../main/remote/address";
+import { remoteLayouts } from "../main/remote/shared";
 import { INTERNAL, isServerChannel } from "../main/serverMode/places";
 import { openCertificate } from "./door/certificate";
 import { openOutside } from "./outside";
+import { findDevice } from "./outside/devices";
 import { createDoor } from "./door/door";
 import { gateKey } from "./recording/gate";
 import { createAdmission } from "./viewing";
@@ -58,6 +60,8 @@ export interface Places {
 	address?: string;
 	/** Where the computers of the user connect. */
 	port: number;
+	/** Video for phones with access from outside, when they are in the house. */
+	directPort: number;
 }
 export interface ServiceState {
 	version: string;
@@ -287,12 +291,39 @@ export async function startService(places: Places) {
 	}
 	shared.handle(C.computersRemove, (_caller: Caller, id) => removeComputer(z.string().max(64).parse(id)));
 
-	const outside = openOutside({ data: places.data, run: path.dirname(places.control), cipher, changed: () => publish("outside"), log: say });
+	/** It changes with the network, so it is looked at now and then. */
+	let home: string | null = null;
+	const findHome = () => remote.address().then((address) => void (home = address)).catch(() => {});
+	const outside = openOutside({
+		data: places.data,
+		run: path.dirname(places.control),
+		cipher,
+		shown: {
+			known: () => listCameras().map(({ id }) => id),
+			// Apart from what is shared in the local network: each phone has its own list.
+			cameras: ({ cameraIds = [] }) => listCameras().filter(({ id, enabled }) => enabled && cameraIds.includes(id)).map(toViewModel),
+			layouts: (allowed) => remoteLayouts(applicationStore.getLayouts(), allowed),
+			admit,
+			bridgeUrl: () => go2rtcBaseUrl().replace(/^http/, "ws"),
+			local: () => home,
+		},
+		home: {
+			port: places.directPort,
+			host: places.address,
+			webrtcPort: WEBRTC_PORT,
+			address: async () => places.address ?? (await localAddresses())[0]?.address,
+		},
+		changed: () => publish("outside"),
+		log: say,
+	});
 	const bridgeCode = z.string().max(4096);
 	shared.handle(C.outsideState, () => outside.state());
 	shared.handle(C.outsideLink, (_caller, code) => outside.link(bridgeCode.parse(code)));
 	shared.handle(C.outsideEnable, (_caller, on) => outside.enable(z.boolean().parse(on)));
 	shared.handle(C.outsideForget, () => outside.forget());
+	shared.handle(C.outsidePair, (_caller, cameraIds) => outside.pair(outsideCamerasSchema.parse(cameraIds)));
+	shared.handle(C.outsideChangeDevice, (_caller, id, input) => outside.changeDevice(z.string().max(64).parse(id), changeOutsideDeviceSchema.parse(input)));
+	shared.handle(C.outsideRevoke, (_caller, id) => outside.revoke(z.string().max(64).nullable().parse(id)));
 
 	function cameraNamed(name: string) {
 		const key = name.trim().toLocaleLowerCase();
@@ -339,6 +370,13 @@ export async function startService(places: Places) {
 		},
 		"outside enable": async ([on]) => outside.enable(z.boolean().parse(on)),
 		"outside forget": async () => outside.forget(),
+		async "outside pair"([names]) {
+			setLanguage("en");
+			return outside.pair(z.array(text).parse(names).map((name) => cameraNamed(name).id));
+		},
+		async "outside revoke"([raw]) {
+			return outside.revoke(findDevice(outside.state().devices, text.parse(raw)).id);
+		},
 		"disk check": async ([folder, size]) => void (await disks.examine(text.parse(folder), limit.parse(size))),
 		async "disk add"([folder, size]) {
 			const { name } = await disks.add(text.parse(folder), limit.parse(size));
@@ -399,6 +437,7 @@ export async function startService(places: Places) {
 				reviving = false;
 			});
 	}
+	void findHome();
 	const timers = [
 		setInterval(() => {
 			recording.update();
@@ -410,6 +449,7 @@ export async function startService(places: Places) {
 		setInterval(reportHistory, REPORT),
 		setInterval(() => void alerts.tick().catch(() => {}), INTERVAL),
 		setInterval(() => void openDoor(), INSPECT),
+		setInterval(() => void findHome(), INSPECT),
 	];
 	say(`MyLocalCam server ${version}: ${listCameras().length} cameras, ${settings.disks().length} disks.`);
 

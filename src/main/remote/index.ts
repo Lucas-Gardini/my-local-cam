@@ -191,6 +191,11 @@ export function registerRemoteAccess({
 		keepAwake: () => read().keepAwake ?? "plugged",
 		/** Locking the app or removing a camera must end the video at once. */
 		sweep: () => server?.sweep(),
+		/** Where the page is in the local network, if it is on. */
+		address: async () => {
+			const where = host ?? advertisement.hostname() ?? (await localAddresses())[0]?.address;
+			return server && where ? `http://${where}:${port}` : null;
+		},
 		/** What `suspended` answers has changed. */
 		apply,
 		dispose() {

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+# The new version may have another site for nginx. A failure keeps the one that was there, and the package stays installed.
+if [ "$1" = configure ] && grep -qs '^finished=yes$' /etc/mylocalcam-bridge/site; then
+	/usr/bin/mylocalcam-bridge update || true
+fi

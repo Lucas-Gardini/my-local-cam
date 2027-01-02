@@ -9,4 +9,18 @@ export interface OutsideState {
 	status: "off" | "connecting" | "connected";
 	/** Why the last attempt failed, while it goes on trying. */
 	failure: OutsideFailure | null;
+	/** The port for video straight through the network of the house, when it is open. */
+	direct: number | null;
+	devices: OutsideDevice[];
+	/** The code waiting for a phone. */
+	pairing: { code: string; expiresAt: number } | null;
+}
+
+export interface OutsideDevice {
+	id: string;
+	name: string;
+	cameraIds: string[];
+	lastSeen: number;
+	lastAddress: string | null;
+	watching: boolean;
 }

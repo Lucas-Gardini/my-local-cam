@@ -3,6 +3,7 @@ import type { OutsideFailure, OutsideState } from "@shared/outside.types";
 import { type FormEvent, useEffect, useState } from "react";
 import { errorText } from "../lib/errorText";
 import { useUnsaved } from "../lib/unsaved";
+import { OutsideDevices } from "./OutsideDevices";
 import { Scope } from "./Scope";
 import { Toggle } from "./Toggle";
 
@@ -119,13 +120,14 @@ export function OutsideSettings() {
 						</div>
 						{failure && <p className="text-xs text-amber-300">{failures[failure]}</p>}
 						<p className="text-xs leading-relaxed text-zinc-400">
-							{t("Por enquanto o endereço só mostra uma página de aviso. Nenhuma câmera aparece nele.")}
+							{t("Cada celular vê ao vivo só as câmeras que você escolher para ele, e não altera nada.")}
 						</p>
+						<OutsideDevices state={state} name={link.name} busy={busy} run={run} />
 						<div className="flex flex-wrap items-center gap-2.5">
 							<Copy text={`https://${link.name}`} label={t("Copiar endereço")} onError={setError} />
 							{!relinking && (
 								<button type="button" className="settings-secondary" onClick={() => setRelinking(true)}>
-									{t("Usar outro código")}
+									{t("Trocar o código da VPS")}
 								</button>
 							)}
 							{leaving ? (

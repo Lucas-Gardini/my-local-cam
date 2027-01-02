@@ -12,6 +12,7 @@ install -D -m 755 resources/bridge/mylocalcam-bridge "$root/usr/bin/mylocalcam-b
 install -D -m 755 resources/bridge/enroll "$root/usr/lib/mylocalcam-bridge/enroll"
 install -D -m 644 LICENSE "$root/usr/share/doc/mylocalcam-bridge/copyright"
 install -D -m 755 resources/bridge/prerm "$root/DEBIAN/prerm"
+install -D -m 755 resources/bridge/postinst "$root/DEBIAN/postinst"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: mylocalcam-bridge
 Version: $version

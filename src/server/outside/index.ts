@@ -8,19 +8,37 @@ import type { ConnectionCipher } from "../../main/storage/connectionStorage";
 import { openJsonStore } from "../files";
 import { type BridgeCode, decodeBridgeCode } from "./code";
 import * as real from "./enroll";
-import { createEntry } from "./entry";
+import { openOutsideDevices } from "./devices";
+import { createDirect } from "./direct";
+import { createEntry, type Shown } from "./entry";
 import { type BridgeLink, createTunnel } from "./tunnel";
 
-const savedSchema = z.object({ enabled: z.boolean(), link: z.object({ name: z.string(), secret: z.string() }).nullable() });
+const deviceSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	tokenHash: z.string(),
+	lastSeen: z.number(),
+	// Absent would mean every camera, which does not exist here.
+	cameraIds: z.array(z.string()),
+	lastAddress: z.string().optional(),
+});
+const savedSchema = z.object({
+	enabled: z.boolean(),
+	link: z.object({ name: z.string(), secret: z.string() }).nullable(),
+	devices: z.array(deviceSchema),
+});
 const secretSchema = z.object({ address: z.string(), port: z.number(), hostKey: z.string(), key: z.string() });
 type Saved = z.infer<typeof savedSchema>;
-const EMPTY: Saved = { enabled: false, link: null };
+const EMPTY: Saved = { enabled: false, link: null, devices: [] };
 
 interface Dependencies {
 	data: string;
 	/** Only of this user, and gone when the computer turns off. */
 	run: string;
 	cipher: ConnectionCipher;
+	shown: Shown;
+	/** For video straight through the network of the house. `webrtcPort` is the one of go2rtc, in this computer. */
+	home: { port: number; host?: string; webrtcPort: number; address(): Promise<string | undefined> };
 	changed(): void;
 	log(message: string): void;
 	spawn?(args: string[]): ChildProcess;
@@ -33,6 +51,8 @@ export function openOutside({
 	data,
 	run,
 	cipher,
+	shown,
+	home,
 	changed,
 	log,
 	spawn = (args) => spawnProcess("ssh", args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }),
@@ -54,7 +74,18 @@ export function openOutside({
 		}
 	}
 	const store = openStore();
-	let active: { entry: ReturnType<typeof createEntry>; tunnel: ReturnType<typeof createTunnel> } | null = null;
+	const access = openOutsideDevices({
+		read: () => store.store.devices,
+		write: (devices) => store.set("devices", z.array(deviceSchema).parse(devices)),
+		now: Date.now,
+	});
+	let ticks = 0;
+	const timer = setInterval(() => {
+		active?.entry.sweep();
+		if (++ticks % 3 === 0) active?.entry.heartbeat();
+	}, 5000);
+	timer.unref();
+	let active: { entry: ReturnType<typeof createEntry>; direct: ReturnType<typeof createDirect>; tunnel: ReturnType<typeof createTunnel> } | null = null;
 	let disposed = false;
 	let queue: Promise<unknown> = Promise.resolve();
 
@@ -63,18 +94,23 @@ export function openOutside({
 		active = null;
 		await closing?.tunnel.stop();
 		await closing?.entry.close();
+		await closing?.direct.close();
 	}
 	async function start() {
 		const { enabled, link } = store.store;
 		const secret = secretOf(store.store);
 		if (disposed || active || !enabled || !link || !secret) return;
 		const socket = path.join(run, "fora.sock");
-		const entry = createEntry({ name: link.name });
-		await entry.listen(socket);
+		const direct = createDirect(home);
+		const entry = createEntry({ ...shown, name: link.name, access, direct, changed });
+		await entry.listenAt(socket);
+		// Without it, the video goes on through the server in the cloud.
+		await direct.listen(home.port, home.host).catch((error: Error) => log(`outside access: no direct video in the house: ${error.message}`));
 		try {
-			active = { entry, tunnel: createTunnel({ link: secret, folder: run, socket, spawn, changed }) };
+			active = { entry, direct, tunnel: createTunnel({ link: secret, folder: run, socket, spawn, changed }) };
 		} catch (error) {
 			await entry.close();
+			await direct.close();
 			throw error;
 		}
 	}
@@ -83,6 +119,12 @@ export function openOutside({
 		enabled: store.store.enabled,
 		status: active?.tunnel.status() ?? "off",
 		failure: active?.tunnel.failure() ?? null,
+		direct: active?.direct.port() ?? null,
+		devices: access.list().map(({ id, name, lastSeen, lastAddress = null, cameraIds = [] }) => {
+			const known = shown.known();
+			return { id, name, lastSeen, lastAddress, cameraIds: cameraIds.filter((camera) => known.includes(camera)), watching: active?.entry.isWatching(id) ?? false };
+		}),
+		pairing: access.pairing(),
 	});
 	/** One change at a time. */
 	function change(work: () => Promise<void>): Promise<OutsideState> {
@@ -97,9 +139,24 @@ export function openOutside({
 		queue = result.catch(() => {});
 		return result;
 	}
+	function check(cameraIds: string[]) {
+		const known = shown.known();
+		if (!cameraIds.every((id) => known.includes(id))) throw new Error(t("Câmera não encontrada."));
+	}
+	/** Without waiting for a VPS that does not answer. Linking reads the devices again when it ends. */
+	async function changeNow(work: () => void): Promise<OutsideState> {
+		try {
+			work();
+			active?.entry.sweep();
+			return state();
+		} finally {
+			changed();
+		}
+	}
 	async function save(next: Saved) {
 		// First on disk: if it refuses, what was working goes on.
 		store.store = next;
+		if (!next.enabled) access.cancel();
 		await stop();
 		await start();
 	}
@@ -108,6 +165,7 @@ export function openOutside({
 
 	return {
 		ready,
+		access,
 		state,
 		link: (typed: string) =>
 			change(async () => {
@@ -116,12 +174,32 @@ export function openOutside({
 				const { key, publicKey } = await createKey(run);
 				await enroll(code, publicKey, run);
 				const { address, port, hostKey, name } = code;
-				await save({ enabled: true, link: { name, secret: cipher.encrypt(JSON.stringify({ address, port, hostKey, key })) } });
+				await save({ ...store.store, enabled: true, link: { name, secret: cipher.encrypt(JSON.stringify({ address, port, hostKey, key })) } });
 			}),
 		enable: (on: boolean) => change(() => save({ ...store.store, enabled: on && !!store.store.link })),
 		forget: () => change(() => save(EMPTY)),
+		pair: (cameraIds: string[]) =>
+			change(async () => {
+				if (!active) throw new Error(t("Acesso desligado."));
+				if (!cameraIds.length) throw new Error(t("Escolha ao menos uma câmera."));
+				check(cameraIds);
+				access.pair({ cameraIds });
+			}),
+		changeDevice: (id: string, input: { name?: string; cameraIds?: string[] }) =>
+			changeNow(() => {
+				if (!access.list().some((device) => device.id === id)) throw new Error(t("Aparelho não encontrado."));
+				check(input.cameraIds ?? []);
+				access.change(id, input);
+			}),
+		/** Null: all of them, and the code that nobody has used yet. */
+		revoke: (id: string | null) =>
+			changeNow(() => {
+				if (id === null) access.cancel();
+				for (const device of access.list()) if (id === null || device.id === id) access.revoke(device.id);
+			}),
 		async dispose() {
 			disposed = true;
+			clearInterval(timer);
 			await queue;
 			await stop();
 		},

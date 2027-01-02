@@ -1,7 +1,7 @@
 // Exercise a private copy of the Electron build. Never open the operator's profile or ports.
 // Run by Node, it opens a few parts at a time, each with its own profile and ports.
 const { spawn } = require("node:child_process");
-const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], server: [39334, 39705], fala: [39739, 40889] };
+const PARTS = { telas: [39184, 39555], bloqueio: [39284, 39655], cameras: [39384, 39755], cadastro: [39484, 39855], endereco: [39584, 39955], gravacoes: [39684, 40055], aparelhos: [39784, 40155], flutuante: [39884, 40255], leitura: [39984, 40355], server: [39334, 39705], fora: [39234, 39605], fala: [39739, 40889] };
 if (!process.versions.electron) {
 	// More than this at once exhausts the memory of a computer in use.
 	const AT_ONCE = 3;
@@ -60,6 +60,8 @@ for (const file of ["main/index.js", "renderer/index.html"]) {
 		fs.readFileSync(dest, "utf8").replaceAll("1984", API_PORT).replaceAll("8555", RTC_PORT),
 	);
 }
+// The house of the tests is this computer, which WebRTC leaves out.
+app.commandLine.appendSwitch("allow-loopback-in-peer-connection");
 app.commandLine.appendSwitch("lang", "pt-BR");
 if (part === "fala") app.commandLine.appendSwitch("use-fake-device-for-media-stream");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
@@ -1604,6 +1606,237 @@ async function openPhone(run, id) {
 	return { window, page, push, photo };
 }
 /** The app and the recording server as they are built, one against the other. */
+/** What a phone sees away from home, in a browser of its own. */
+async function checkAway(run, server) {
+	const name = "cameras.example.org";
+	const internet = await server.openInternet(name);
+	const [{ id }] = await run("myLocalCam.cameras.list()");
+	const pair = () => run(`myLocalCam.outside.pair([${JSON.stringify(id)}]).then(s => s.pairing.code)`);
+	const windows = [];
+	async function phone(profile, userAgent, standalone = false) {
+		const window = new BrowserWindow({ x: -6000, y: 1000, width: 390, height: 780, show: false, webPreferences: { partition: profile } });
+		windows.push(window);
+		const { session, debugger: control } = window.webContents;
+		session.setCertificateVerifyProc((_, done) => done(0));
+		await session.setProxy({ proxyRules: `https=127.0.0.1:${internet.port}` });
+		window.webContents.userAgent = userAgent;
+		// Before any page there is nobody to answer these.
+		await window.loadURL("about:blank");
+		control.attach();
+		await control.sendCommand("Page.enable");
+		// Kept so the test can take away the network of the house.
+		await control.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: "window.links = []; window.RTCPeerConnection = class extends RTCPeerConnection { constructor(...a) { super(...a); window.links.push(this); } }" });
+		if (standalone) {
+			await control.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: 'Object.defineProperty(navigator, "standalone", { value: true })' });
+		}
+		window.showInactive();
+		const page = (text) => window.webContents.executeJavaScript(text);
+		const photo = async (where) => process.env.SMOKE_FOTOS && fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `fora-${where}.png`), (await window.webContents.capturePage()).toPNG());
+		return { window, page, photo, push: (text) => page(`[...document.querySelectorAll("button")].find(b => b.textContent === ${JSON.stringify(text)}).click()`), says: (text, time) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, `O celular não mostra: ${text}`, time) };
+	}
+	const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+	const ANDROID = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+	const playing = `[...document.querySelectorAll("video")].some(v => v.videoWidth === 320 && v.currentTime > 0.5 && !v.paused)`;
+	try {
+		const code = await pair();
+		// The link opens in the browser, which must not spend the code.
+		const safari = await phone("fora-safari", IPHONE);
+		await safari.window.loadURL(`https://${name}/#${code}`);
+		await safari.says("Instale o app neste aparelho");
+		await safari.says(`${code.slice(0, 4)}-${code.slice(4)}`);
+		await wait(5500);
+		await safari.photo("instalar");
+		assert.equal(await run("myLocalCam.outside.state().then(s => s.pairing?.code)"), code, "O navegador do iPhone gastou o código");
+		const installed = await phone("fora-app", IPHONE, true);
+		await installed.window.loadURL(`https://${name}/`);
+		await installed.says("O código é criado em casa");
+		const type = (text) => installed.page(`document.querySelector("input").value = ${JSON.stringify(text)}; document.querySelector("form").requestSubmit()`);
+		await type("aaaa-aaaa");
+		await installed.says("Código inválido ou vencido. Peça outro em casa.");
+		assert.equal(await installed.page(`document.querySelector("input").value`), "aaaa-aaaa", "O erro apagou o que foi digitado");
+		await installed.photo("código");
+		internet.seen.length = 0;
+		await type(`${code.slice(0, 4).toLowerCase()} - ${code.slice(4)}`);
+		await until(installed.page, playing, "O vídeo não chegou ao app instalado", 20_000);
+		await installed.photo("vídeo");
+		assert.match(internet.seen.find((url) => url.startsWith("/ws")), /&formats=avc1/, "O vídeo esperou mais uma ida e volta");
+		// A browser elsewhere uses the code at once. Its video is the only one in HD.
+		const android = await phone("fora-android", ANDROID);
+		await android.window.loadURL(`https://${name}/#${await pair()}`);
+		await until(android.page, playing, "O Android não entrou pelo link", 20_000);
+		assert.equal(await android.page("location.hash"), "");
+		await android.page(`document.querySelector("button.camera").click()`);
+		await android.page(`document.querySelector('[aria-label="Trocar a qualidade"]').click()`);
+		await until(android.page, playing, "O HD não abriu", 20_000);
+		await android.page(`document.querySelector('[aria-label="Trocar a qualidade"]').click()`);
+		await android.page(`document.querySelector('[aria-label="Trocar a qualidade"]').click()`);
+		await until(android.page, playing, "O HD não voltou logo depois de sair dele", 8000);
+		// In the house, the video leaves the internet by itself, and comes back when that network is gone.
+		const way = (text) => `document.querySelector(".way")?.textContent === ${JSON.stringify(text)}`;
+		const videos = "[...document.querySelectorAll('video')].filter(v => v.videoWidth && !v.paused).length";
+		await android.page(`document.querySelector('[aria-label="Trocar a qualidade"]').click()`);
+		await until(android.page, way("Rede de casa"), "O vídeo não passou para a rede de casa", 20_000);
+		assert.equal(await android.page(videos), 1, "Ficaram dois vídeos da mesma câmera");
+		await android.photo("em casa");
+		await android.page("window.links.forEach(l => l.close())");
+		await until(android.page, `${way("Internet")} && ${playing} && !document.querySelector("video.direct")`, "O vídeo não voltou pela internet", 8000);
+		await android.photo("pela internet");
+		// With sound on, the way that has no sound does not take its place.
+		await android.push("Som");
+		await android.page("dispatchEvent(new Event('online'))");
+		await wait(4500);
+		assert.equal(await android.page(`${way("Internet")} && !document.querySelector("video.direct.shown") && !document.querySelector(".single video").muted`), true, "O caminho sem som tomou o lugar do outro");
+		// A camera that failed for a moment is asked again, and its old picture does not pass for a live one.
+		await android.page(`(() => { const v = document.querySelector("remote-camera"); window.old = v.ws; v.near = { shown: true, video: document.createElement("video"), close() {} }; v.replacing = true; v.onmessage.mjpeg({ type: "error", value: "mse: dial tcp: i/o timeout" }); })()`);
+		assert.equal(await android.page(`document.querySelector("remote-camera").near === null`), true, "A imagem antiga ficou na tela");
+		await android.says("Câmera sem sinal.", 3000);
+		await until(android.page, `document.querySelector("remote-camera").ws && document.querySelector("remote-camera").ws !== window.old && ${playing}`, "A câmera que falhou não foi tentada de novo", 25_000);
+		// The camera on screen grows without opening again.
+		await installed.page(`window.before = document.querySelector("remote-camera"); document.querySelector("button.camera").click()`);
+		await wait(300);
+		assert.deepEqual(await installed.page(`[document.querySelector(".single remote-camera") === window.before, ${videos}, document.querySelector(".status").textContent]`), [true, 1, ""], "Ampliar abriu a câmera de novo");
+		await installed.page("history.back()");
+		await until(installed.page, playing, "A grade não voltou");
+		await until(run, `myLocalCam.outside.state().then(s => s.devices.length === 2 && s.devices.every(d => d.watching))`, "O app não diz quem está assistindo");
+		// Three at a time. The fourth is told why, and opens by itself when one leaves.
+		const [third, fourth] = [await phone("fora-terceiro", ANDROID), await phone("fora-quarto", ANDROID)];
+		await third.window.loadURL(`https://${name}/#${await pair()}`);
+		await until(third.page, playing, "O terceiro celular não abriu o vídeo", 20_000);
+		await fourth.window.loadURL(`https://${name}/#${await pair()}`);
+		await fourth.says("Já há aparelhos demais assistindo.", 15_000);
+		await fourth.photo("lotado");
+		third.window.destroy();
+		await until(fourth.page, playing, "O quarto celular não abriu quando outro saiu", 25_000);
+		fourth.window.destroy();
+		// The house without internet: the installed app opens and explains.
+		await until(installed.page, `navigator.serviceWorker.ready.then(() => caches.keys()).then(k => k.length === 1)`, "O aviso de falta de conexão não foi guardado");
+		await installed.page(`localStorage.setItem("local", "http://127.0.0.1:8377")`);
+		internet.drop();
+		await installed.says("Sem contato com a casa", 15_000);
+		await installed.window.loadURL(`https://${name}/`);
+		await installed.says("Abrir pela rede de casa");
+		await installed.photo("sem contato");
+		const files = await installed.page("caches.keys().then(async ([k]) => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname))");
+		assert.ok(files.includes("/app.js") && !files.some((file) => /api|ws|icon/.test(file)), `O app guardou o que não devia: ${files}`);
+		internet.down = false;
+		await until(installed.page, playing, "O app não voltou sozinho", 25_000);
+		// It opens from what is kept, and a new version takes its place by itself.
+		internet.seen.length = 0;
+		await installed.window.loadURL(`https://${name}/`);
+		await until(installed.page, playing, "O app guardado não abriu", 20_000);
+		assert.deepEqual(internet.seen.filter((url) => url === "/" || url === "/app.js"), [], "O app guardado esperou pela internet");
+		await installed.page(`window.before = 1; new MutationObserver(() => { const e = document.getElementById("updating"); if (!e.hidden) sessionStorage.setItem("seen", e.textContent); }).observe(document.getElementById("updating"), { attributes: true })`);
+		internet.newer = true;
+		await installed.page(`document.dispatchEvent(new Event("visibilitychange"))`);
+		await until(installed.page, `!window.before && sessionStorage.getItem("seen") === "Atualizando o app…" && ${playing}`, "O app não se atualizou", 25_000);
+		await wait(2500);
+		assert.equal(await installed.page("performance.getEntriesByType('navigation')[0].type + document.getElementById('updating').hidden"), "reloadtrue");
+		// Removed at home, both end at once.
+		await run("myLocalCam.outside.revoke(null)");
+		await installed.says("Conectar este aparelho");
+		await android.says("Conectar este aparelho");
+	} finally {
+		for (const window of windows) if (!window.isDestroyed()) window.destroy();
+		internet.close();
+	}
+}
+/** A phone that will come from the internet: granted, changed and removed in Settings. */
+async function checkOutside(run, server, readable) {
+	const name = "cameras.example.org";
+	const said = (text) => until(run, `document.body.innerText.includes(${JSON.stringify(text)})`, `Ajustes não mostra: ${text}`);
+	const label = (text) => `document.querySelector('[aria-label=${JSON.stringify(text)}]')`;
+	const grant = async () => {
+		await click(run, "Liberar um celular");
+		assert.equal(await run(`[...${label("Câmeras que ele poderá ver")}.querySelectorAll("input")].some(i => i.checked)`), false, "Uma câmera veio marcada");
+		assert.equal(await run(`[...document.querySelectorAll("button")].find(b => b.textContent === "Criar código").disabled`), true);
+		await run(`${label("Câmeras que ele poderá ver")}.querySelector("input").click()`);
+		await readable("escolha de fora");
+		await click(run, "Criar código");
+		await until(run, "myLocalCam.outside.state().then(s => !!s.pairing)", "O código não foi criado");
+		await until(run, `Boolean(${label("QR code para conectar um aparelho")})`, "O QR não apareceu");
+		await readable("código de fora");
+		const { pairing } = await run("myLocalCam.outside.state()");
+		const paired = await server.visit(name, "/api/pair", { method: "POST", headers: { "User-Agent": "iPhone" }, body: JSON.stringify({ code: pairing.code }) });
+		assert.equal(paired.status, 204);
+		await until(run, `Boolean(${label("Celulares com acesso fora de casa")})`, "O celular não apareceu na lista");
+		return paired.cookie;
+	};
+	const state = (Cookie) => server.visit(name, "/api/state", { headers: { Cookie } });
+	await click(run, "Configurações");
+	await said("A VPS não responde.");
+	const Cookie = await grant();
+	assert.match((await state(Cookie)).text, /Portão/);
+	await said("203.0.113.7");
+	await run(`${label("Editar iPhone")}.click()`);
+	await fill(run, '[aria-label="Nome do aparelho"]', "Celular da mãe");
+	await run(`${label("Câmeras deste aparelho")}.querySelector("input").click()`);
+	await readable("celular de fora");
+	await click(run, "Salvar");
+	await said("Celular da mãe");
+	await said("Nenhuma câmera");
+	assert.doesNotMatch((await state(Cookie)).text, /Portão/);
+	await run(`${label("Remover o acesso de Celular da mãe")}.click()`);
+	await until(run, `!${label("Celulares com acesso fora de casa")}`, "O celular removido continua na lista");
+	assert.equal((await state(Cookie)).status, 401);
+	await grant();
+}
+/** Looks at the screen in both sizes and both themes, and keeps what it found hard to read. */
+function reader(run, win) {
+	const found = [];
+	const audit = async (where) => {
+		await wait(400);
+		if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `server-${where.replace(/ /g, "-")}.png`), (await win.webContents.capturePage()).toPNG());
+		for (const problem of await run(AUDIT)) found.push(`${where}: ${problem}`);
+	};
+	const readable = async (where) => {
+		for (const [width, height] of [[1280, 800], [960, 516]]) {
+			win.setSize(width, height);
+			for (const theme of ["light", "dark"]) {
+				await run(`myLocalCam.settings.updatePreferences({ theme: "${theme}" })`);
+				await audit(`${where} ${width} ${theme}`);
+			}
+		}
+	};
+	return { found, audit, readable };
+}
+/** The access from the internet, with a server linked to a VPS that does not answer. */
+async function checkFromOutside(run, win) {
+	const { startServer } = require("./server-test.cjs");
+	const own = await startCamera();
+	const server = await startServer({ mediaPort: RTC_PORT });
+	try {
+		const date = "2026-01-01T00:00:00.000Z";
+		const backup = path.join(server.base, "backup.json");
+		fs.writeFileSync(backup, JSON.stringify({
+			format: "mylocalcam-backup", version: 1, layouts: [], selectedLayoutId: null,
+			cameras: [{ id: "portao-1", name: "Portão", sourceType: "rtsp", xaddrs: "", username: "", password: "", lowQualitySource: own.url, highQualitySource: own.url, enabled: true, fitMode: "cover", createdAt: date, updatedAt: date }],
+		}));
+		server.command("import", backup);
+		await server.kill();
+		server.linkOutside("cameras.example.org");
+		await server.start();
+		await click(run, "Configurações");
+		await fill(run, "#server-code", server.command("pair").split("\n")[0]);
+		await click(run, "Conectar");
+		await until(run, `document.querySelectorAll("[name=camera-place]").length === 2`, "Ajustes não oferece os dois lugares");
+		await run(`document.querySelectorAll("[name=camera-place]")[1].click()`);
+		await until(run, `document.querySelector("header")?.innerText.includes("Servidor: ") && myLocalCam.cameras.list().then(l => l.length === 1)`, "O app não passou para o servidor", 20_000);
+		await checkAway(run, server);
+		const { found, audit, readable } = reader(run, win);
+		await checkOutside(run, server, readable);
+		await run("window.before = true; void myLocalCam.settings.updatePreferences({ language: 'en' }).catch(() => {}); 0");
+		await until(run, `!window.before && document.documentElement.lang === "en-US" && document.querySelector("header")?.innerText.includes("Server: ")`, "O app não passou para inglês", 20_000);
+		await click(run, "Settings");
+		await until(run, `document.body.innerText.includes("End all access")`, "Ajustes em inglês não mostra os celulares de fora");
+		await click(run, "Grant access to a phone");
+		await audit("fora em inglês");
+		assert.deepEqual(await run(LEFTOVERS), [], "Ficou texto em português");
+		assert.deepEqual(found, [], "Problemas de leitura");
+	} finally {
+		await server.stop();
+		own.stop();
+	}
+}
 async function checkServer(run, win) {
 	const { startServer } = require("./server-test.cjs");
 	const own = await startCamera();
@@ -1674,21 +1907,7 @@ async function checkServer(run, win) {
 		await seeVideo(run, 30_000);
 		await run('myLocalCam.settings.setUnlockPassword(null, "test-only")');
 
-		const found = [];
-		const audit = async (where) => {
-			await wait(400);
-			if (process.env.SMOKE_FOTOS) fs.writeFileSync(path.join(process.env.SMOKE_FOTOS, `server-${where.replace(/ /g, "-")}.png`), (await win.webContents.capturePage()).toPNG());
-			for (const problem of await run(AUDIT)) found.push(`${where}: ${problem}`);
-		};
-		const readable = async (where) => {
-			for (const [width, height] of [[1280, 800], [960, 516]]) {
-				win.setSize(width, height);
-				for (const theme of ["light", "dark"]) {
-					await run(`myLocalCam.settings.updatePreferences({ theme: "${theme}" })`);
-					await audit(`${where} ${width} ${theme}`);
-				}
-			}
-		};
+		const { found, audit, readable } = reader(run, win);
 		await readable("ao vivo");
 		await checkSaved(run, folder, audit);
 		// A camera that is down: what the server kept of it is still one click away, in the grid.
@@ -1718,7 +1937,7 @@ async function checkServer(run, win) {
 		await fill(run, "#outside-code", "mlcb1:errado");
 		await click(run, "Vincular");
 		await until(run, `[...document.querySelectorAll("[role=alert]")].some((e) => e.innerText.includes("não é um código da VPS"))`, "O código errado não foi explicado");
-		assert.deepEqual(await run("myLocalCam.outside.state()"), { link: null, enabled: false, status: "off", failure: null });
+		assert.deepEqual(await run("myLocalCam.outside.state()"), { link: null, enabled: false, status: "off", failure: null, direct: null, devices: [], pairing: null });
 		await fill(run, "#outside-code", "");
 		await readable("ajustes");
 		assert.equal(await run(`Boolean(document.querySelector("#remote-keep-awake"))`), false);
@@ -1937,7 +2156,7 @@ app.once("browser-window-created", (_, win) => {
 				await run("document.querySelector('[title=\"Ao vivo\"]').click()");
 				await until(run, "document.querySelector('[title=\"Ao vivo\"]').getAttribute('aria-current') === \"page\"", "Ao vivo não abriu");
 			}
-			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading, server: checkServer }[part](run, win);
+			await { telas: checkScreens, bloqueio: checkLock, cameras: checkCameras, cadastro: checkRegistration, endereco: checkNewAddress, gravacoes: checkRecordings, fala: checkTalkback, aparelhos: checkDevices, flutuante: async (run, win) => { camera = await startCamera(); await checkFloating(run, win); }, leitura: checkReading, server: checkServer, fora: checkFromOutside }[part](run, win);
 			console.log(`SMOKE PASS · ${part} · ${Math.round(process.uptime())} s`);
 			result = 0;
 		} catch (error) {
@@ -1952,7 +2171,7 @@ app.once("browser-window-created", (_, win) => {
 setTimeout(() => {
 	console.error(`Smoke timeout · ${part}`);
 	app.exit(1);
-}, part === "server" ? 200_000 : 100_000).unref();
+}, ["server", "fora"].includes(part) ? 200_000 : 100_000).unref();
 import(pathToFileURL(path.join(base, "main/index.js")).href).catch((error) => {
 	console.error(error);
 	// Without a window, `quit` would end as a success.

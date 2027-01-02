@@ -13,10 +13,21 @@
 		<link rel="icon" type="image/png" href="/icon-192.png" />
 		<link rel="apple-touch-icon" href="/icon-180.png" />
 		<link rel="stylesheet" href="/style.css" />
+		<link rel="modulepreload" href="/direct.js" />
+		<link rel="modulepreload" href="/dom.js" />
+		<link rel="modulepreload" href="/install.js" />
+		<link rel="modulepreload" href="/replay.js" />
+		<link rel="modulepreload" href="/saved-player.js" />
+		<link rel="modulepreload" href="/text.js" />
+		<link rel="modulepreload" href="/timeline.js" />
+		<link rel="modulepreload" href="/video-rtc.js" />
+		<link rel="modulepreload" href="/view.js" />
 		<script type="module" src="/app.js"></script>
 	</head>
 	<body>
 		<p id="warnings" role="status" hidden></p>
+		<p id="updating" role="status" hidden></p>
+		<p id="offer" hidden></p>
 		<main id="view"></main>
 		<noscript>Ative o JavaScript para ver as câmeras. Turn on JavaScript to see the cameras.</noscript>
 	</body>

@@ -204,14 +204,19 @@ export interface MyLocalCamApi {
 		places(): Promise<RecordingPlaces>;
 		setCamera(id: string, change: { disk?: string | null; sound?: boolean }): Promise<void>;
 	};
-	/** What the recording server keeps. */
 	/** Only with the recording server: the way in from the internet, through a server of the user. */
 	outside: {
 		state(): Promise<OutsideState>;
 		link(code: string): Promise<OutsideState>;
 		enable(on: boolean): Promise<OutsideState>;
 		forget(): Promise<OutsideState>;
+		/** Creates a one-time code for a phone, which sees only these cameras. */
+		pair(cameraIds: string[]): Promise<OutsideState>;
+		changeDevice(id: string, input: { name?: string; cameraIds?: string[] }): Promise<OutsideState>;
+		/** Null removes all of them. */
+		revoke(id: string | null): Promise<OutsideState>;
 	};
+	/** What the recording server keeps. */
 	saved: {
 		day(cameraId: string, day: string): Promise<SavedDay>;
 		/** Closes the file being recorded, so what has just happened can be seen. */
@@ -415,6 +420,9 @@ export const IPC_CHANNELS = {
 	outsideLink: "outside:link",
 	outsideEnable: "outside:enable",
 	outsideForget: "outside:forget",
+	outsidePair: "outside:pair",
+	outsideChangeDevice: "outside:changeDevice",
+	outsideRevoke: "outside:revoke",
 	recordingSummary: "recording:summary",
 	recordingPlaces: "recording:places",
 	recordingSetCamera: "recording:setCamera",

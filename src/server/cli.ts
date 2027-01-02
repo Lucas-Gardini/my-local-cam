@@ -1,6 +1,6 @@
 import { setLanguage } from "@shared/i18n";
 import { describeWarning } from "@shared/recordingWarnings";
-import type { OutsideFailure, OutsideState } from "@shared/outside.types";
+import type { OutsideDevice, OutsideFailure, OutsideState } from "@shared/outside.types";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -26,6 +26,9 @@ const HELP = `Usage: mylocalcam-server <command>
   outside                                     access from the internet through your own VPS
   outside link                                asks for the code shown by mylocalcam-bridge
   outside on | off | forget
+  outside pair <camera>...                    show the code that lets a phone see only these cameras
+  outside devices
+  outside revoke <device>                     remove its access
 `;
 const FLAGS = ["yes", "undo"];
 const VALUES = ["limit", "disk", "audio"];
@@ -101,10 +104,13 @@ const OUTSIDE_FAILURES: Record<OutsideFailure, string> = {
 	busy: "the previous connection is still open on the VPS",
 	"no-ssh": "the ssh program is missing",
 };
-export function formatOutside({ link, status, failure }: OutsideState): string {
+export function formatOutside({ link, status, failure, direct }: OutsideState): string {
 	if (!link) return "Not linked. Use: mylocalcam-server outside link";
-	return `https://${link.name}: ${status}${failure ? ` (${OUTSIDE_FAILURES[failure]})` : ""}`;
+	return `https://${link.name}: ${status}${failure ? ` (${OUTSIDE_FAILURES[failure]})` : ""}${direct ? `\nVideo in the home network: port ${direct}` : ""}`;
 }
+
+const outsideDevice = ({ id, name, cameraIds, lastSeen, lastAddress, watching }: OutsideDevice, _index: number, all: OutsideDevice[]) =>
+	`  ${name}${all.filter((other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase()).length > 1 ? ` (${id})` : ""}: ${cameraIds.length} ${cameraIds.length === 1 ? "camera" : "cameras"}, ${watching ? "watching now" : `last seen ${date(lastSeen)}`}${lastAddress ? `, ${lastAddress}` : ""}`;
 
 async function question(text: string, hidden = false): Promise<string> {
 	// Typed by a person, a password must not appear. From another program, it comes in a line.
@@ -175,6 +181,18 @@ export async function runCommand(typed: string[], places: Places): Promise<strin
 		}
 		if (action === "on" || action === "off") return formatOutside(await send("outside enable", action === "on"));
 		if (action === "forget") return formatOutside(await send("outside forget"));
+		if (action === "pair") {
+			if (!typed.length) raise(`Specify at least one camera. Quote names with spaces.\n\n${HELP}`);
+			const { link, pairing } = await send<OutsideState>("outside pair", typed);
+			const code = pairing?.code ?? raise("The code was not created.");
+			return `On the phone, open https://${link?.name} and type ${code.slice(0, 4)}-${code.slice(4)}\nOn an iPhone, add it to the Home Screen first and type the code there.\nThe code is valid for 10 minutes and can only be used once.`;
+		}
+		if (action === "devices") return (await send<ServiceState>("status")).outside.devices.map(outsideDevice).join("\n") || "No devices yet. Use: mylocalcam-server outside pair <camera>";
+		if (action === "revoke") {
+			const name = typed.join(" ") || raise("Specify the device name.");
+			await send("outside revoke", name);
+			return `Device ${name} removed.`;
+		}
 		raise(`Unknown outside command: ${action}.\n\n${HELP}`);
 	}
 	if (command === "camera") {

@@ -2,35 +2,12 @@ import { t } from "@shared/i18n";
 import type { CameraViewModel } from "@shared/camera.types";
 import type { RemoteDevice, RemoteKeepAwake, RemoteState } from "@shared/remote.types";
 import { cleanRemoteName, remoteHost } from "@shared/remoteName";
-import qrcode from "qrcode-generator";
 import { type FormEvent, useEffect, useState } from "react";
 import { useServer } from "../stores/serverStore";
 import { useRemote } from "../stores/remoteStore";
+import { Countdown, PairingCode, QrCode, usePairing } from "./PairingCode";
 import { Toggle } from "./Toggle";
 import { Scope } from "./Scope";
-
-function QrCode({ text }: { text: string }) {
-	const qr = qrcode(0, "M");
-	qr.addData(text);
-	qr.make();
-	const size = qr.getModuleCount();
-	let path = "";
-	for (let y = 0; y < size; y++)
-		for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
-	// Fixed colours: readers need dark on light in both themes.
-	return (
-		<svg
-			role="img"
-			aria-label={t("QR code para conectar um aparelho")}
-			viewBox={`-3 -3 ${size + 6} ${size + 6}`}
-			className="h-44 w-44 shrink-0 rounded-xl"
-			style={{ background: "#fff" }}
-			shapeRendering="crispEdges"
-		>
-			<path d={path} fill="#000" />
-		</svg>
-	);
-}
 
 function lastUse(time: number) {
 	const days = Math.floor((Date.now() - time) / 86_400_000);
@@ -38,14 +15,9 @@ function lastUse(time: number) {
 }
 
 function Pairing({ remote, address }: { remote: RemoteState; address: string }) {
-	const [now, setNow] = useState(Date.now);
 	const [copied, setCopied] = useState<{ link: string; ok: boolean } | null>(null);
-	useEffect(() => {
-		const timer = window.setInterval(() => setNow(Date.now()), 1000);
-		return () => window.clearInterval(timer);
-	}, []);
-	const { pairing } = remote;
-	if (!pairing || pairing.expiresAt <= now) return null;
+	const pairing = usePairing(remote.pairing);
+	if (!pairing) return null;
 	const url = `http://${address}:${remote.port}`;
 	const link = `${url}/#${pairing.code}`;
 	const result = copied?.link === link ? copied : null;
@@ -56,7 +28,6 @@ function Pairing({ remote, address }: { remote: RemoteState; address: string }) 
 		);
 		setCopied({ link, ok });
 	}
-	const left = Math.min(300, Math.ceil((pairing.expiresAt - now) / 1000));
 	return (
 		<div className="flex flex-wrap items-center gap-5">
 			<QrCode text={link} />
@@ -75,12 +46,8 @@ function Pairing({ remote, address }: { remote: RemoteState; address: string }) 
 				{address === remote.hostname && (
 					<p className="mt-1">{t("Se o endereço fixo não abrir nesse aparelho, escolha um IP acima.")}</p>
 				)}
-				<p className="mt-1 select-text font-mono text-xl font-semibold tracking-widest text-zinc-100">
-					{pairing.code.slice(0, 4)}-{pairing.code.slice(4)}
-				</p>
-				<p className="mt-2 tabular-nums">
-					{t("Vale para um aparelho, por mais")} {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}.
-				</p>
+				<PairingCode code={pairing.code} />
+				<Countdown left={pairing.left} />
 			</div>
 		</div>
 	);
