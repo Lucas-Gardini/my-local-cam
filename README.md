@@ -429,7 +429,7 @@ O nome do disco nos comandos e no app é o da pasta: `/gravacoes/hd500` vira `hd
 
 ### Endereço fora de casa (experimental)
 
-Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abrir portas no roteador. Cada celular que você liberar vê **ao vivo** só as câmeras escolhidas para ele, e não altera nada. Gravações, PTZ e fala por fora ainda não existem. Vem desligado.
+Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abrir portas no roteador. Cada celular que você liberar vê **ao vivo** só as câmeras escolhidas para ele e, se você permitir, o que foi gravado delas. Nenhuma configuração muda por fora. Vem desligado.
 
 1. No DNS do seu domínio, crie um registro `A` de um subdomínio, como `cameras.exemplo.com`, com o IP da VPS. No Cloudflare, deixe a nuvem cinza.
 2. Na VPS (Debian 12 ou 13, ou Ubuntu 24.04), baixe `MyLocalCam-Bridge-<versão>-all.deb` da [página da última versão](https://github.com/Lucas-Gardini/my-local-cam/releases/latest) e rode:
@@ -443,13 +443,15 @@ Um endereço na internet para o servidor de gravação, por uma VPS sua, sem abr
 
 **Liberar um celular**, em casa:
 
-1. Em **Configurações → Acesso fora de casa**, clique em **Liberar um celular**, marque as câmeras e crie o código. Ele vale para um aparelho, por 10 minutos.
+1. Em **Configurações → Acesso fora de casa**, clique em **Liberar um celular**, marque as câmeras e crie o código. Ele vale para um aparelho, por 10 minutos. **Ver gravações** vem desmarcada, e pode ser mudada depois em **Editar**.
 2. Leia o QR code com a câmera do celular.
    - **iPhone e iPad:** a página mostra como instalar: **Compartilhar → Adicionar à Tela de Início**. Abra o app instalado e digite o código. O acesso dado no Safari não passa para o app, por isso o código fica guardado para ele.
    - **Android:** a página já abre as câmeras e oferece **Instalar**.
 3. O acesso vence após 14 dias sem uso. A lista mostra o último uso e o último IP de cada celular, e **Remover** ou **Encerrar todos os acessos** corta o vídeo na hora.
 
-Até 3 celulares assistem ao mesmo tempo, cada um com um vídeo em HD. Este cadastro é separado do de **Acesso por outros aparelhos**. Se a casa ou o celular ficar sem internet, o app instalado avisa e, se o acesso na rede local estiver ligado, oferece **Abrir pela rede de casa**.
+**Gravações fora de casa:** com a permissão, a câmera ampliada mostra o botão **Gravações**, com a mesma linha do tempo da rede de casa. É só para assistir, sem opção de baixar. O vídeo vem em HD, como foi gravado, e passa sempre pela VPS, mesmo no Wi-Fi de casa: depende do envio da sua internet. Se ela não der conta, a página avisa que está carregando e continua sozinha. Com a permissão, o celular também mostra os avisos de gravação.
+
+Até 3 celulares assistem ao mesmo tempo, ao vivo ou às gravações, cada um com um vídeo em HD. Este cadastro é separado do de **Acesso por outros aparelhos**. Se a casa ou o celular ficar sem internet, o app instalado avisa e, se o acesso na rede local estiver ligado, oferece **Abrir pela rede de casa**.
 
 O app guarda a própria página no celular para abrir na hora, sem guardar nenhuma imagem. Quando o servidor tem uma versão nova, ele mostra **Atualizando o app…** e abre de novo sozinho.
 
@@ -488,7 +490,7 @@ Execute `mylocalcam-server --help` para a lista completa. Os comandos de adminis
 | `outside`, `outside link`, `outside on`, `off` ou `forget` | Endereço fora de casa, por uma VPS sua |
 | `upgrade` | Baixa, confere e instala a última versão |
 | `updates`, `updates on` ou `off` | Deixa o app atualizar o servidor. Vem desligado |
-| `outside pair <câmera>...`, `outside devices`, `outside revoke <aparelho>` | Celulares que entram por esse endereço |
+| `outside pair <câmera>... [--recordings]`, `outside devices`, `outside revoke <aparelho>` | Celulares que entram por esse endereço. `--recordings` libera também as gravações |
 
 - Os vídeos ficam em `MyLocalCam/<câmera>/<dia>`, em arquivos MP4 de 5 minutos. O horário no nome é UTC.
 - Sobra sempre um espaço livre em cada disco. O que não for vídeo do MyLocalCam nunca é apagado.

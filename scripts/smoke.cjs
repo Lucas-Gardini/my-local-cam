@@ -1730,8 +1730,11 @@ async function checkAway(run, server) {
 		await allow(true);
 		await until(installed.page, recorded, "O botão das gravações não apareceu", 10_000);
 		assert.equal(await android.page(recorded), false, "A permissão passou para o outro celular");
+		// In another time zone the phone may be in another day, and the one of the server is what opens.
+		await installed.page("window.year = Date.prototype.getFullYear; Date.prototype.getFullYear = () => 2020; 0");
 		await installed.push("Gravações");
 		await until(installed.page, `document.querySelectorAll(".track span").length > 0`, "O celular não mostra o que foi gravado");
+		await installed.page("Date.prototype.getFullYear = window.year; 0");
 		assert.equal(await installed.page(`document.querySelectorAll("remote-camera").length`), 0, "O vídeo ao vivo disputa a internet com a gravação");
 		await installed.push("Há 2 minutos");
 		const watching = `[...document.querySelectorAll(".replay video")].some(v => v.style.visibility === "visible" && v.videoWidth === 320 && v.currentTime > 0.5 && !v.paused)`;
